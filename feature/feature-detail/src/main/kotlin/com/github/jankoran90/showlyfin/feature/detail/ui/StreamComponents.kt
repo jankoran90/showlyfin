@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -937,7 +938,7 @@ internal fun SdilejPickerSheet(
                     if (isTv && firstKey != null) runCatching { firstFocus.requestFocus() }
                 }
                 LazyColumn(listModifier) {
-                    items(streams, key = { it.url ?: it.name.orEmpty() }) { s ->
+                    itemsIndexed(streams, key = { i, it -> "$i|${it.url ?: it.name.orEmpty()}" }) { _, s ->
                         val key = s.url ?: s.name.orEmpty()
                         StreamRow(
                             stream = s,
