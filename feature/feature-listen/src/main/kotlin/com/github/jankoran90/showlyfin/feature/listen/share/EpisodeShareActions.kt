@@ -62,9 +62,14 @@ class EpisodeShareViewModel @Inject constructor(
 @Composable
 fun rememberEpisodeShareActions(): (EpisodeShareTarget) -> List<ListenEpisodeAction> {
     val vm: EpisodeShareViewModel = hiltViewModel()
+    val context = LocalContext.current
+    val toast: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    // User 11:50 „odkaz ke stažení s kartami a popisky stačí, netřeba přímo soubor“ → Sdílet = rovnou odkaz
+    // (stránka s obrázkem, popiskem, přehrávačem a Stáhnout). Volba Odkaz/Soubor ([EpisodeShareDialogHost]) zůstává
+    // v kódu nevyužitá, kdyby se soubor vracel.
     return { target ->
-        if (target.audioUrl != null || target.offlineKey != null || target.youtubeVideoId != null) {
-            listOf(ListenEpisodeAction(Icons.Rounded.Share, "Sdílet") { vm.ask(target) })
+        if (target.audioUrl != null || target.youtubeVideoId != null) {
+            listOf(ListenEpisodeAction(Icons.Rounded.Share, "Sdílet") { vm.shareLink(target, toast) })
         } else emptyList()
     }
 }
