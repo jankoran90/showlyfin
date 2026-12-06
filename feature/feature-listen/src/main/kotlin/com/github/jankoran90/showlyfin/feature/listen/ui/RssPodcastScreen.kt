@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.feature.listen.share.EpisodeShareTarget
+import com.github.jankoran90.showlyfin.feature.listen.share.rememberEpisodeShareActions
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -402,6 +404,7 @@ fun RssPodcastScreen(
 
     // LEVER (SHW-61) L2: sjednocené akční menu epizody (Přehrát / Do fronty) jako u ABS/YouTube.
     actionEpisode?.let { ep ->
+        val shareActions = rememberEpisodeShareActions()
         ListenEpisodeActionSheet(
             title = ep.title.ifBlank { fallbackTitle },
             actions = listOfNotNull(
@@ -466,6 +469,13 @@ fun RssPodcastScreen(
                         confirmMessage = "Epizoda se označí jako poslechnutá a zmizí z Domů z „Pokračovat“.",
                     ) { viewModel.markFinished(ep) }
                 } else null,
+            ) + if (audioOnly) emptyList() else shareActions(
+                EpisodeShareTarget(
+                    title = ep.title.ifBlank { fallbackTitle },
+                    show = fallbackTitle,
+                    audioUrl = ep.audioUrl.takeIf { it.isNotBlank() },
+                    offlineKey = viewModel.episodeKey(ep),
+                ),
             ),
             onDismiss = { actionEpisode = null },
         )

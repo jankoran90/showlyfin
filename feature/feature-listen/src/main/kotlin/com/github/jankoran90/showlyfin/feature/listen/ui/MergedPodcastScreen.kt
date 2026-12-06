@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.feature.listen.share.EpisodeShareTarget
+import com.github.jankoran90.showlyfin.feature.listen.share.rememberEpisodeShareActions
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -220,6 +222,7 @@ fun MergedPodcastScreen(
     }
 
     actionItem?.let { item ->
+        val shareActions = rememberEpisodeShareActions()
         ListenEpisodeActionSheet(
             title = item.title.ifBlank { state.title },
             // WEFT (SHW-75/W1): jednotné menu jako NaVýbornou/RSS — Přehrát · Video · Na TV · fronta×2 · stáhnout.
@@ -273,6 +276,16 @@ fun MergedPodcastScreen(
                         confirmMessage = "Epizoda se označí jako poslechnutá a zmizí z Domů z „Pokračovat“.",
                     ) { viewModel.markFinished(item) }
                 } else null,
+            ) + if (audioOnly) emptyList() else shareActions(
+                EpisodeShareTarget(
+                    title = item.title.ifBlank { state.title.ifBlank { title } },
+                    show = state.title.ifBlank { title },
+                    audioUrl = item.audio?.streamUrl?.takeIf { it.isNotBlank() },
+                    offlineKey = item.key,
+                    // Zvuk z YouTube jde přes proxy serveru (s přihlášením) → odkazem sdílej YouTube.
+                    youtubeVideoId = item.audio?.takeIf { it.resumeKey?.startsWith("yt:") == true }?.id
+                        ?: if (item.audio == null) item.video?.id else null,
+                ),
             ),
             onDismiss = { actionItem = null },
         )

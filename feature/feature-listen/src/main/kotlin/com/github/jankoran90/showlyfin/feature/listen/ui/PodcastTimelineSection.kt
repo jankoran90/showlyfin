@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.feature.listen.share.EpisodeShareTarget
+import com.github.jankoran90.showlyfin.feature.listen.share.rememberEpisodeShareActions
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -244,6 +246,7 @@ private fun TimelineRow(
     }
 
     if (showMenu) {
+        val shareActions = rememberEpisodeShareActions()
         ListenEpisodeActionSheet(
             title = ep.title,
             actions = listOf(
@@ -256,6 +259,15 @@ private fun TimelineRow(
                     onDownload = onDownload,
                     onDelete = onDelete,
                 ),
+            ) + shareActions(
+                EpisodeShareTarget(
+                    title = ep.title.ifBlank { item.sourceTitle },
+                    show = item.sourceTitle,
+                    audioUrl = ep.streamUrl.takeIf { it.isNotBlank() },
+                    offlineKey = item.key,
+                    youtubeVideoId = ep.id.takeIf { item.sourceType == "youtube" },
+                ),
+            ) + listOf(
                 // WEFT (SHW-75/W5): per-profil skrytí pořadu (dvě nezávislé dimenze).
                 ListenEpisodeAction(Icons.Rounded.VisibilityOff, "Skrýt pořad na časové ose") { onHideTimeline() },
                 ListenEpisodeAction(Icons.Rounded.VisibilityOff, "Skrýt pořad ve Sledovaných") { onHideFollowing() },
