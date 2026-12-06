@@ -84,16 +84,44 @@ class EpisodeSharer @Inject constructor(
             out = result
             ext = out.extension
         }
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", out)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = mimeOf(ext)
-            putExtra(Intent.EXTRA_STREAM, uri)
+        val authority = context.packageName + ".fileprovider"
+        val uri = FileProvider.getUriForFile(context, authority, out)
+        // User 11:30 „sdílet vše včetně obrázků a popisu“: k souboru obal dílu jako druhá příloha + název a popisek
+        // jako text zprávy (WhatsApp ho dá jako popisek, e-mail do těla). Obal se nepovede → jen soubor.
+        val cover = target.imageUrl?.takeIf { it.startsWith("http") }?.let { downloadCover(it, dir, out.nameWithoutExtension) }
+        val caption = listOfNotNull(target.displayTitle(), target.description?.let(::shortDescription)).joinToString("\n")
+        val send = if (cover != null) {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(
+                    Intent.EXTRA_STREAM,
+                    arrayListOf(uri, FileProvider.getUriForFile(context, authority, cover)),
+                )
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimeOf(ext)
+                putExtra(Intent.EXTRA_STREAM, uri)
+            }
+        }.apply {
             putExtra(Intent.EXTRA_SUBJECT, target.displayTitle())
+            putExtra(Intent.EXTRA_TEXT, caption)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         withContext(Dispatchers.Main) { startChooser(send) }
         null
     }
+
+    /** Obal dílu do cache vedle souboru (jpg/png podle hlavičky); null = nepovedlo se (sdílí se jen zvuk). */
+    private fun downloadCover(url: String, dir: File, baseName: String): File? = runCatching {
+        http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val ext = if (resp.header("Content-Type").orEmpty().contains("png")) "png" else "jpg"
+            val f = File(dir, "$baseName.$ext")
+            resp.body?.byteStream()?.use { input -> f.outputStream().use { input.copyTo(it) } }
+            f.takeIf { it.length() in 1..(10L * 1024 * 1024) } ?: run { f.delete(); null }
+        }
+    }.onFailure { Timber.w(it, "[SHARE] obal dílu se nestáhl") }.getOrNull()
 
     /**
      * Neprémiový díl → přímý odkaz (stránka dílu u autora, jinak zvuk) + popisek ve zprávě; prémiový → naše stránka
