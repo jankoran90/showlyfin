@@ -151,7 +151,12 @@ private fun SlovoShellContent() {
         val entry = if (listenVm.activeProfile.value?.isAdmin == false) {
             kidsGuard(requested, listenVm.profileConfig.value.visibleForKidsSourceKeys, listenVm.sourceLinks.value)
         } else requested
-        if (entry != null) detailStack = detailStack + entry
+        when {
+            entry == null -> Unit
+            // SPOJKA: video dílu (JF / YouTube) hraje Filmy, Slovo = zvuk; bez Filmů / vypnuto → dál Slovo.
+            entry is SlovoDetailEntry.VideoPlayer && FilmyHandoff.tryOpen(ctx, entry) -> Unit
+            else -> detailStack = detailStack + entry
+        }
     }
     val onPop: () -> Unit = { detailStack = detailStack.dropLast(1) }
     val selectSection: (SlovoSection) -> Unit = { section ->

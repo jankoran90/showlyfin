@@ -65,6 +65,8 @@ internal fun SlovoPlayerSettingsSection(
     var remaining by remember { mutableStateOf(abs.showRemainingTime) }
     var speedBtn by remember { mutableStateOf(abs.showSpeedButton) }
     var sleepBtn by remember { mutableStateOf(abs.showSleepButton) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var videoInFilmy by remember { mutableStateOf(FilmyHandoff.isEnabled(ctx)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Group("Rychlost a skoky")
@@ -95,6 +97,14 @@ internal fun SlovoPlayerSettingsSection(
             label = "Nejvíc po dlouhé pauze",
             options = REWINDS, selected = rewindMax, labelOf = { "$it s" },
             onSelect = { lp.rewindMaxSec = it; rewindMax = it },
+        )
+
+        Group("Video")
+        SettingSwitchRow(
+            title = "Video dílu otevírat ve Filmech",
+            subtitle = "Slovo hraje zvuk, video pustí Filmy na stejném místě (průběh mají společný). Bez Filmů hraje Slovo",
+            checked = videoInFilmy,
+            onCheckedChange = { FilmyHandoff.setEnabled(ctx, it); videoInFilmy = it },
         )
 
         Group("Spánek")
@@ -168,7 +178,6 @@ internal fun SlovoPlayerSettingsSection(
             labelOf = QueueGestureSettingsViewModel::label,
             onSelect = viewModel::setRight,
         )
-        val ctx = androidx.compose.ui.platform.LocalContext.current
         var showContinue by remember { mutableStateOf(com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.showContinue(ctx)) }
         SettingSwitchRow(
             title = "Rozposlouchané pod frontou",

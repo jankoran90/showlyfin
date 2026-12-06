@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import timber.log.Timber
 import javax.inject.Inject
@@ -168,6 +169,28 @@ class DirectResumeStore @Inject constructor(
                     .onFailure { Timber.w(it, "[SUBSTRATE] sync pozic selhal") }
             }
         }
+    }
+
+    /**
+     * SPOJKA (2026-12-06): pozice dílu přímo z Room po ČERSTVÉM syncu — vstup z Filmů („Poslouchat ve Slovu“):
+     * Filmy právě zapsaly pozici videa na server, lokální [marks] ji ještě nemají (a po studeném startu nemusí být
+     * načtené vůbec). null = žádná pozice / bez profilu; dohraný díl = od začátku (0).
+     */
+    suspend fun freshPositionMs(mediaId: String, timeoutMs: Long = 6_000L): Long? {
+        val k = activeKey() ?: return null
+        val base = baseUrl()
+        if (base.isNotBlank()) {
+            val cookie = cookie()
+            withTimeoutOrNull(timeoutMs) {
+                syncMutex.withLock {
+                    runCatching { syncEngine.sync(DOMAIN, syncableDao, k, base, cookie) }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                        .onFailure { Timber.w(it, "[SPOJKA] sync pozic před přehráním selhal") }
+                }
+            } ?: Timber.w("[SPOJKA] sync pozic před přehráním nestihl %d ms", timeoutMs)
+        }
+        val row = runCatching { dao.get(k, mediaId) }.getOrNull()?.takeIf { it.deleted == 0 } ?: return null
+        return if (row.durMs > 0 && row.posMs >= row.durMs - FINISH_TAIL_MS) 0L else row.posMs
     }
 
     private fun activeKey(): String? =

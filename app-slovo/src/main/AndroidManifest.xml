@@ -11,6 +11,11 @@
 
     <!-- Slovo = JEN telefon. Bez leanback (žádná TV launcher entry). -->
 
+    <!-- SPOJKA: video dílu se otevírá ve Filmech (resolveActivity potřebuje viditelnost balíčku, Android 11+). -->
+    <queries>
+        <package android:name="com.github.jankoran90.filmy" />
+    </queries>
+
     <application
         android:name=".SlovoApp"
         android:allowBackup="true"
@@ -30,6 +35,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- SPOJKA (2026-12-06): „Poslouchat ve Slovu“ z Filmů — slovo://play?key=…&audio=… (ExternalPlayHandler). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="slovo" android:host="play" />
             </intent-filter>
         </activity>
 

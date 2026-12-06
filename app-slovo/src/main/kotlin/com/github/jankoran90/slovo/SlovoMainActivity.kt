@@ -48,6 +48,7 @@ class SlovoMainActivity : ComponentActivity() {
 
     // EXCISE (SHW-103) Fáze B — cross-device poslech: push/pull pozic + oblíbených na lifecycle.
     @Inject lateinit var directResumeStore: DirectResumeStore
+    @Inject lateinit var externalPlay: com.github.jankoran90.showlyfin.feature.listen.external.ExternalPlayHandler
     @Inject lateinit var favoriteSourcesStore: FavoriteSourcesStore
     // Dětský telefon (2026-11-19): offline poslech stažených knih → ABS po návratu sítě.
     @Inject lateinit var audiobookDownloads: AudiobookDownloadManager
@@ -61,6 +62,8 @@ class SlovoMainActivity : ComponentActivity() {
         UpdateCheckWorker.enqueue(applicationContext)
         runStartupUpdateCheck()
         maybeShowUpdateDialogFromIntent(intent)
+        // Obnova po zabití procesu nese původní intent znovu → odkaz z Filmů přehraj jen při skutečném spuštění.
+        if (savedInstanceState == null) maybePlayFromIntent(intent)
         // Příchod appky do popředí = pull čerstvých pozic/oblíbených z jiného zařízení; odchod = push lokálních.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
@@ -172,6 +175,8 @@ class SlovoMainActivity : ComponentActivity() {
                     Box {
                         SlovoPhoneShell()
                         UpdateOverlayHost()
+                        // Volba „Sdílet díl“ (Odkaz / Soubor) — nabídka dílu se mezitím zavře, proto host v shellu.
+                        com.github.jankoran90.showlyfin.feature.listen.share.EpisodeShareDialogHost()
                     }
                 }
             }
@@ -181,6 +186,19 @@ class SlovoMainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         maybeShowUpdateDialogFromIntent(intent)
+        maybePlayFromIntent(intent)
+    }
+
+    /** SPOJKA: `slovo://play?key=…` z Filmů („Poslouchat ve Slovu“) → zvuk dílu od místa, kde skončilo video. */
+    private fun maybePlayFromIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (!externalPlay.isOurs(uri)) return
+        intent.data = null   // stejný intent se při návratu do aktivity nepřehraje znovu
+        lifecycleScope.launch {
+            if (!externalPlay.handle(uri)) {
+                android.widget.Toast.makeText(this@SlovoMainActivity, "Díl z Filmů se nepodařilo pustit.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun maybeShowUpdateDialogFromIntent(intent: Intent?) {

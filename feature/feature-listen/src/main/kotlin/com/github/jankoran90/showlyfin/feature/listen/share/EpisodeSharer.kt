@@ -7,6 +7,9 @@ import androidx.core.content.FileProvider
 import com.github.jankoran90.showlyfin.data.offline.OfflineDownloadManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -41,6 +44,12 @@ class EpisodeSharer @Inject constructor(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    private val _pending = MutableStateFlow<EpisodeShareTarget?>(null)
+    /** Díl čekající na volbu Odkaz / Soubor ([EpisodeShareDialogHost] v shellu). */
+    val pending: StateFlow<EpisodeShareTarget?> = _pending.asStateFlow()
+
+    fun ask(target: EpisodeShareTarget?) { _pending.value = target }
 
     private val baseUrl get() = prefs.getString("uploader_base_url", "").orEmpty().trimEnd('/')
     private val cookie get() = prefs.getString("uploader_session_cookie", "").orEmpty()
