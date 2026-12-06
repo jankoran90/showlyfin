@@ -127,7 +127,8 @@ class EpisodeSharer @Inject constructor(
             if (!resp.isSuccessful) return@use null
             val ext = if (resp.header("Content-Type").orEmpty().contains("png")) "png" else "jpg"
             val f = File(dir, "$baseName.$ext")
-            resp.body?.byteStream()?.use { input -> f.outputStream().use { input.copyTo(it) } }
+            runCatching { resp.body?.byteStream()?.use { input -> f.outputStream().use { input.copyTo(it) } } }
+                .onFailure { f.delete(); throw it }
             f.takeIf { it.length() in 1..(10L * 1024 * 1024) } ?: run { f.delete(); null }
         }
     }.onFailure { Timber.w(it, "[SHARE] obal dílu se nestáhl") }.getOrNull()

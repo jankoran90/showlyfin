@@ -193,6 +193,8 @@ class SlovoMainActivity : ComponentActivity() {
     private fun maybePlayFromIntent(intent: Intent?) {
         val uri = intent?.data ?: return
         if (!externalPlay.isOurs(uri)) return
+        // Návrat z Nedávných nese původní intent znovu → díl z odkazu se nesmí pustit podruhé (revize P3).
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.data = null   // stejný intent se při návratu do aktivity nepřehraje znovu
         lifecycleScope.launch {
             if (!externalPlay.handle(uri)) {

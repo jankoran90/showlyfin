@@ -88,6 +88,7 @@ private fun SlovoShellContent() {
     var showParent by remember { mutableStateOf(false) }
     // Activity-scoped → tytéž instance jako uvnitř ListenScreen/přehrávače (jednotný stav poslechu).
     val listenVm: ListenViewModel = hiltViewModel()
+    val filmyHandoffVm: FilmyHandoffViewModel = hiltViewModel()
     val podcastLinkLookup: PodcastLinkLookupViewModel = hiltViewModel()
     val playerVm: AudiobookPlayerViewModel = hiltViewModel()
     val queue by playerVm.queue.collectAsStateWithLifecycle()
@@ -154,7 +155,7 @@ private fun SlovoShellContent() {
         when {
             entry == null -> Unit
             // SPOJKA: video dílu (JF / YouTube) hraje Filmy, Slovo = zvuk; bez Filmů / vypnuto → dál Slovo.
-            entry is SlovoDetailEntry.VideoPlayer && FilmyHandoff.tryOpen(ctx, entry) -> Unit
+            entry is SlovoDetailEntry.VideoPlayer && filmyHandoffVm.tryHandoff(ctx, entry) -> Unit
             else -> detailStack = detailStack + entry
         }
     }

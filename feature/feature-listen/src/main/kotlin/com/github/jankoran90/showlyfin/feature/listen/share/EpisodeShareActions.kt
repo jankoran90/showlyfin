@@ -73,6 +73,8 @@ fun rememberEpisodeShareActions(): (EpisodeShareTarget) -> List<ListenEpisodeAct
 @Composable
 fun EpisodeShareDialogHost() {
     val vm: EpisodeShareViewModel = hiltViewModel()
+    // Volba otevřená při odchodu z appky se po návratu nesmí ukázat znovu (pending žije v singletonu, revize P3).
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.dismiss() } }
     val target by vm.pending.collectAsState()
     val t = target ?: return
     val context = LocalContext.current

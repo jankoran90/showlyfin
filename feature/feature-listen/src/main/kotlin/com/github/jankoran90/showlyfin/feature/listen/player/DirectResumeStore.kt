@@ -172,23 +172,54 @@ class DirectResumeStore @Inject constructor(
     }
 
     /**
-     * SPOJKA (2026-12-06): pozice dílu přímo z Room po ČERSTVÉM syncu — vstup z Filmů („Poslouchat ve Slovu“):
-     * Filmy právě zapsaly pozici videa na server, lokální [marks] ji ještě nemají (a po studeném startu nemusí být
-     * načtené vůbec). null = žádná pozice / bez profilu; dohraný díl = od začátku (0).
+     * SPOJKA (2026-12-06): push + pull pozic a POČKEJ na výsledek (předání mezi Slovem a Filmy — druhá appka čte
+     * pozici hned). true = sync proběhl; false = bez profilu / serveru, chyba nebo nestihl [timeoutMs].
+     */
+    suspend fun syncAwait(timeoutMs: Long = 6_000L): Boolean {
+        val k = activeKey() ?: return false
+        val base = baseUrl()
+        if (base.isBlank()) return false
+        val cookie = cookie()
+        val ok = withTimeoutOrNull(timeoutMs) {
+            syncMutex.withLock {
+                runCatching { syncEngine.sync(DOMAIN, syncableDao, k, base, cookie) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .onFailure { Timber.w(it, "[SPOJKA] sync pozic selhal") }
+                    .isSuccess
+            }
+        }
+        if (ok == null) Timber.w("[SPOJKA] sync pozic nestihl %d ms", timeoutMs)
+        return ok == true
+    }
+
+    /**
+     * SPOJKA: ulož pozici HNED do Room (ne přes asynchronní [save]) — před předáním do Filmů musí být řádek
+     * zapsaný dřív, než [syncAwait] posílá dirty řádky na server.
+     */
+    suspend fun saveNow(mediaId: String, posMs: Long, durMs: Long) {
+        if (mediaId.isBlank() || posMs < MIN_RESUME_MS) return
+        save(mediaId, posMs, durMs)
+        val mark = _marks.value[mediaId] ?: return
+        val key = activeKey() ?: return
+        runCatching {
+            dao.upsert(
+                PlaybackStateEntity(
+                    profileKey = key, mediaKey = mediaId, posMs = mark.posMs, durMs = mark.durMs,
+                    updatedAt = mark.updatedAt, dirty = 1, deleted = 0,
+                ),
+            )
+        }.onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+    }
+
+    /**
+     * SPOJKA: pozice dílu přímo z Room po ČERSTVÉM syncu — vstup z Filmů („Poslouchat ve Slovu“): Filmy právě
+     * zapsaly pozici videa na server, lokální [marks] ji ještě nemají. null = sync neproběhl nebo pozice není →
+     * volající nechá rozhodnout běžné navázání (nesmí vynutit 0 a přepsat novější serverovou pozici, revize P2).
+     * Dohraný díl = od začátku (0).
      */
     suspend fun freshPositionMs(mediaId: String, timeoutMs: Long = 6_000L): Long? {
+        if (!syncAwait(timeoutMs)) return null
         val k = activeKey() ?: return null
-        val base = baseUrl()
-        if (base.isNotBlank()) {
-            val cookie = cookie()
-            withTimeoutOrNull(timeoutMs) {
-                syncMutex.withLock {
-                    runCatching { syncEngine.sync(DOMAIN, syncableDao, k, base, cookie) }
-                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                        .onFailure { Timber.w(it, "[SPOJKA] sync pozic před přehráním selhal") }
-                }
-            } ?: Timber.w("[SPOJKA] sync pozic před přehráním nestihl %d ms", timeoutMs)
-        }
         val row = runCatching { dao.get(k, mediaId) }.getOrNull()?.takeIf { it.deleted == 0 } ?: return null
         return if (row.durMs > 0 && row.posMs >= row.durMs - FINISH_TAIL_MS) 0L else row.posMs
     }

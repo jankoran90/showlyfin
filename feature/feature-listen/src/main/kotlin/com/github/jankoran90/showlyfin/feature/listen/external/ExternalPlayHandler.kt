@@ -47,27 +47,32 @@ class ExternalPlayHandler @Inject constructor(
             return false
         }
         // Studený start z Filmů: počkej na obnovu profilu (a s ní přihlášení k serveru, viz ytAudioUrl).
-        withTimeoutOrNull(10_000L) { profileRepository.activeProfile.filterNotNull().first() }
-            ?: run { Timber.w("[SPOJKA] profil se neobnovil, přehrávám bez sdílené pozice") }
+        val profile = withTimeoutOrNull(10_000L) { profileRepository.activeProfile.filterNotNull().first() }
+            ?: run { Timber.w("[SPOJKA] profil se neobnovil, odkaz nepouštím"); return false }
+        // Dětský profil má jen schválené zdroje — vstup zvenku (exportovaný odkaz) by je obešel (revize P1).
+        if (!profile.isAdmin) {
+            Timber.w("[SPOJKA] odkaz z jiné appky v dětském profilu odmítnut: %s", key)
+            return false
+        }
         val audio = uri.getQueryParameter("audio")?.takeIf { it.startsWith("http") }
             ?: ytAudioUrl(key)
             ?: run { Timber.w("[SPOJKA] chybí adresa zvuku pro %s", key); return false }
         val title = uri.getQueryParameter("title")?.takeIf { it.isNotBlank() } ?: "Díl"
         val show = uri.getQueryParameter("show")?.takeIf { it.isNotBlank() }
         val dur = uri.getQueryParameter("dur")?.toDoubleOrNull() ?: 0.0
-        val startMs = resumeStore.freshPositionMs(key) ?: 0L
-        Timber.i("[SPOJKA] přehrát z Filmů %s (%s) od %d ms", key, title, startMs)
-        connection.playEpisodeAt(
-            QueuedEpisode(
+        val episode = QueuedEpisode(
                 itemId = key.substringBefore(':'),
                 episodeId = key,
                 title = title,
                 coverUrl = uri.getQueryParameter("image")?.takeIf { it.startsWith("http") },
                 podcastTitle = show,
                 direct = DirectAudio(url = audio, durationSec = dur, author = show),
-            ),
-            startMs,
         )
+        // Čerstvá pozice ze serveru (Filmy ji právě zapsaly). Sync nevyšel → běžné navázání přehrávače (vybere
+        // pokročilejší z audio/video pozice), nikdy vynucená 0 — ta by po uložení přepsala novější průběh (revize P2).
+        val startMs = resumeStore.freshPositionMs(key)
+        Timber.i("[SPOJKA] přehrát z Filmů %s (%s) od %s ms", key, title, startMs ?: "uložené")
+        if (startMs != null) connection.playEpisodeAt(episode, startMs) else connection.playDirectEpisode(episode)
         return true
     }
 
@@ -82,6 +87,7 @@ class ExternalPlayHandler @Inject constructor(
     companion object {
         const val SCHEME = "slovo"
         const val HOST_PLAY = "play"
-        private val KEY_RE = Regex("^(rss|yt|ctv):.{1,300}$")
+        // yt: jen skutečné id videa (jde do cesty serverového proxy, revize P3); rss/ctv bez řídicích znaků.
+        private val KEY_RE = Regex("^(yt:[A-Za-z0-9_-]{6,20}|(rss|ctv):[^\\s]{1,300})$")
     }
 }
