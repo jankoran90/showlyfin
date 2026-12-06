@@ -266,6 +266,9 @@ private fun TimelineRow(
                     audioUrl = ep.streamUrl.takeIf { it.isNotBlank() },
                     offlineKey = item.key,
                     youtubeVideoId = ep.id.takeIf { item.sourceType == "youtube" },
+                    imageUrl = ep.imageUrl,
+                    description = ep.description,
+                    pageLink = ep.link,
                 ),
             ) + listOf(
                 // WEFT (SHW-75/W5): per-profil skrytí pořadu (dvě nezávislé dimenze).

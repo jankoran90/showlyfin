@@ -260,6 +260,7 @@ class PodcastSourcesRepository @Inject constructor(
                             imageUrl = ep.image ?: feed.image ?: source.thumbnail,
                             date = ep.date,
                             resumeKey = "rss:${ep.id}",   // shoda s RssPodcastViewModel.episodeKey
+                            link = ep.link,
                             description = ep.description,
                             durationSec = parseDurationSec(ep.duration),
                             // ADAPT (2026-09-04): nese se dál, ať Domů umí spustit VIDEO verzi RSS

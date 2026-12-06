@@ -121,6 +121,8 @@ data class RssEpisode(
     val image: String? = null,
     /** EXODUS (SHW-67) E2: video epizody v JF knihovně (NaVýbornou) — tlačítko Video / cast na TV. */
     @SerializedName("jf_item_id") val jfItemId: String? = null,
+    /** Stránka dílu u autora (RSS `<link>`) — sdílení neprémiového dílu přímým odkazem (2026-12-06). */
+    val link: String? = null,
 )
 
 /**
@@ -173,4 +175,6 @@ data class SourceEpisode(
     val jfItemId: String? = null,
     /** Slovo 2026-10-13 — ČT řada dílu („Po jedné stopě do Afriky I") → Domů ukáže díl jako kapitolu knihy. */
     val seriesTitle: String? = null,
+    /** Stránka dílu u autora (RSS `<link>`) — sdílení přímým odkazem; jen RSS zdroje. */
+    val link: String? = null,
 )

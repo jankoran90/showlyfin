@@ -285,6 +285,9 @@ fun MergedPodcastScreen(
                     // Zvuk z YouTube jde přes proxy serveru (s přihlášením) → odkazem sdílej YouTube.
                     youtubeVideoId = item.audio?.takeIf { it.resumeKey?.startsWith("yt:") == true }?.id
                         ?: if (item.audio == null) item.video?.id else null,
+                    imageUrl = item.imageUrl ?: state.image,
+                    description = item.description,
+                    pageLink = item.audio?.link,
                 ),
             ),
             onDismiss = { actionItem = null },

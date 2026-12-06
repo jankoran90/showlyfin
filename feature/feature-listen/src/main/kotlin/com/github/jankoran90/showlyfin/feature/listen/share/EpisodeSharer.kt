@@ -95,12 +95,23 @@ class EpisodeSharer @Inject constructor(
         null
     }
 
+    /**
+     * Neprémiový díl → přímý odkaz (stránka dílu u autora, jinak zvuk) + popisek ve zprávě; prémiový → naše stránka
+     * s náhledem (fotka, popisek, přehrávač) — rozhoduje server (user 2026-12-06 11:05). YouTube → odkaz na YouTube.
+     */
     suspend fun shareLink(target: EpisodeShareTarget): String? {
+        var direct = true
         val link = target.youtubeVideoId?.let { "https://youtu.be/$it" } ?: run {
             val url = target.audioUrl?.takeIf { it.startsWith("http") } ?: return "Tenhle díl nemá odkaz ke sdílení."
             if (baseUrl.isBlank()) return "Chybí adresa serveru (Nastavení → Server)."
             withContext(Dispatchers.IO) {
-                val body = JSONObject().put("url", url).put("show", target.show.orEmpty()).put("title", target.title)
+                val body = JSONObject()
+                    .put("url", url)
+                    .put("show", target.show.orEmpty())
+                    .put("title", target.title)
+                    .put("image", target.imageUrl.orEmpty())
+                    .put("description", target.description.orEmpty())
+                    .put("link", target.pageLink.orEmpty())
                 val req = Request.Builder().url("$baseUrl/api/share-link")
                     .header("Cookie", "session=$cookie")
                     .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
@@ -108,18 +119,29 @@ class EpisodeSharer @Inject constructor(
                 runCatching {
                     http.newCall(req).execute().use { resp ->
                         val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
-                        if (resp.isSuccessful) json.optString("link").ifBlank { null } else null
+                        if (!resp.isSuccessful) return@use null
+                        direct = json.optBoolean("direct", true)
+                        json.optString("link").ifBlank { null }
                     }
                 }.onFailure { Timber.w(it, "[SHARE] odkaz se nepodařilo vytvořit") }.getOrNull()
             } ?: return "Odkaz se nepodařilo vytvořit."
         }
+        // Naše stránka nese popisek v náhledu; u přímého odkazu ho přidej do zprávy (zkrácený).
+        val snippet = if (direct) target.description?.let(::shortDescription) else null
+        val text = listOfNotNull(target.displayTitle(), snippet, link).joinToString("\n")
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, target.displayTitle())
-            putExtra(Intent.EXTRA_TEXT, "${target.displayTitle()}\n$link")
+            putExtra(Intent.EXTRA_TEXT, text)
         }
         startChooser(send)
         return null
+    }
+
+    private fun shortDescription(raw: String): String? {
+        val d = raw.replace(Regex("\\s+"), " ").trim()
+        if (d.isEmpty()) return null
+        return if (d.length <= 220) d else d.take(217).substringBeforeLast(' ') + "…"
     }
 
     private fun startChooser(send: Intent) {
@@ -190,6 +212,11 @@ data class EpisodeShareTarget(
     val audioUrl: String? = null,
     val offlineKey: String? = null,
     val youtubeVideoId: String? = null,
+    /** Fotka dílu (jinak pořadu) a popisek → náhled sdílené stránky / text zprávy. */
+    val imageUrl: String? = null,
+    val description: String? = null,
+    /** Stránka dílu u autora (RSS `<link>`) → přímý odkaz u neprémiových dílů. */
+    val pageLink: String? = null,
 ) {
     fun displayTitle(): String =
         if (show.isNullOrBlank() || title.startsWith(show)) title else "$show — $title"
