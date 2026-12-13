@@ -54,6 +54,8 @@ class SlovoMainActivity : ComponentActivity() {
     @Inject lateinit var audiobookDownloads: AudiobookDownloadManager
     // Rodičovská správa R3 (2026-11-19): samostahování obsahu Dětí přes Wi-Fi + mazání odebraného.
     @Inject lateinit var kidsOfflineSync: com.github.jankoran90.showlyfin.feature.listen.kids.KidsOfflineSync
+    // Pád / ukončení procesu na server (2026-12-13, Nela „přestává hrát“).
+    @Inject lateinit var audiotekaRepository: com.github.jankoran90.showlyfin.data.uploader.audioteka.AudiotekaRepository
     private var skipFirstResume = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +63,7 @@ class SlovoMainActivity : ComponentActivity() {
         enableEdgeToEdge()
         UpdateCheckWorker.enqueue(applicationContext)
         runStartupUpdateCheck()
+        lifecycleScope.launch { runCatching { ExitReasonReporter.report(applicationContext, audiotekaRepository) } }
         maybeShowUpdateDialogFromIntent(intent)
         // Obnova po zabití procesu nese původní intent znovu → odkaz z Filmů přehraj jen při skutečném spuštění.
         if (savedInstanceState == null) maybePlayFromIntent(intent)
