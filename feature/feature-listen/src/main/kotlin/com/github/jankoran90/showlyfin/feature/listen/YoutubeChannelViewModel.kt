@@ -135,7 +135,11 @@ class YoutubeChannelViewModel @Inject constructor(
         fromOfflineCache = false
         _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null, alternatives = emptyList()) }
         viewModelScope.launch {
-            runCatching { uploaderDs.getYtFeed(baseUrl, cookie, channel, limit = YoutubeFeedPrefs.limit(prefs)) }
+            val result = runCatching { uploaderDs.getYtFeed(baseUrl, cookie, channel, limit = YoutubeFeedPrefs.limit(prefs)) }
+            // VM sdílí všechny detaily kanálu (Jiné nahrávky → zpět dřív, než se načte): opožděná odpověď
+            // jiného kanálu nesmí přepsat otevřené album (revize Codex P2, 1.0.127).
+            if (loadedFor != channel) return@launch
+            result
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.entries
                     _state.update { it.copy(isLoading = false, channelTitle = feed.channel, channelThumbnail = feed.thumbnail, album = feed.album, alternatives = feed.alternatives) }
