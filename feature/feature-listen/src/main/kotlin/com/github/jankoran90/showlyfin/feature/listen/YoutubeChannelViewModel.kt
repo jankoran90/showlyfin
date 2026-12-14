@@ -91,6 +91,8 @@ class YoutubeChannelViewModel @Inject constructor(
         val episodes: List<YtEpisode> = emptyList(),
         /** Slovo 2026-12-14: album YouTube Music → obrazovka ho ukáže jako album (stopy v pořadí, Přehrát album). */
         val album: com.github.jankoran90.showlyfin.data.uploader.model.YtAlbumMeta? = null,
+        /** Jiné nahrávky téže audioknihy z YouTube (prázdné u ostatních zdrojů). */
+        val alternatives: List<com.github.jankoran90.showlyfin.data.uploader.model.YtAlbumAlternative> = emptyList(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -131,12 +133,12 @@ class YoutubeChannelViewModel @Inject constructor(
         if (loadedFor == channel && _rawEpisodes.value.isNotEmpty() && !fromOfflineCache) return
         loadedFor = channel
         fromOfflineCache = false
-        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null) }
+        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null, alternatives = emptyList()) }
         viewModelScope.launch {
             runCatching { uploaderDs.getYtFeed(baseUrl, cookie, channel, limit = YoutubeFeedPrefs.limit(prefs)) }
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.entries
-                    _state.update { it.copy(isLoading = false, channelTitle = feed.channel, channelThumbnail = feed.thumbnail, album = feed.album) }
+                    _state.update { it.copy(isLoading = false, channelTitle = feed.channel, channelThumbnail = feed.thumbnail, album = feed.album, alternatives = feed.alternatives) }
                     // Slovo 2026-10-13: offline záloha seznamu dílů (parita s RSS).
                     launch {
                         offlineEpisodes.save("youtube:$channel", feed.entries.map { ep ->

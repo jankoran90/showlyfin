@@ -103,6 +103,8 @@ fun YoutubeChannelScreen(
     isAdmin: Boolean = false,
     kidsVisibleSeriesKeys: Set<String> = emptySet(),
     onSetSeriesVisibleForKids: (key: String, visible: Boolean) -> Unit = { _, _ -> },
+    /** Otevřít jinou nahrávku téže audioknihy (ref, název); null = sekce „Jiné nahrávky“ se neukáže. */
+    onOpenAlbum: ((ref: String, title: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: YoutubeChannelViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -223,6 +225,9 @@ fun YoutubeChannelScreen(
                 highlightKey = highlightEpisodeKey,
                 asAlbum = true,
                 description = album.description,
+                footer = if (onOpenAlbum != null && state.alternatives.isNotEmpty()) {
+                    { albumAlternatives(state.alternatives, onOpenAlbum) }
+                } else null,
                 modifier = modifier,
             )
             return

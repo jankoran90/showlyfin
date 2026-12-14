@@ -85,6 +85,8 @@ fun SeriesBookScreen(
     /** Album (Slovo 2026-12-14): kapitoly = stopy → „Stopy“ / „16 stop“, pod hlavičkou popisek alba. */
     asAlbum: Boolean = false,
     description: String? = null,
+    /** Pod kapitolami (Slovo 2026-12-14: „Jiné nahrávky“ audioknihy z YouTube). */
+    footer: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     viewModel: SeriesBookViewModel = hiltViewModel(),
 ) {
     BackHandler(onBack = onBack)
@@ -240,6 +242,7 @@ fun SeriesBookScreen(
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 }
+                footer?.invoke(this)
             }
         }
     }

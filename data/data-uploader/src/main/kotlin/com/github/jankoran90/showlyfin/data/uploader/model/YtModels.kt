@@ -10,6 +10,17 @@ data class YtChannelFeed(
     val entries: List<YtEpisode> = emptyList(),
     // Slovo 2026-12-14: jen u alba YouTube Music (`…list=OLAK5uy_…`) — server pak posílá stopy v pořadí alba.
     val album: YtAlbumMeta? = null,
+    // Slovo 2026-12-14 (user 17:11 ANO „Jiné nahrávky téže knihy na kartě alba"): jen u audioknihy z YouTube
+    // (`ytkniha:`) — další nahrávky stejného titulu, každá je vlastní album (ref).
+    val alternatives: List<YtAlbumAlternative> = emptyList(),
+)
+
+/** Jiná nahrávka téže audioknihy (jiný nahrávající / čtenář / rozdělení na díly). */
+data class YtAlbumAlternative(
+    val ref: String,
+    val title: String = "",
+    val subtitle: String = "",
+    val thumbnail: String? = null,
 )
 
 /** Metadata alba YouTube Music (karta alba: interpret, rok, délka, popisek). */

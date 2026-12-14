@@ -281,6 +281,8 @@ internal fun SlovoDetail(
             onBack = onPop,
             onPlayVideo = playYoutubeVideo,
             onOpenAudioPlayer = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) },
+            // Jiné nahrávky audioknihy z YouTube — dětský profil je nevidí (jen schválené zdroje).
+            onOpenAlbum = if (audioOnly) null else ({ ref, title -> onPush(SlovoDetailEntry.YoutubeChannel(ref, title)) }),
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.RssPodcast -> RssPodcastScreen(
