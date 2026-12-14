@@ -98,29 +98,38 @@ internal fun AlbumResultRow(
         contentPadding = PaddingValues(horizontal = Spacing.l),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
-        items(albums, key = { it.ref }) { a ->
-            val sub = a.subtitle?.removePrefix("Album · ")
-            val followed = isFollowed(a)
-            CoverCard(
-                title = a.title,
-                subtitle = if (followed) "Sleduješ · ${sub.orEmpty()}" else sub,
-                imageUrl = a.thumbnail,
-                onClick = { onOpen(a) },
-                modifier = Modifier.width(CoverSize.card),
-                placeholder = Icons.Rounded.Album,
-                overlay = {
-                    // Sledovat přímo z výsledků (detail YouTube zdroje tlačítko Sledovat nemá).
-                    FilledTonalIconButton(
-                        onClick = { if (!followed) onFollow(a) },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs),
-                    ) {
-                        Icon(
-                            if (followed) Icons.Rounded.Check else Icons.Rounded.Add,
-                            contentDescription = if (followed) "Sleduješ" else "Sledovat album",
-                        )
-                    }
-                },
-            )
-        }
+        items(albums, key = { it.ref }) { a -> AlbumCard(a, isFollowed(a), onFollow, onOpen, Modifier.width(CoverSize.card)) }
     }
+}
+
+/** Karta alba / audioknihy (police i mřížka zvolené skupiny). */
+@Composable
+internal fun AlbumCard(
+    a: SourceSearchResult,
+    followed: Boolean,
+    onFollow: (SourceSearchResult) -> Unit,
+    onOpen: (SourceSearchResult) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sub = a.subtitle?.removePrefix("Album · ")
+    CoverCard(
+        title = a.title,
+        subtitle = if (followed) "Sleduješ · ${sub.orEmpty()}" else sub,
+        imageUrl = a.thumbnail,
+        onClick = { onOpen(a) },
+        modifier = modifier,
+        placeholder = Icons.Rounded.Album,
+        overlay = {
+            // Sledovat přímo z výsledků (detail YouTube zdroje tlačítko Sledovat nemá).
+            FilledTonalIconButton(
+                onClick = { if (!followed) onFollow(a) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs),
+            ) {
+                Icon(
+                    if (followed) Icons.Rounded.Check else Icons.Rounded.Add,
+                    contentDescription = if (followed) "Sleduješ" else "Sledovat album",
+                )
+            }
+        },
+    )
 }

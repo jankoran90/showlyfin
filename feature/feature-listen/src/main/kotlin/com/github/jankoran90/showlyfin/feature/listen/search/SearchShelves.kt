@@ -135,6 +135,20 @@ internal fun NewShowShelf(shows: List<SourceSearchResult>, onOpen: (SourceSearch
         )
     }
 
+/** Zvolená skupina karet (Audioteka, audioknihy, alba): celá pod sebou, po třech v řádku. */
+@Composable
+internal fun <T> CardGridRow(row: List<T>, card: @Composable (T, Modifier) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        row.forEach { card(it, Modifier.weight(1f)) }
+        repeat(GRID_COLUMNS - row.size) { Row(Modifier.weight(1f)) {} }
+    }
+}
+
+internal const val GRID_COLUMNS = 3
+
 private fun episodeLength(sec: Double): String? {
     val m = (sec / 60).toInt()
     return when {

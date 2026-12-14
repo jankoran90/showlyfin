@@ -155,7 +155,8 @@ fun UnifiedSearchScreen(
         val shelf = SearchPrefs.shelfSize(ctx)
         fun on(g: SearchGroup) = all || shown == g
         fun more(g: SearchGroup): (() -> Unit)? = if (all) ({ group = g }) else null
-        if (active && !nothing && present.size > 1) {
+        // I u jediné skupiny: po „Vše ›“ musí jít zpět na Vše (revize P2).
+        if (active && !nothing && (present.size > 1 || !all)) {
             SearchGroupChips(listOf(SearchGroup.ALL) + present, shown) { group = it }
         }
         when {
@@ -213,7 +214,12 @@ fun UnifiedSearchScreen(
                     item(key = "h-audioteka") {
                         ShelfHeader("Audioteka", atBooks.size.takeIf { !atLoading }, atLoading, more(SearchGroup.AUDIOTEKA))
                     }
-                    item(key = "audioteka-row") { AudiotekaResultRow(atBooks) { saveRecent(); onOpenAudioteka(it) } }
+                    if (all) item(key = "audioteka-row") { AudiotekaResultRow(atBooks.take(shelf)) { saveRecent(); onOpenAudioteka(it) } }
+                    else items(atBooks.chunked(GRID_COLUMNS), key = { r -> "at" + r.first().id + r.first().isSeries }) { r ->
+                        CardGridRow(r) { b, m ->
+                            com.github.jankoran90.showlyfin.feature.listen.audioteka.AtCoverCard(b, { saveRecent(); onOpenAudioteka(it) }, m)
+                        }
+                    }
                 }
                 for ((g, list, title) in listOf(
                     Triple(SearchGroup.BOOKS, ytBooks, "Audioknihy z YouTube"),
@@ -223,13 +229,18 @@ fun UnifiedSearchScreen(
                         item(key = "h-" + g.name) {
                             ShelfHeader(title, list.size.takeIf { !albumsLoading }, albumsLoading, more(g))
                         }
-                        item(key = "row-" + g.name) {
+                        // Množina z collectnutého stavu → karta se po Sledovat hned přepne na „Sleduješ“.
+                        val followed = { r: SourceSearchResult -> showsState.sources.any { it.type == r.type && it.ref == r.ref } }
+                        if (all) item(key = "row-" + g.name) {
                             AlbumResultRow(
-                                list,
-                                // Množina z collectnutého stavu → karta se po Sledovat hned přepne na „Sleduješ“.
-                                isFollowed = { r -> showsState.sources.any { it.type == r.type && it.ref == r.ref } },
+                                list.take(shelf),
+                                isFollowed = followed,
                                 onFollow = { saveRecent(); showsVm.add(it) },
                             ) { saveRecent(); onOpenNewShow(it) }
+                        } else items(list.chunked(GRID_COLUMNS), key = { r -> "al" + r.first().ref }) { r ->
+                            CardGridRow(r) { a, m ->
+                                AlbumCard(a, followed(a), { saveRecent(); showsVm.add(it) }, { saveRecent(); onOpenNewShow(it) }, m)
+                            }
                         }
                     }
                 }
