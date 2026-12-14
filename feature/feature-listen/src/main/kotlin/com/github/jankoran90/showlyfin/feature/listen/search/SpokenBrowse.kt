@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -50,6 +51,8 @@ internal fun SpokenBrowseHome(
     onClearRecent: () -> Unit,
     onOpenCategory: (BrowseCategory) -> Unit,
     onOpenWork: (SourceSearchResult) -> Unit,
+    onOpenActor: (String) -> Unit,
+    onOpenActors: () -> Unit,
     onRetry: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
@@ -100,6 +103,27 @@ internal fun SpokenBrowseHome(
                 }
             }
         }
+        if (home.actors.isNotEmpty()) {
+            item(key = "actors-h") { ShelfHeader("Herci a čtenáři", null, false, onOpenActors) }
+            item(key = "actors") {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    home.actors.forEach { a ->
+                        AssistChip(onClick = { onOpenActor(a.title) }, label = { Text("${a.title} ${a.count}") })
+                    }
+                }
+            }
+        }
+        if (home.loadingMore) item(key = "more") {
+            Text(
+                "Doplňuji rozhlasové hry, četbu a pohádky z YouTube…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
+            )
+        }
         home.categories.forEach { c ->
             item(key = "h-" + c.id) { ShelfHeader(c.title, c.count, false) { onOpenCategory(c) } }
             item(key = "s-" + c.id) {
@@ -122,13 +146,17 @@ internal fun SpokenCategoryContent(
     state: SpokenBrowseViewModel.Category,
     onGenre: (String?) -> Unit,
     onShow: (String?) -> Unit,
+    onActor: (String?) -> Unit,
+    onKind: (String?) -> Unit,
     onSort: (BrowseSort) -> Unit,
     onOpenWork: (SourceSearchResult) -> Unit,
     onRetry: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (state.kinds.isNotEmpty()) item(key = "kinds") { FacetChips("Kategorie", state.kinds, state.kind, onKind) }
         if (state.genres.isNotEmpty()) item(key = "genres") { FacetChips("Žánr", state.genres, state.genre, onGenre) }
         if (state.shows.isNotEmpty()) item(key = "shows") { FacetChips("Pořad", state.shows, state.show, onShow) }
+        if (state.actors.isNotEmpty()) item(key = "actors") { FacetChips("Hrají", state.actors, state.actor, onActor) }
         item(key = "sort") {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -200,3 +228,45 @@ private fun WorkCard(w: SourceSearchResult, modifier: Modifier, onClick: () -> U
     modifier = modifier,
     placeholder = Icons.Rounded.TheaterComedy,
 )
+
+/** Rejstřík herců a čtenářů: jméno a počet děl; lišta nahoře hledá ve jménech. */
+@Composable
+internal fun SpokenActorList(
+    state: SpokenBrowseViewModel.Actors,
+    onOpenActor: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        when {
+            state.actors.isEmpty() && state.loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.xxl), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            state.actors.isEmpty() && state.failed -> item(key = "failed") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Nepodařilo se načíst.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = onRetry) { Text("Zkusit znovu") }
+                    }
+                }
+            }
+            state.actors.isEmpty() -> item(key = "empty") {
+                Text(
+                    "Nikdo takový.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
+                )
+            }
+            else -> items(state.actors, key = { "a" + it.title }) { a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenActor(a.title) }
+                        .padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(a.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text("${a.count}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

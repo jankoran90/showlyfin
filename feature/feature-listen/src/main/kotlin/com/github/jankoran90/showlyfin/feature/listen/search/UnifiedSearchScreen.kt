@@ -89,11 +89,24 @@ fun UnifiedSearchScreen(
     val query = epState.query
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
     val showBrowse = !isKidsProfile && SearchPrefs.showBrowse(ctx)
-    var browseCat by rememberSaveable { mutableStateOf<String?>(null) }
+    // Cesta procházení (kategorie / herci / herec) jako zásobník — zpět vrací o krok, ne až na kategorie.
+    var browsePath by rememberSaveable { mutableStateOf("") }
+    val browseStack = browsePath.split("\n").filter { it.isNotEmpty() }
+    val browseCat = browseStack.lastOrNull()
+    fun pushBrowse(id: String) { keyboard?.hide(); browsePath = (browseStack + id).joinToString("\n") }
+    fun popBrowse() { browsePath = browseStack.dropLast(1).joinToString("\n") }
     val inCategory = showBrowse && browseCat != null
+    val inActors = inCategory && browseCat == SpokenBrowseViewModel.ACTORS_ID
+    val actorsState by browseVm.actors.collectAsStateWithLifecycle()
     LaunchedEffect(showBrowse) { if (showBrowse) browseVm.loadHome() }
-    LaunchedEffect(browseCat, showBrowse) { browseCat?.takeIf { showBrowse }?.let { browseVm.open(it) } ?: browseVm.close() }
-    BackHandler(enabled = inCategory) { browseCat = null }
+    LaunchedEffect(browseCat, showBrowse) {
+        when {
+            !showBrowse || browseCat == null -> browseVm.close()
+            browseCat == SpokenBrowseViewModel.ACTORS_ID -> browseVm.loadActors()
+            else -> browseVm.open(browseCat)
+        }
+    }
+    BackHandler(enabled = inCategory) { popBrowse() }
 
     LaunchedEffect(Unit) { episodesVm.setScope(null) }
     LaunchedEffect(showsState.message) {
@@ -123,12 +136,15 @@ fun UnifiedSearchScreen(
 
     Column(modifier.fillMaxSize()) {
         TextField(
-            value = if (inCategory) browseCatState.query else query,
-            onValueChange = { if (inCategory) browseVm.setQuery(it) else setQuery(it) },
+            value = when { inActors -> actorsState.query; inCategory -> browseCatState.query; else -> query },
+            onValueChange = {
+                when { inActors -> browseVm.setActorQuery(it); inCategory -> browseVm.setQuery(it); else -> setQuery(it) }
+            },
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
             placeholder = {
                 Text(
                     when {
+                        inActors -> "Hledat herce nebo čtenáře"
                         inCategory -> "Hledat v: " + browseCatState.title.ifBlank { "kategorie" }
                         isKidsProfile -> "Hledat v pořadech a knihách"
                         else -> "Knihy, pořady, epizody, Audioteka…"
@@ -139,13 +155,15 @@ fun UnifiedSearchScreen(
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
             leadingIcon = {
-                if (inCategory) IconButton(onClick = { browseCat = null }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět na kategorie")
+                if (inCategory) IconButton(onClick = ::popBrowse) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět")
                 } else Icon(Icons.Rounded.Search, contentDescription = null)
             },
             trailingIcon = {
-                val text = if (inCategory) browseCatState.query else query
-                if (text.isNotEmpty()) IconButton(onClick = { if (inCategory) browseVm.setQuery("") else setQuery("") }) {
+                val text = when { inActors -> actorsState.query; inCategory -> browseCatState.query; else -> query }
+                if (text.isNotEmpty()) IconButton(onClick = {
+                    when { inActors -> browseVm.setActorQuery(""); inCategory -> browseVm.setQuery(""); else -> setQuery("") }
+                }) {
                     Icon(Icons.Rounded.Close, contentDescription = "Vymazat")
                 }
             },
@@ -186,10 +204,17 @@ fun UnifiedSearchScreen(
             SearchGroupChips(listOf(SearchGroup.ALL) + present, shown) { group = it }
         }
         when {
+            inActors -> SpokenActorList(
+                state = actorsState,
+                onOpenActor = { pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + it) },
+                onRetry = { browseVm.loadActors() },
+            )
             inCategory -> SpokenCategoryContent(
                 state = browseCatState,
                 onGenre = browseVm::setGenre,
                 onShow = browseVm::setShow,
+                onActor = browseVm::setActor,
+                onKind = browseVm::setKind,
                 onSort = browseVm::setSort,
                 onOpenWork = { keyboard?.hide(); onOpenNewShow(it) },
                 onRetry = browseVm::retry,
@@ -201,8 +226,10 @@ fun UnifiedSearchScreen(
                 onPickRecent = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
                 onRemoveRecent = { recent = SearchPrefs.removeRecent(ctx, it) },
                 onClearRecent = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
-                onOpenCategory = { keyboard?.hide(); browseCat = it.id },
+                onOpenCategory = { pushBrowse(it.id) },
                 onOpenWork = onOpenNewShow,
+                onOpenActor = { pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + it) },
+                onOpenActors = { pushBrowse(SpokenBrowseViewModel.ACTORS_ID) },
                 onRetry = { browseVm.loadHome(force = true) },
             )
             !active -> RecentSearches(

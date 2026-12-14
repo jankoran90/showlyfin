@@ -32,19 +32,30 @@ class SpokenBrowseViewModel @Inject constructor(
         val loading: Boolean = false,
         val failed: Boolean = false,
         val categories: List<BrowseCategory> = emptyList(),
+        val actors: List<BrowseFacet> = emptyList(),
+        /** Server ještě dotahuje díla z YouTube (ověřená katalogem Mluveného Panáčka). */
+        val loadingMore: Boolean = false,
     )
+
+    data class Actors(val query: String = "", val loading: Boolean = false, val failed: Boolean = false,
+                      val actors: List<BrowseFacet> = emptyList())
 
     data class Category(
         val id: String? = null,
         val title: String = "",
         val genre: String? = null,
         val show: String? = null,
+        val actor: String? = null,
+        /** U herce: zvolená kategorie (Rozhlasové hry, Četba…). */
+        val kind: String? = null,
         val query: String = "",
         val sort: BrowseSort = BrowseSort.NEW,
         val loading: Boolean = false,
         val failed: Boolean = false,
         val genres: List<BrowseFacet> = emptyList(),
         val shows: List<BrowseFacet> = emptyList(),
+        val actors: List<BrowseFacet> = emptyList(),
+        val kinds: List<BrowseFacet> = emptyList(),
         val results: List<SourceSearchResult> = emptyList(),
     )
 
@@ -52,6 +63,9 @@ class SpokenBrowseViewModel @Inject constructor(
     val home: StateFlow<Home> = _home.asStateFlow()
     private val _category = MutableStateFlow(Category())
     val category: StateFlow<Category> = _category.asStateFlow()
+    private val _actors = MutableStateFlow(Actors())
+    val actors: StateFlow<Actors> = _actors.asStateFlow()
+    private var actorsJob: Job? = null
     private var homeJob: Job? = null
     private var catJob: Job? = null
 
@@ -63,22 +77,47 @@ class SpokenBrowseViewModel @Inject constructor(
         _home.value = h.copy(loading = true, failed = false)
         homeJob = viewModelScope.launch {
             _home.value = try {
-                Home(categories = repo.browseSpokenCategories())
+                repo.browseSpokenCategories().let { Home(categories = it.categories, actors = it.actors, loadingMore = it.loadingMore) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "[PROCHAZET] kategorie selhaly")
-                Home(failed = true, categories = h.categories)
+                Home(failed = true, categories = h.categories, actors = h.actors)
             }
         }
     }
 
-    /** Otevře kategorii (titulek z police; po obnově procesu ho doplní server). */
+    /** Otevře kategorii nebo herce (`herec:<jméno>`); titulek z police, po obnově procesu ho doplní server. */
     fun open(id: String, title: String? = null) {
         if (_category.value.id == id) return
-        _category.value = Category(id = id, title = title ?: _home.value.categories.firstOrNull { it.id == id }?.title.orEmpty())
+        _category.value = Category(
+            id = id,
+            title = title ?: id.removePrefix(ACTOR_PREFIX).takeIf { id.startsWith(ACTOR_PREFIX) }
+                ?: _home.value.categories.firstOrNull { it.id == id }?.title.orEmpty(),
+        )
         reload(0)
     }
+
+    /** Rejstřík herců (lišta hledá ve jménech na serveru). */
+    fun loadActors(query: String = _actors.value.query, debounceMs: Long = 0) {
+        actorsJob?.cancel()
+        _actors.update { it.copy(query = query) }
+        actorsJob = viewModelScope.launch {
+            if (debounceMs > 0) delay(debounceMs)
+            _actors.update { it.copy(loading = true, failed = false) }
+            try {
+                val list = repo.browseSpokenActors(query.trim().takeIf { it.length >= 2 })
+                _actors.update { it.copy(loading = false, actors = list) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "[PROCHAZET] herci selhali")
+                _actors.update { it.copy(loading = false, failed = true, actors = emptyList()) }
+            }
+        }
+    }
+
+    fun setActorQuery(q: String) = loadActors(q, DEBOUNCE_MS)
 
     fun close() {
         catJob?.cancel()
@@ -92,6 +131,8 @@ class SpokenBrowseViewModel @Inject constructor(
 
     fun setGenre(g: String?) { _category.update { it.copy(genre = g) }; reload(0) }
     fun setShow(s: String?) { _category.update { it.copy(show = s) }; reload(0) }
+    fun setActor(a: String?) { _category.update { it.copy(actor = a) }; reload(0) }
+    fun setKind(k: String?) { _category.update { it.copy(kind = k) }; reload(0) }
     fun setSort(s: BrowseSort) { _category.update { it.copy(sort = s) }; reload(0) }
     fun retry() = reload(0)
 
@@ -106,11 +147,12 @@ class SpokenBrowseViewModel @Inject constructor(
                 val r = repo.browseSpokenCategory(
                     id = id, genre = c.genre, show = c.show,
                     query = c.query.trim().takeIf { it.length >= 2 }, sort = c.sort.server,
+                    actor = c.actor, category = c.kind,
                 )
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = r.title.ifBlank { it.title },
-                        genres = r.genres, shows = r.shows, results = r.results,
+                        genres = r.genres, shows = r.shows, actors = r.actors, kinds = r.categories, results = r.results,
                     )
                 }
             } catch (e: CancellationException) {
@@ -123,8 +165,11 @@ class SpokenBrowseViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        const val DEBOUNCE_MS = 400L
+    companion object {
+        private const val DEBOUNCE_MS = 400L
+        const val ACTOR_PREFIX = "herec:"
+        /** Pseudo-kategorie: rejstřík herců. */
+        const val ACTORS_ID = "herci"
     }
 }
 

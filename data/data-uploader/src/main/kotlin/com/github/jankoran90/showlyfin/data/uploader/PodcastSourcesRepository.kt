@@ -141,16 +141,20 @@ class PodcastSourcesRepository @Inject constructor(
             .results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
 
     /** Hledat › Procházet: kategorie mluveného slova (ČRo) s ukázkou nejnovějších děl. */
-    suspend fun browseSpokenCategories(): List<com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategory> =
-        remote.browseCategories(baseUrl, cookie).categories.map { c ->
-            c.copy(preview = c.preview.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
+    suspend fun browseSpokenCategories(): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse =
+        remote.browseCategories(baseUrl, cookie).let { r ->
+            r.copy(categories = r.categories.map { c -> c.copy(preview = c.preview.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }) })
         }
+
+    /** Hledat › Procházet › Herci: rejstřík (počet děl), [query] = hledání ve jménu. */
+    suspend fun browseSpokenActors(query: String? = null) = remote.browseActors(baseUrl, cookie, query).actors
 
     /** Hledat › Procházet: díla jedné kategorie (podsekce, fulltext v kategorii, řazení nove|abc|kratke). */
     suspend fun browseSpokenCategory(
         id: String, genre: String? = null, show: String? = null, query: String? = null, sort: String = "nove",
+        actor: String? = null, category: String? = null,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse =
-        remote.browseCategory(baseUrl, cookie, id, genre, show, query, sort).let { r ->
+        remote.browseCategory(baseUrl, cookie, id, genre, show, query, sort, actor, category).let { r ->
             r.copy(results = r.results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
         }
 

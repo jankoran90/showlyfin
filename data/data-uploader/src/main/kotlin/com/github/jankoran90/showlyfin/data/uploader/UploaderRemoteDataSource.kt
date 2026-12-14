@@ -305,10 +305,15 @@ interface UploaderRemoteDataSource {
     /** Hledat › Procházet: kategorie mluveného slova s ukázkou (`/api/prochazet`). */
     suspend fun browseCategories(baseUrl: String, sessionCookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
 
-    /** Díla kategorie; [genre]/[show] = podsekce, [query] = fulltext v kategorii, [sort] = nove|abc|kratke. */
+    /** Díla kategorie (nebo herce `herec:<jméno>`); [genre]/[show]/[actor]/[category] = podsekce,
+     *  [query] = fulltext v kategorii, [sort] = nove|abc|kratke. */
     suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
+        actor: String? = null, category: String? = null,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
+
+    /** Rejstřík herců a čtenářů (počet děl), [query] = hledání ve jménu. */
+    suspend fun browseActors(baseUrl: String, sessionCookie: String, query: String?): com.github.jankoran90.showlyfin.data.uploader.model.BrowseActorsResponse
 }
 
 /**

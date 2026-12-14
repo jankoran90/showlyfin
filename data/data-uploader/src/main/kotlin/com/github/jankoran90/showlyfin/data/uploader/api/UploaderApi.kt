@@ -1182,14 +1182,25 @@ internal class UploaderApi(
 
     override suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
+        actor: String?, category: String?,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val params = buildList {
             if (!genre.isNullOrBlank()) add("zanr=${enc(genre)}")
             if (!show.isNullOrBlank()) add("porad=${enc(show)}")
             if (!query.isNullOrBlank()) add("q=${enc(query)}")
+            if (!actor.isNullOrBlank()) add("herec=${enc(actor)}")
+            if (!category.isNullOrBlank()) add("kat=${enc(category)}")
             add("razeni=${enc(sort)}")
         }.joinToString("&")
-        return service.browseCategory("${baseUrl.trimEnd('/')}/api/prochazet/${enc(id)}?$params", cookieOf(sessionCookie))
+        // Jméno herce v cestě: mezera jako %20 (URLEncoder dává „+", které by server nechal jako plus).
+        val path = enc(id).replace("+", "%20")
+        return service.browseCategory("${baseUrl.trimEnd('/')}/api/prochazet/$path?$params", cookieOf(sessionCookie))
     }
+
+    override suspend fun browseActors(baseUrl: String, sessionCookie: String, query: String?) =
+        service.browseActors(
+            "${baseUrl.trimEnd('/')}/api/prochazet/herci" + (if (query.isNullOrBlank()) "" else "?q=${URLEncoder.encode(query, "UTF-8")}"),
+            cookieOf(sessionCookie),
+        )
 }

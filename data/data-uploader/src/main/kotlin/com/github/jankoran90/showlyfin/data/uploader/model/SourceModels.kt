@@ -117,7 +117,13 @@ data class BrowseCategory(
 
 data class BrowseCategoriesResponse(
     @SerializedName("kategorie") val categories: List<BrowseCategory> = emptyList(),
+    /** Nejčastější herci a čtenáři (počet děl) — „vyklikat přední herce", user 2026-12-14 18:51. */
+    @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
+    /** Server ještě dotahuje díla z YouTube / katalog Mluveného Panáčka. */
+    @SerializedName("nacitani") val loadingMore: Boolean = false,
 )
+
+data class BrowseActorsResponse(@SerializedName("herci") val actors: List<BrowseFacet> = emptyList())
 
 /** Podsekce kategorie (žánr nebo pořad) s počtem děl. */
 data class BrowseFacet(val title: String, val count: Int = 0)
@@ -127,6 +133,9 @@ data class BrowseCategoryResponse(
     val title: String = "",
     @SerializedName("zanry") val genres: List<BrowseFacet> = emptyList(),
     @SerializedName("porady") val shows: List<BrowseFacet> = emptyList(),
+    /** U herce: díla po kategoriích (Rozhlasové hry 12, Četba 3…). */
+    @SerializedName("kategorie") val categories: List<BrowseFacet> = emptyList(),
+    @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
     val results: List<SourceSearchResult> = emptyList(),
 )
 

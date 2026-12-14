@@ -186,6 +186,7 @@ interface UploaderService {
     @GET suspend fun getCategories(@Url url: String, @Header("Cookie") cookie: String): CategoriesResponse
     // Hledat › Procházet (2026-12-14) — kategorie mluveného slova a díla jedné kategorie
     @GET suspend fun browseCategories(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
+    @GET suspend fun browseActors(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseActorsResponse
     @GET suspend fun browseCategory(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
     // AUTEUR (SHW-91) — kurátorský mozek (raw JSON body → raw JSON odpověď)
