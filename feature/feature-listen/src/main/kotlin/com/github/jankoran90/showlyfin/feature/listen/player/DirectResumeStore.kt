@@ -106,27 +106,31 @@ class DirectResumeStore @Inject constructor(
      * Optimisticky do [_marks] (snappy UI + [get]) + `dirty=1` do Room; server push řeší [syncNow] na lifecycle.
      */
     fun save(mediaId: String, posMs: Long, durMs: Long) {
-        if (mediaId.isBlank()) return
-        if (posMs < MIN_RESUME_MS) return
+        val mark = remember(mediaId, posMs, durMs) ?: return
+        val key = activeKey() ?: return
+        scope.launch { dao.upsert(entity(key, mediaId, mark)) }
+    }
+
+    /** Pozice do paměti ([marks]); null = beze změny / pod prahem (nic nezapisovat). */
+    private fun remember(mediaId: String, posMs: Long, durMs: Long): Mark? {
+        if (mediaId.isBlank()) return null
+        if (posMs < MIN_RESUME_MS) return null
         val finished = durMs > 0 && posMs >= durMs - FINISH_TAIL_MS
         val effectivePos = if (finished) durMs else posMs
         val cur = _marks.value[mediaId]
-        if (cur != null && cur.posMs == effectivePos && cur.durMs == durMs) return
+        if (cur != null && cur.posMs == effectivePos && cur.durMs == durMs) return null
         // 2026-09-29: sdílená pozice s videem — zapamatuj, že naposled hrálo AUDIO (viz [LastPlaybackMode]).
         // Až ZA kontrolou změny: stojící (pozastavené) audio nesmí přebít režim, když mezitím hraje video.
         LastPlaybackMode.mark(appPrefs, mediaId, LastPlaybackMode.AUDIO)
-        val now = System.currentTimeMillis()
-        _marks.update { it + (mediaId to Mark(effectivePos, durMs, now)) }
-        val key = activeKey() ?: return
-        scope.launch {
-            dao.upsert(
-                PlaybackStateEntity(
-                    profileKey = key, mediaKey = mediaId, posMs = effectivePos, durMs = durMs,
-                    updatedAt = now, dirty = 1, deleted = 0,
-                ),
-            )
-        }
+        val mark = Mark(effectivePos, durMs, System.currentTimeMillis())
+        _marks.update { it + (mediaId to mark) }
+        return mark
     }
+
+    private fun entity(profileKey: String, mediaId: String, mark: Mark) = PlaybackStateEntity(
+        profileKey = profileKey, mediaKey = mediaId, posMs = mark.posMs, durMs = mark.durMs,
+        updatedAt = mark.updatedAt, dirty = 1, deleted = 0,
+    )
 
     fun clear(mediaId: String) {
         if (mediaId.isBlank() || !_marks.value.containsKey(mediaId)) return
@@ -198,17 +202,12 @@ class DirectResumeStore @Inject constructor(
      */
     suspend fun saveNow(mediaId: String, posMs: Long, durMs: Long) {
         if (mediaId.isBlank() || posMs < MIN_RESUME_MS) return
-        save(mediaId, posMs, durMs)
-        val mark = _marks.value[mediaId] ?: return
+        // Jediný čekaný zápis (revize 14. 12.: dřív i asynchronní upsert ze [save], který mohl doběhnout po
+        // syncu a vrátit starou pozici jako dirty / přepsat čerstvě staženou).
+        val mark = remember(mediaId, posMs, durMs) ?: _marks.value[mediaId] ?: return
         val key = activeKey() ?: return
-        runCatching {
-            dao.upsert(
-                PlaybackStateEntity(
-                    profileKey = key, mediaKey = mediaId, posMs = mark.posMs, durMs = mark.durMs,
-                    updatedAt = mark.updatedAt, dirty = 1, deleted = 0,
-                ),
-            )
-        }.onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+        runCatching { dao.upsert(entity(key, mediaId, mark)) }
+            .onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
     }
 
     /**

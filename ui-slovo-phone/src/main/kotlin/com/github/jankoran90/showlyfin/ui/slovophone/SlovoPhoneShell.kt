@@ -155,7 +155,8 @@ private fun SlovoShellContent() {
         when {
             entry == null -> Unit
             // SPOJKA: video dílu (JF / YouTube) hraje Filmy, Slovo = zvuk; bez Filmů / vypnuto → dál Slovo.
-            entry is SlovoDetailEntry.VideoPlayer && filmyHandoffVm.tryHandoff(ctx, entry) -> Unit
+            entry is SlovoDetailEntry.VideoPlayer &&
+                filmyHandoffVm.tryHandoff(ctx, entry, onFallback = { detailStack = detailStack + entry }) -> Unit
             else -> detailStack = detailStack + entry
         }
     }

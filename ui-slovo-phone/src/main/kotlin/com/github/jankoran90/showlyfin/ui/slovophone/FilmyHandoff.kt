@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.ui.slovophone
 
 import android.content.Context
+import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -66,7 +67,7 @@ internal class FilmyHandoffViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** true = předání převzaté (Slovo video nepustí). Rozhodnutí synchronně, otevření Filmů až po syncu. */
-    fun tryHandoff(context: Context, entry: SlovoDetailEntry.VideoPlayer): Boolean {
+    fun tryHandoff(context: Context, entry: SlovoDetailEntry.VideoPlayer, onFallback: () -> Unit): Boolean {
         val intent = FilmyHandoff.intentFor(context, entry) ?: return false
         val key = FilmyHandoff.keyFor(entry) ?: return false
         val app = context.applicationContext
@@ -78,8 +79,18 @@ internal class FilmyHandoffViewModel @Inject constructor(
             }
             val synced = resumeStore.syncAwait(4_000L)
             Timber.i("[SPOJKA] video ve Filmech: %s (sync=%s)", intent.data, synced)
+            // Revize 14. 12.: bez odeslané pozice by Filmy začaly ze staré a uložením přepsaly novější
+            // poslech → video pustí Slovo samo (pozici má lokálně). Stejně při selhání otevření Filmů.
+            if (!synced) {
+                Toast.makeText(app, "Server teď neodpovídá, video pouštím tady ve Slově", Toast.LENGTH_SHORT).show()
+                onFallback()
+                return@launch
+            }
             runCatching { app.startActivity(intent) }
-                .onFailure { Timber.w(it, "[SPOJKA] Filmy se nepodařilo otevřít") }
+                .onFailure {
+                    Timber.w(it, "[SPOJKA] Filmy se nepodařilo otevřít")
+                    onFallback()
+                }
         }
         return true
     }
