@@ -21,6 +21,10 @@ object SearchPrefs {
     fun showNewShows(ctx: Context) = p(ctx).getBoolean("show_new_shows", true)
     fun setShowNewShows(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_new_shows", v).apply()
 
+    /** Hledat › Alba: oficiální alba z YouTube Music (2026-12-14). */
+    fun showAlbums(ctx: Context) = p(ctx).getBoolean("show_albums", true)
+    fun setShowAlbums(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_albums", v).apply()
+
     fun episodesShown(ctx: Context) = p(ctx).getInt("episodes_shown", 5)
     fun setEpisodesShown(ctx: Context, v: Int) = p(ctx).edit().putInt("episodes_shown", v).apply()
 

@@ -193,7 +193,7 @@ internal fun SlovoSectionContent(
                 sources = listenState.customSources,
                 onOpenBook = onOpenBook,
                 onOpenSource = { src -> onPush(sourceDetail(src)) },
-                onOpenNewShow = { r -> onPush(sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title))) },
+                onOpenNewShow = { r -> onPush(sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail))) },
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
                 onPlayVideo = playExternalVideo,
                 isKidsProfile = isKidsProfile,

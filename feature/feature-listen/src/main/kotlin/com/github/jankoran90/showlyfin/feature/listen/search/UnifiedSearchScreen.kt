@@ -69,14 +69,17 @@ fun UnifiedSearchScreen(
     episodesVm: PodcastSearchViewModel = hiltViewModel(key = "unified-search-episodes"),
     audiotekaVm: AudiotekaSearchViewModel = hiltViewModel(key = "unified-search-audioteka"),
     showsVm: SourceManagerViewModel = hiltViewModel(key = "unified-search-shows"),
+    albumsVm: AlbumSearchViewModel = hiltViewModel(key = "unified-search-albums"),
 ) {
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val epState by episodesVm.state.collectAsStateWithLifecycle()
     val atResult by audiotekaVm.result.collectAsStateWithLifecycle()
     val showsState by showsVm.state.collectAsStateWithLifecycle()
+    val albumsState by albumsVm.state.collectAsStateWithLifecycle()
     val showAudioteka = !isKidsProfile && SearchPrefs.showAudioteka(ctx)
     val showNewShows = !isKidsProfile && SearchPrefs.showNewShows(ctx)
+    val showAlbums = !isKidsProfile && SearchPrefs.showAlbums(ctx)
     var recent by remember { mutableStateOf(SearchPrefs.recent(ctx)) }
     val query = epState.query
 
@@ -89,6 +92,7 @@ fun UnifiedSearchScreen(
         episodesVm.setQuery(q)
         if (showAudioteka) audiotekaVm.setQuery(q)
         if (showNewShows) showsVm.onQueryChange(q)
+        if (showAlbums) albumsVm.setQuery(q)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
 
@@ -101,6 +105,7 @@ fun UnifiedSearchScreen(
     }
     val newShows = if (showNewShows && active) showsState.results.filterNot(showsVm::isAdded) else emptyList()
     val atBooks = (atResult as? AtLoad.Ready)?.data.orEmpty()
+    val albums = if (showAlbums && active) albumsState.results else emptyList()
     var episodesExpanded by rememberSaveable(q) { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
@@ -130,7 +135,8 @@ fun UnifiedSearchScreen(
         val episodesLoading = epState.loading || !epState.searched
         val atLoading = showAudioteka && atResult == AtLoad.Loading
         val nothing = myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
-            atBooks.isEmpty() && newShows.isEmpty() && !episodesLoading && !atLoading && !showsState.searching
+            atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
+            !showsState.searching && !(showAlbums && albumsState.loading)
         val epLimit = SearchPrefs.episodesShown(ctx)
         val shownEpisodes = if (episodesExpanded) epState.results else epState.results.take(epLimit)
         when {
@@ -140,7 +146,8 @@ fun UnifiedSearchScreen(
                 onRemove = { recent = SearchPrefs.removeRecent(ctx, it) },
                 onClear = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
                 hint = if (q.isEmpty()) "Hledej v knihách, pořadech i dílech (i v popisu)" +
-                    (if (showAudioteka) ", v Audiotéce" else "") + (if (showNewShows) " a v nových pořadech." else ".")
+                    (if (showAudioteka) ", v Audiotéce" else "") + (if (showAlbums) ", v albech" else "") +
+                    (if (showNewShows) " a v nových pořadech." else ".")
                 else "Napiš aspoň dvě písmena.",
             )
             nothing -> Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
@@ -184,6 +191,19 @@ fun UnifiedSearchScreen(
                 if (showAudioteka && (atLoading || atBooks.isNotEmpty())) {
                     item(key = "h-audioteka") { GroupHeader("Audioteka", atBooks.size.takeIf { !atLoading }, loading = atLoading) }
                     item(key = "audioteka-row") { AudiotekaResultRow(atBooks) { saveRecent(); onOpenAudioteka(it) } }
+                }
+                if (showAlbums && (albumsState.loading || albums.isNotEmpty())) {
+                    item(key = "h-albums") {
+                        GroupHeader("Alba", albums.size.takeIf { !albumsState.loading }, loading = albumsState.loading)
+                    }
+                    item(key = "albums-row") {
+                        AlbumResultRow(
+                            albums,
+                            // Množina z collectnutého stavu → karta se po Sledovat hned přepne na „Sleduješ“.
+                            isFollowed = { r -> showsState.sources.any { it.type == r.type && it.ref == r.ref } },
+                            onFollow = { saveRecent(); showsVm.add(it) },
+                        ) { saveRecent(); onOpenNewShow(it) }
+                    }
                 }
                 if (showNewShows && (showsState.searching || newShows.isNotEmpty())) {
                     item(key = "h-new") {

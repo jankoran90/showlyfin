@@ -208,6 +208,7 @@ fun SlovoSearchSettingsSection() {
     val ctx = LocalContext.current
     var audioteka by remember { mutableStateOf(SearchPrefs.showAudioteka(ctx)) }
     var newShows by remember { mutableStateOf(SearchPrefs.showNewShows(ctx)) }
+    var albums by remember { mutableStateOf(SearchPrefs.showAlbums(ctx)) }
     var episodes by remember { mutableStateOf(SearchPrefs.episodesShown(ctx)) }
     var rememberRecent by remember { mutableStateOf(SearchPrefs.rememberRecent(ctx)) }
     var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
@@ -217,6 +218,12 @@ fun SlovoSearchSettingsSection() {
             subtitle = "Knihy a série z katalogu Audioteky pod vlastními výsledky",
             checked = audioteka,
             onCheckedChange = { SearchPrefs.setShowAudioteka(ctx, it); audioteka = it },
+        )
+        SettingSwitchRow(
+            title = "Hledat i v albech",
+            subtitle = "Oficiální alba z YouTube Music (scénky, mluvené slovo). Album se sleduje jako pořad",
+            checked = albums,
+            onCheckedChange = { SearchPrefs.setShowAlbums(ctx, it); albums = it },
         )
         SettingSwitchRow(
             title = "Nabízet nové pořady",
