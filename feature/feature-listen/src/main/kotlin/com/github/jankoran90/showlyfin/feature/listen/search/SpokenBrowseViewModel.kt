@@ -67,6 +67,7 @@ class SpokenBrowseViewModel @Inject constructor(
     val actors: StateFlow<Actors> = _actors.asStateFlow()
     private var actorsJob: Job? = null
     private var homeJob: Job? = null
+    private var morePolls = 0
     private var catJob: Job? = null
 
     /** Kategorie s ukázkou; podruhé jen když se minule nepovedly (server drží index 6 h). */
@@ -78,6 +79,12 @@ class SpokenBrowseViewModel @Inject constructor(
         homeJob = viewModelScope.launch {
             _home.value = try {
                 repo.browseSpokenCategories().let { Home(categories = it.categories, actors = it.actors, loadingMore = it.loadingMore) }
+                    .also { fresh ->
+                        // Server ještě doplňuje (YouTube, Panáček) → za půl minuty znovu, nejvýš 20× (revize P2)
+                        if (fresh.loadingMore && morePolls < MAX_MORE_POLLS) viewModelScope.launch {
+                            delay(MORE_POLL_MS); morePolls++; loadHome(force = true)
+                        }
+                    }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -167,6 +174,8 @@ class SpokenBrowseViewModel @Inject constructor(
 
     companion object {
         private const val DEBOUNCE_MS = 400L
+        private const val MORE_POLL_MS = 30_000L
+        private const val MAX_MORE_POLLS = 20
         const val ACTOR_PREFIX = "herec:"
         /** Pseudo-kategorie: rejstřík herců. */
         const val ACTORS_ID = "herci"
