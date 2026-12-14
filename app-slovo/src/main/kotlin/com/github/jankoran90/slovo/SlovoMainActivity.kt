@@ -63,7 +63,6 @@ class SlovoMainActivity : ComponentActivity() {
         enableEdgeToEdge()
         UpdateCheckWorker.enqueue(applicationContext)
         runStartupUpdateCheck()
-        lifecycleScope.launch { runCatching { ExitReasonReporter.report(applicationContext, audiotekaRepository) } }
         maybeShowUpdateDialogFromIntent(intent)
         // Obnova po zabití procesu nese původní intent znovu → odkaz z Filmů přehraj jen při skutečném spuštění.
         if (savedInstanceState == null) maybePlayFromIntent(intent)
@@ -79,6 +78,8 @@ class SlovoMainActivity : ComponentActivity() {
                 if (skipFirstResume) {
                     skipFirstResume = false
                 } else {
+                    // Hlášení ukončení: neodeslané (síť / server) zkusí znovu při každém návratu do appky.
+                    lifecycleScope.launch { runCatching { ExitReasonReporter.report(applicationContext, audiotekaRepository) } }
                     lifecycleScope.launch {
                         val t0 = System.currentTimeMillis()
                         runCatching { profileRepository.refreshActiveConfig() }
@@ -96,6 +97,8 @@ class SlovoMainActivity : ComponentActivity() {
             // Backend uploader login z build env PŘED aktivací profilu — nastaví `uploader_base_url`,
             // aby zdroje poslechu (podcasty/ČT/YouTube) naskočily. Idempotentní (isAvailable() guard).
             profileRepository.ensureUploaderLogin()
+            // Hlášení ukončení až po přihlášení k serveru (revize: dřív mohlo běžet bez adresy serveru).
+            launch { runCatching { ExitReasonReporter.report(applicationContext, audiotekaRepository) } }
             val restoreStartedAt = System.currentTimeMillis()
             profileRepository.restoreActive(preferTv = false)
             // Whitelist Dětí opravit i na serveru (2026-11-19) — AŽ po restoreActive a bez blokování: síť by

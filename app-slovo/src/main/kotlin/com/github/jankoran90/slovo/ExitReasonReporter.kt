@@ -9,6 +9,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Pád / ukončení appky na dálku (user 2026-12-13 09:34 „Nela… se jí odpojuje nebo přestává hrát Slovo“):
@@ -20,7 +22,12 @@ internal object ExitReasonReporter {
     private const val KEY_LAST_EXIT = "last_exit_ts"
     private const val KEY_LAST_CRASH = "last_crash_mtime"
 
-    suspend fun report(context: Context, repo: AudiotekaRepository) {
+    // Start a návrat do appky můžou běžet souběžně → jedno odeslání naráz, ať nepřijde dvakrát.
+    private val lock = Mutex()
+
+    suspend fun report(context: Context, repo: AudiotekaRepository) = lock.withLock { reportLocked(context, repo) }
+
+    private suspend fun reportLocked(context: Context, repo: AudiotekaRepository) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val sb = StringBuilder()
         var newestExit = prefs.getLong(KEY_LAST_EXIT, 0L)
