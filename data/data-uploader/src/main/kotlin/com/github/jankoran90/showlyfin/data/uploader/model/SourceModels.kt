@@ -75,6 +75,8 @@ data class SourceSearchResult(
     val summary: String? = null,                                    // krátký popis pořadu
     @SerializedName("episode_count") val episodeCount: Int? = null, // počet epizod
     val category: String? = null,                                   // název kategorie
+    /** K poslechu zdarma (`/api/prochazet/souvisejici`): proč je to táž kniha / hra („stejný název · autor …"). */
+    @SerializedName("duvod") val matchReason: String? = null,
 )
 
 data class SourceSearchResponse(
@@ -137,6 +139,55 @@ data class BrowseCategoryResponse(
     @SerializedName("kategorie") val categories: List<BrowseFacet> = emptyList(),
     @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
     val results: List<SourceSearchResult> = emptyList(),
+    /** Stránka herce / autora: jeho knihy v Audiotéce (napojení Audioteky na katalog, user 2026-12-14 18:58). */
+    @SerializedName("audioteka") val audioteka: List<BrowseAtBook> = emptyList(),
+)
+
+/** Kniha Audioteky v odpovědi Procházet (tvar `/api/audioteka/search`). */
+data class BrowseAtBook(
+    val id: String = "",
+    val type: String = "book",
+    val title: String = "",
+    val authors: List<String> = emptyList(),
+    val lectors: List<String> = emptyList(),
+    val publisher: String? = null,
+    val image: String? = null,
+    val price: String? = null,
+    @SerializedName("price_regular") val priceRegular: String? = null,
+    @SerializedName("price_club") val priceClub: String? = null,
+    @SerializedName("in_club") val inClub: Boolean = false,
+    val free: Boolean = false,
+    val minutes: Int? = null,
+    val url: String? = null,
+    @SerializedName("in_library") val inLibrary: String? = null,
+    @SerializedName("in_library_lib") val inLibraryLib: String? = null,
+) {
+    fun toAtBook() = com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook(
+        id = id, isSeries = type == "series", title = title, authors = authors, lectors = lectors, publisher = publisher,
+        imageUrl = image, price = price?.replace(' ', ' '), priceRegular = priceRegular?.replace(' ', ' '),
+        priceClub = priceClub?.replace(' ', ' '), inClub = inClub, free = free, minutes = minutes?.takeIf { it > 0 },
+        rating = null, url = url, inLibrary = inLibrary, inLibraryLib = inLibraryLib,
+    )
+}
+
+/**
+ * Police souvisejících děl u titulu (`/api/prochazet/souvisejici`, user 2026-12-14 19:05: „Od autora / Čte X /
+ * kategorie … chci všude, proklikávací, zobrazit vše"). [cid] = stránka v Procházet pro „Vše ›"
+ * (`herec:<jméno>`, `autor:<jméno>`, id kategorie).
+ */
+data class RelatedShelf(
+    val title: String = "",
+    val cid: String = "",
+    val count: Int = 0,
+    val items: List<SourceSearchResult> = emptyList(),
+)
+
+data class RelatedResponse(
+    /** Táž kniha / hra zdarma (YouTube ověřené Panáčkem, Český rozhlas) s důvodem shody. */
+    @SerializedName("zdarma") val free: List<SourceSearchResult> = emptyList(),
+    /** Hlavní herci / čtenáři titulu, kteří mají v katalogu díla (chip → stránka herce). */
+    @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
+    @SerializedName("police") val shelves: List<RelatedShelf> = emptyList(),
 )
 
 /** RSS podcast feed → epizody (`/api/rss/feed`). audio_url = přímá enclosure URL (ExoPlayer hraje rovnou). */

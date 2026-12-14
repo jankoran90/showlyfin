@@ -112,6 +112,8 @@ fun RssPodcastScreen(
     isAdmin: Boolean = false,
     kidsVisibleSeriesKeys: Set<String> = emptySet(),
     onSetSeriesVisibleForKids: (key: String, visible: Boolean) -> Unit = { _, _ -> },
+    /** Související z katalogu Procházet (police pod díly). */
+    footer: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: RssPodcastViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -398,6 +400,8 @@ fun RssPodcastScreen(
                         }
                     }
                 }
+                // Související z katalogu Procházet (dílo ČRo `cro:`): herci, „Hraje …“, autor, kategorie.
+                footer?.let { f -> item(key = "related_footer") { f() } }
             }
         }
     }

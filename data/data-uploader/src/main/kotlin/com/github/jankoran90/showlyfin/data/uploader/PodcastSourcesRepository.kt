@@ -141,8 +141,8 @@ class PodcastSourcesRepository @Inject constructor(
             .results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
 
     /** Hledat › Procházet: kategorie mluveného slova (ČRo) s ukázkou nejnovějších děl. */
-    suspend fun browseSpokenCategories(): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse =
-        remote.browseCategories(baseUrl, cookie).let { r ->
+    suspend fun browseSpokenCategories(kids: Boolean = false): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse =
+        remote.browseCategories(baseUrl, cookie, kids).let { r ->
             r.copy(categories = r.categories.map { c -> c.copy(preview = c.preview.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }) })
         }
 
@@ -152,10 +152,21 @@ class PodcastSourcesRepository @Inject constructor(
     /** Hledat › Procházet: díla jedné kategorie (podsekce, fulltext v kategorii, řazení nove|abc|kratke). */
     suspend fun browseSpokenCategory(
         id: String, genre: String? = null, show: String? = null, query: String? = null, sort: String = "nove",
-        actor: String? = null, category: String? = null,
+        actor: String? = null, category: String? = null, kids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse =
-        remote.browseCategory(baseUrl, cookie, id, genre, show, query, sort, actor, category).let { r ->
+        remote.browseCategory(baseUrl, cookie, id, genre, show, query, sort, actor, category, kids).let { r ->
             r.copy(results = r.results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
+        }
+
+    /** Police souvisejících děl k titulu: zdarma (táž kniha), herci, „Hraje X", „Další od autora", kategorie. */
+    suspend fun browseRelated(
+        title: String, author: String? = null, people: List<String> = emptyList(), ref: String? = null, kids: Boolean = false,
+    ): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse =
+        remote.browseRelated(baseUrl, cookie, title, author, people, ref, kids).let { r ->
+            r.copy(
+                free = r.free.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) },
+                shelves = r.shelves.map { s -> s.copy(items = s.items.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }) },
+            )
         }
 
     /** AGORA: kategorie podcastů pro danou zemi (CZ kategorie ≠ Apple žánr). */

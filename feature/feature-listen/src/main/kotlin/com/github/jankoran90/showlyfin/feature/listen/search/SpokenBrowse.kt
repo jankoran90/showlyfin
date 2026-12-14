@@ -151,8 +151,18 @@ internal fun SpokenCategoryContent(
     onSort: (BrowseSort) -> Unit,
     onOpenWork: (SourceSearchResult) -> Unit,
     onRetry: () -> Unit,
+    /** Stránka herce / autora: knihy z Audioteky (null = neukazovat). */
+    onOpenAudioteka: ((com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook) -> Unit)? = null,
 ) {
+    val columns = browseGridColumns()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (onOpenAudioteka != null && state.audioteka.isNotEmpty()) item(key = "audioteka") {
+            com.github.jankoran90.showlyfin.feature.listen.audioteka.AtShelf(
+                com.github.jankoran90.showlyfin.data.uploader.audioteka.AtSection("lector", "", "Z Audioteky", state.audioteka),
+                onOpenAudioteka,
+                Modifier.padding(horizontal = Spacing.s),
+            )
+        }
         if (state.kinds.isNotEmpty()) item(key = "kinds") { FacetChips("Kategorie", state.kinds, state.kind, onKind) }
         if (state.genres.isNotEmpty()) item(key = "genres") { FacetChips("Žánr", state.genres, state.genre, onGenre) }
         if (state.shows.isNotEmpty()) item(key = "shows") { FacetChips("Pořad", state.shows, state.show, onShow) }
@@ -192,8 +202,8 @@ internal fun SpokenCategoryContent(
                     modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
                 )
             }
-            else -> items(state.results.chunked(GRID_COLUMNS), key = { r -> "w" + r.first().ref }) { r ->
-                CardGridRow(r) { w, m -> WorkCard(w, m) { onOpenWork(w) } }
+            else -> items(state.results.chunked(columns), key = { r -> "w" + r.first().ref }) { r ->
+                CardGridRow(r, columns) { w, m -> WorkCard(w, m, if (columns == 2) 3 else 2) { onOpenWork(w) } }
             }
         }
     }
@@ -220,13 +230,15 @@ private fun FacetChips(label: String, facets: List<BrowseFacet>, selected: Strin
 }
 
 @Composable
-private fun WorkCard(w: SourceSearchResult, modifier: Modifier, onClick: () -> Unit) = CoverCard(
+private fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int = 2, onClick: () -> Unit) = CoverCard(
     title = w.title,
     subtitle = w.subtitle?.takeIf { it.isNotBlank() },
     imageUrl = w.thumbnail,
     onClick = onClick,
     modifier = modifier,
     placeholder = Icons.Rounded.TheaterComedy,
+    titleLines = titleLines,
+    subtitleLines = if (titleLines > 2) 2 else 1,
 )
 
 /** Rejstřík herců a čtenářů: jméno a počet děl; lišta nahoře hledá ve jménech. */

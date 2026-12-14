@@ -193,7 +193,10 @@ internal fun SlovoSectionContent(
                 sources = listenState.customSources,
                 onOpenBook = onOpenBook,
                 onOpenSource = { src -> onPush(sourceDetail(src)) },
-                onOpenNewShow = { r -> onPush(sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail))) },
+                onOpenNewShow = { r ->
+                    // Dítě otevírá jen díla z Procházet › Pohádky (nové pořady nevidí) → projdou pojistkou.
+                    onPush(if (isKidsProfile) workEntry(r, kids = true) else sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail)))
+                },
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
                 onPlayVideo = playExternalVideo,
                 isKidsProfile = isKidsProfile,

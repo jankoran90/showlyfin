@@ -238,6 +238,21 @@ fun SlovoSearchSettingsSection() {
             checked = browse,
             onCheckedChange = { SearchPrefs.setShowBrowse(ctx, it); browse = it },
         )
+        var browseCols by remember { mutableStateOf(SearchPrefs.browseColumns(ctx)) }
+        SettingChips(
+            label = "Díla v kategorii: sloupců vedle sebe (méně = delší název)",
+            options = listOf(2, 3),
+            selected = browseCols,
+            labelOf = { "$it" },
+            onSelect = { SearchPrefs.setBrowseColumns(ctx, it); browseCols = it },
+        )
+        var related by remember { mutableStateOf(SearchPrefs.showRelated(ctx)) }
+        SettingSwitchRow(
+            title = "Související u titulu",
+            subtitle = "V detailu knihy, hry i Audioteky police „Hraje…“, „Další od autora“, kategorie a „K poslechu zdarma“ s proklikem",
+            checked = related,
+            onCheckedChange = { SearchPrefs.setShowRelated(ctx, it); related = it },
+        )
         SettingChips(
             label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",
             options = SearchPrefs.shelfChoices,

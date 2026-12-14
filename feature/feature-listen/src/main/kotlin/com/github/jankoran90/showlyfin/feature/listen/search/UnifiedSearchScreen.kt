@@ -88,7 +88,9 @@ fun UnifiedSearchScreen(
     var recent by remember { mutableStateOf(SearchPrefs.recent(ctx)) }
     val query = epState.query
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
-    val showBrowse = !isKidsProfile && SearchPrefs.showBrowse(ctx)
+    // Dětský profil vidí jen Pohádky (user 2026-12-14 „dětský profil jen Pohádky“), bez herců a Audioteky.
+    val showBrowse = SearchPrefs.showBrowse(ctx)
+    browseVm.kids = isKidsProfile
     // Cesta procházení (kategorie / herci / herec) jako zásobník — zpět vrací o krok, ne až na kategorie.
     var browsePath by rememberSaveable { mutableStateOf("") }
     val browseStack = browsePath.split("\n").filter { it.isNotEmpty() }

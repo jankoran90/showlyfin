@@ -30,6 +30,14 @@ object SearchPrefs {
     fun showBrowse(ctx: Context) = p(ctx).getBoolean("show_browse", true)
     fun setShowBrowse(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_browse", v).apply()
 
+    /** Sloupců v mřížce děl Procházet: 2 (víc místa na název) nebo 3. */
+    fun browseColumns(ctx: Context) = p(ctx).getInt("browse_columns", 2).coerceIn(2, 3)
+    fun setBrowseColumns(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_columns", v.coerceIn(2, 3)).apply()
+
+    /** Police souvisejících děl v detailu titulu (user 2026-12-14 19:05). */
+    fun showRelated(ctx: Context) = p(ctx).getBoolean("show_related", true)
+    fun setShowRelated(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_related", v).apply()
+
     fun shelfSize(ctx: Context) = p(ctx).getInt("shelf_size", 20)
     fun setShelfSize(ctx: Context, v: Int) = p(ctx).edit().putInt("shelf_size", v).apply()
 

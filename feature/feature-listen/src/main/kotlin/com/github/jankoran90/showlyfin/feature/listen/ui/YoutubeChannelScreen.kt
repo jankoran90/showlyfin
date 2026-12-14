@@ -105,6 +105,8 @@ fun YoutubeChannelScreen(
     onSetSeriesVisibleForKids: (key: String, visible: Boolean) -> Unit = { _, _ -> },
     /** Otevřít jinou nahrávku téže audioknihy (ref, název); null = sekce „Jiné nahrávky“ se neukáže. */
     onOpenAlbum: ((ref: String, title: String) -> Unit)? = null,
+    /** Související z katalogu Procházet (police pod díly). */
+    footer: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: YoutubeChannelViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -414,6 +416,8 @@ fun YoutubeChannelScreen(
                         }
                     }
                 }
+                // Související z katalogu Procházet (dílo `ytkniha:`): herci, „Hraje …“, autor, kategorie.
+                footer?.let { f -> item(key = "related_footer") { f() } }
             }
         }
     }

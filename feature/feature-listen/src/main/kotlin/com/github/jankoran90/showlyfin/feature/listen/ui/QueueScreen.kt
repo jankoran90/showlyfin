@@ -113,7 +113,14 @@ fun QueueScreen(
             is HomeContinue.Episode -> homeVm.resetEpisodeProgress(item)
         }
     }
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val showFavorites = remember { QueuePrefs.showFavorites(ctx) }
     val footer: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        if (showFavorites) favoritesSection(
+            items = favorites,
+            onPlay = { viewModel.playQueued(it) },
+            onRemove = { viewModel.removeFavorite(it.episodeId) },
+        )
         continueSection(
             items = continueItems,
             onPlay = playContinue,
@@ -191,7 +198,7 @@ fun QueueScreen(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
         }
-        if (queue.isEmpty() && continueItems.isEmpty()) {
+        if (queue.isEmpty() && continueItems.isEmpty() && (!showFavorites || favorites.isEmpty())) {
             Column(
                 Modifier.fillMaxSize().padding(Spacing.xl),
                 verticalArrangement = Arrangement.Center,

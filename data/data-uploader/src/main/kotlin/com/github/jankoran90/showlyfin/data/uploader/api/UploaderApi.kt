@@ -1177,12 +1177,26 @@ internal class UploaderApi(
         return service.getCategories("${baseUrl.trimEnd('/')}/api/sources/categories?country=$c", cookieOf(sessionCookie))
     }
 
-    override suspend fun browseCategories(baseUrl: String, sessionCookie: String) =
-        service.browseCategories("${baseUrl.trimEnd('/')}/api/prochazet", cookieOf(sessionCookie))
+    override suspend fun browseCategories(baseUrl: String, sessionCookie: String, kids: Boolean) =
+        service.browseCategories("${baseUrl.trimEnd('/')}/api/prochazet" + (if (kids) "?deti=true" else ""), cookieOf(sessionCookie))
+
+    override suspend fun browseRelated(
+        baseUrl: String, sessionCookie: String, title: String, author: String?, people: List<String>, ref: String?, kids: Boolean,
+    ): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse {
+        fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+        val params = buildList {
+            add("title=${enc(title)}")
+            if (!author.isNullOrBlank()) add("author=${enc(author)}")
+            if (people.isNotEmpty()) add("lidi=${enc(people.joinToString(","))}")
+            if (!ref.isNullOrBlank()) add("ref=${enc(ref)}")
+            if (kids) add("deti=true")
+        }.joinToString("&")
+        return service.browseRelated("${baseUrl.trimEnd('/')}/api/prochazet/souvisejici?$params", cookieOf(sessionCookie))
+    }
 
     override suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
-        actor: String?, category: String?,
+        actor: String?, category: String?, kids: Boolean,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val params = buildList {
@@ -1191,6 +1205,7 @@ internal class UploaderApi(
             if (!query.isNullOrBlank()) add("q=${enc(query)}")
             if (!actor.isNullOrBlank()) add("herec=${enc(actor)}")
             if (!category.isNullOrBlank()) add("kat=${enc(category)}")
+            if (kids) add("deti=true")
             add("razeni=${enc(sort)}")
         }.joinToString("&")
         // Jméno herce v cestě: mezera jako %20 (URLEncoder dává „+", které by server nechal jako plus).

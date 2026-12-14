@@ -137,17 +137,21 @@ internal fun NewShowShelf(shows: List<SourceSearchResult>, onOpen: (SourceSearch
 
 /** Zvolená skupina karet (Audioteka, audioknihy, alba): celá pod sebou, po třech v řádku. */
 @Composable
-internal fun <T> CardGridRow(row: List<T>, card: @Composable (T, Modifier) -> Unit) {
+internal fun <T> CardGridRow(row: List<T>, columns: Int = GRID_COLUMNS, card: @Composable (T, Modifier) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         row.forEach { card(it, Modifier.weight(1f)) }
-        repeat(GRID_COLUMNS - row.size) { Row(Modifier.weight(1f)) {} }
+        repeat(columns - row.size) { Row(Modifier.weight(1f)) {} }
     }
 }
 
 internal const val GRID_COLUMNS = 3
+
+/** Sloupců v mřížce Procházet (Nastavení › Hledání; user 2026-12-14 19:21: „dva sloupce, tím bude pole textu větší“). */
+@Composable
+internal fun browseGridColumns(): Int = SearchPrefs.browseColumns(androidx.compose.ui.platform.LocalContext.current)
 
 private fun episodeLength(sec: Double): String? {
     val m = (sec / 60).toInt()

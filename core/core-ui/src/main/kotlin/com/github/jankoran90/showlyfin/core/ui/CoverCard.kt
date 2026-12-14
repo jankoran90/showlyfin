@@ -61,6 +61,9 @@ fun CoverCard(
     placeholder: ImageVector = Icons.Default.Podcasts,
     subtitleColor: Color? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
+    /** Mřížka po dvou (Slovo Procházet): delší názvy na víc řádků. */
+    titleLines: Int = 2,
+    subtitleLines: Int = 1,
 ) {
     val clickMod =
         if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -101,7 +104,7 @@ fun CoverCard(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
+            maxLines = titleLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -110,7 +113,7 @@ fun CoverCard(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
                 color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = subtitleLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }

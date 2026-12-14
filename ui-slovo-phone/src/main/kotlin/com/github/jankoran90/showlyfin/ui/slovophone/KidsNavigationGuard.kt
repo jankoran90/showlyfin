@@ -14,10 +14,11 @@ internal fun kidsGuard(
     kidsKeys: Set<String>,
     links: List<PodcastLinkStore.LinkGroup>,
 ): SlovoDetailEntry? = when (entry) {
-    is SlovoDetailEntry.RssPodcast -> guardSource("rss:${entry.feedUrl}", entry.seriesFilter, kidsKeys, entry) { s ->
+    // Procházet › Pohádky v dětském profilu (user 2026-12-14): dílo z katalogu pohádek projde.
+    is SlovoDetailEntry.RssPodcast -> if (entry.kidsCatalog) entry else guardSource("rss:${entry.feedUrl}", entry.seriesFilter, kidsKeys, entry) { s ->
         entry.copy(seriesFilter = s.slug, title = s.title)
     }
-    is SlovoDetailEntry.YoutubeChannel -> guardSource("youtube:${entry.handle}", entry.seriesFilter, kidsKeys, entry) { s ->
+    is SlovoDetailEntry.YoutubeChannel -> if (entry.kidsCatalog) entry else guardSource("youtube:${entry.handle}", entry.seriesFilter, kidsKeys, entry) { s ->
         entry.copy(seriesFilter = s.slug, title = s.title)
     }
     is SlovoDetailEntry.CtvProgram -> guardSource("ctv:${entry.ctvId}", entry.seriesFilter, kidsKeys, entry) { s ->

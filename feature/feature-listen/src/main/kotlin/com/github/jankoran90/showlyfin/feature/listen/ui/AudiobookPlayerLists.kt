@@ -136,6 +136,7 @@ internal fun InlineQueueList(
     footer: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
 ) {
     val queueState = rememberUpdatedState(queue)
+    val swipeReach = QueuePrefs.swipeReach(androidx.compose.ui.platform.LocalContext.current)
     val listState = rememberLazyListState()
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragAccum by remember { mutableStateOf(0f) }
@@ -153,6 +154,7 @@ internal fun InlineQueueList(
                 val isDragging = q.episodeId == draggingId
                 val accent = MaterialTheme.colorScheme.primary
                 val dismissState = rememberSwipeToDismissBoxState(
+                    positionalThreshold = { it * swipeReach },
                     confirmValueChange = { v ->
                         val action = when (v) {
                             SwipeToDismissBoxValue.EndToStart -> swipeLeft
@@ -198,7 +200,10 @@ internal fun InlineQueueList(
                             Text(
                                 q.title,
                                 style = episodeTitleStyle(display),
+                                // Právě hrající: akcent jako v detailu pořadu (user 19:28 „tady je to přehlednější“) + tučně;
+                                // čitelnost řeší kratší záře přehrávače.
                                 color = if (isCur) accent else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (isCur) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                                 maxLines = display.titleLines,
                                 overflow = TextOverflow.Ellipsis,
                             )

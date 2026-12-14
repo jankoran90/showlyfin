@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.feature.listen.HomeViewModel.ContinueItem
@@ -57,7 +58,9 @@ internal fun LazyListScope.continueSection(
     items(items, key = { "continue_" + it.continueKey() }) { item ->
         val left = swipeLeft.takeIf { it.appliesTo(item) } ?: ContinueSwipe.OFF
         val right = swipeRight.takeIf { it.appliesTo(item) } ?: ContinueSwipe.OFF
+        val reach = QueuePrefs.swipeReach(LocalContext.current)
         val state = rememberSwipeToDismissBoxState(
+            positionalThreshold = { it * reach },
             confirmValueChange = { v ->
                 when (v) {
                     SwipeToDismissBoxValue.StartToEnd -> if (right != ContinueSwipe.OFF) onSwipe(item, right)
@@ -173,8 +176,17 @@ object QueuePrefs {
     private fun p(ctx: Context) = ctx.getSharedPreferences("slovo_queue", Context.MODE_PRIVATE)
     fun showContinue(ctx: Context): Boolean = p(ctx).getBoolean("show_continue", true)
     fun setShowContinue(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_continue", v).apply()
+    /** Oblíbené díly (srdíčko v přehrávači) jako sekce Fronty. */
+    fun showFavorites(ctx: Context): Boolean = p(ctx).getBoolean("show_favorites", true)
+    fun setShowFavorites(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_favorites", v).apply()
     fun swipeLeft(ctx: Context): ContinueSwipe = ContinueSwipe.entries.getOrElse(p(ctx).getInt("swipe_left", ContinueSwipe.END.ordinal)) { ContinueSwipe.END }
     fun setSwipeLeft(ctx: Context, v: ContinueSwipe) = p(ctx).edit().putInt("swipe_left", v.ordinal).apply()
     fun swipeRight(ctx: Context): ContinueSwipe = ContinueSwipe.entries.getOrElse(p(ctx).getInt("swipe_right", ContinueSwipe.PLAY_NEXT.ordinal)) { ContinueSwipe.PLAY_NEXT }
     fun setSwipeRight(ctx: Context, v: ContinueSwipe) = p(ctx).edit().putInt("swipe_right", v.ordinal).apply()
+    /** Jak daleko táhnout do strany, než se akce provede (user 14. 12. 19:23: „chce víc natáhnout, ale už to víc
+     *  nejde“): podíl šířky řádku. Výchozí krátký tah. */
+    val SWIPE_REACH = listOf(0.2f to "Krátký", 0.35f to "Střední", 0.5f to "Dlouhý")
+    fun swipeReach(ctx: Context): Float = SWIPE_REACH.getOrElse(p(ctx).getInt("swipe_reach", 0)) { SWIPE_REACH[0] }.first
+    fun swipeReachIndex(ctx: Context): Int = p(ctx).getInt("swipe_reach", 0).coerceIn(0, SWIPE_REACH.lastIndex)
+    fun setSwipeReach(ctx: Context, i: Int) = p(ctx).edit().putInt("swipe_reach", i).apply()
 }

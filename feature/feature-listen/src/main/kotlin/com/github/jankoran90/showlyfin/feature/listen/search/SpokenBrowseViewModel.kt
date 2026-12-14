@@ -57,6 +57,8 @@ class SpokenBrowseViewModel @Inject constructor(
         val actors: List<BrowseFacet> = emptyList(),
         val kinds: List<BrowseFacet> = emptyList(),
         val results: List<SourceSearchResult> = emptyList(),
+        /** Stránka herce / autora: jeho knihy v Audiotéce. */
+        val audioteka: List<com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook> = emptyList(),
     )
 
     private val _home = MutableStateFlow(Home())
@@ -69,6 +71,8 @@ class SpokenBrowseViewModel @Inject constructor(
     private var homeJob: Job? = null
     private var morePolls = 0
     private var catJob: Job? = null
+    /** Dětský profil: jen Pohádky (user 2026-12-14), bez herců a Audioteky. */
+    var kids: Boolean = false
 
     /** Kategorie s ukázkou; podruhé jen když se minule nepovedly (server drží index 6 h). */
     fun loadHome(force: Boolean = false) {
@@ -78,7 +82,7 @@ class SpokenBrowseViewModel @Inject constructor(
         _home.value = h.copy(loading = true, failed = false)
         homeJob = viewModelScope.launch {
             _home.value = try {
-                repo.browseSpokenCategories().let { Home(categories = it.categories, actors = it.actors, loadingMore = it.loadingMore) }
+                repo.browseSpokenCategories(kids).let { Home(categories = it.categories, actors = it.actors, loadingMore = it.loadingMore) }
                     .also { fresh ->
                         // Server ještě doplňuje (YouTube, Panáček) → za půl minuty znovu, nejvýš 20× (revize P2)
                         if (fresh.loadingMore && morePolls < MAX_MORE_POLLS) viewModelScope.launch {
@@ -99,7 +103,7 @@ class SpokenBrowseViewModel @Inject constructor(
         if (_category.value.id == id) return
         _category.value = Category(
             id = id,
-            title = title ?: id.removePrefix(ACTOR_PREFIX).takeIf { id.startsWith(ACTOR_PREFIX) }
+            title = title ?: id.substringAfter(':').takeIf { id.startsWith(ACTOR_PREFIX) || id.startsWith(AUTHOR_PREFIX) }
                 ?: _home.value.categories.firstOrNull { it.id == id }?.title.orEmpty(),
         )
         reload(0)
@@ -154,12 +158,13 @@ class SpokenBrowseViewModel @Inject constructor(
                 val r = repo.browseSpokenCategory(
                     id = id, genre = c.genre, show = c.show,
                     query = c.query.trim().takeIf { it.length >= 2 }, sort = c.sort.server,
-                    actor = c.actor, category = c.kind,
+                    actor = c.actor, category = c.kind, kids = kids,
                 )
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = r.title.ifBlank { it.title },
                         genres = r.genres, shows = r.shows, actors = r.actors, kinds = r.categories, results = r.results,
+                        audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
                     )
                 }
             } catch (e: CancellationException) {
@@ -177,6 +182,7 @@ class SpokenBrowseViewModel @Inject constructor(
         private const val MORE_POLL_MS = 30_000L
         private const val MAX_MORE_POLLS = 20
         const val ACTOR_PREFIX = "herec:"
+        const val AUTHOR_PREFIX = "autor:"
         /** Pseudo-kategorie: rejstřík herců. */
         const val ACTORS_ID = "herci"
     }

@@ -303,13 +303,18 @@ interface UploaderRemoteDataSource {
     suspend fun getCategories(baseUrl: String, sessionCookie: String, country: String): CategoriesResponse
 
     /** Hledat › Procházet: kategorie mluveného slova s ukázkou (`/api/prochazet`). */
-    suspend fun browseCategories(baseUrl: String, sessionCookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
+    suspend fun browseCategories(baseUrl: String, sessionCookie: String, kids: Boolean = false): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
+
+    /** Police souvisejících děl k titulu (detail díla, knihy z knihovny i z Audioteky). */
+    suspend fun browseRelated(
+        baseUrl: String, sessionCookie: String, title: String, author: String?, people: List<String>, ref: String?, kids: Boolean,
+    ): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse
 
     /** Díla kategorie (nebo herce `herec:<jméno>`); [genre]/[show]/[actor]/[category] = podsekce,
      *  [query] = fulltext v kategorii, [sort] = nove|abc|kratke. */
     suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
-        actor: String? = null, category: String? = null,
+        actor: String? = null, category: String? = null, kids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
     /** Rejstřík herců a čtenářů (počet děl), [query] = hledání ve jménu. */

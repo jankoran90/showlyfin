@@ -56,6 +56,7 @@ class AudiobookPlayerViewModel @Inject constructor(
     kidsQueueGuard: com.github.jankoran90.showlyfin.feature.listen.kids.KidsQueueGuard,
     private val directResume: com.github.jankoran90.showlyfin.feature.listen.player.DirectResumeStore,
     private val bookmarkStore: com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarkStore,
+    private val favoriteEpisodes: com.github.jankoran90.showlyfin.feature.listen.player.FavoriteEpisodesStore,
 ) : ViewModel() {
 
     // Tester 2026-11-19: odebraný díl Dětí z fronty / mini-přehrávače (hlídač je singleton, start jen jednou).
@@ -257,6 +258,15 @@ class AudiobookPlayerViewModel @Inject constructor(
     fun updateBookmarkNote(id: String, note: String) = bookmarkStore.updateNote(id, note)
     fun deleteBookmark(id: String) = bookmarkStore.delete(id)
     fun seekToBookmark(b: Bookmark) = connection.seekTo(b.posMs)
+
+    /** Oblíbené díly (srdíčko v přehrávači, user 2026-12-14 19:25). */
+    val favorites = favoriteEpisodes.favorites
+    /** Přepne srdíčko právě hrajícího dílu; vrací null = nehraje díl (audiokniha), jinak nový stav. */
+    fun toggleFavoriteCurrent(): Boolean? = connection.currentEpisode
+        ?.takeIf { it.episodeId == state.value.currentEpisodeId }
+        ?.let { favoriteEpisodes.toggle(it) }
+
+    fun removeFavorite(episodeId: String) = favoriteEpisodes.remove(episodeId)
 
     // ──────── Fronta (podcast epizody) ────────
     fun playQueued(episode: QueuedEpisode) = connection.playQueued(episode)

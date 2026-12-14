@@ -78,6 +78,10 @@ fun AudiobookDetailScreen(
     modifier: Modifier = Modifier,
     /** Katalog Audioteky (user 2026-11-03) — null = návrhy se neukazují (děti, vypnuto v Nastavení). */
     onOpenAudioteka: ((AtBook) -> Unit)? = null,
+    /** „Vše ›“ u police Audioteky (autor / interpret) → stránka v Procházet (cid, titulek). */
+    onOpenBrowse: ((String, String) -> Unit)? = null,
+    /** Související z katalogu Procházet (název, autor, čtenáři) — null = nic. */
+    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)? = null,
     viewModel: AudiobookDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -132,6 +136,8 @@ fun AudiobookDetailScreen(
                     onCancelDownload = viewModel::cancelDownload,
                     onDeleteDownload = viewModel::deleteDownload,
                     onOpenAudioteka = onOpenAudioteka,
+                    onOpenBrowse = onOpenBrowse,
+                    related = related,
                     modifier = Modifier.fillMaxSize().padding(pad),
                 )
             }
@@ -149,6 +155,8 @@ private fun DetailContent(
     onCancelDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
     onOpenAudioteka: ((AtBook) -> Unit)?,
+    onOpenBrowse: ((String, String) -> Unit)?,
+    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val book = detail.book
@@ -237,9 +245,13 @@ private fun DetailContent(
                     currentItemId = book.id,
                     hideOwned = hideOwnedAt,
                     onOpen = onOpenAudioteka,
+                    onOpenBrowse = onOpenBrowse,
                     modifier = Modifier.padding(top = 18.dp),
                 )
             }
+        }
+        if (related != null) item(key = "related") {
+            related(book.title, book.author, listOfNotNull(book.narrator).flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() })
         }
 
         // AMPHORA F5 / PR2: záložky knihy (ťuk = přehrát odtud), nad kapitolami.

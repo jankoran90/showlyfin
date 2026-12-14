@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.audioteka
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -106,12 +107,14 @@ fun AtShelf(
     hideOwned: Boolean = false,
     /** Právě otevřená kniha (id v Audiotéce nebo v naší knihovně) → odznak „Tato kniha". */
     currentId: String? = null,
+    /** „Vše ›“ u police autora / interpreta → stránka v Procházet (cid `autor:` / `herec:`, titulek). */
+    onOpenBrowse: ((String, String) -> Unit)? = null,
 ) {
     val isGroup = section.kind == "series" || section.kind == "collection"
     val items = if (hideOwned && !isGroup) section.items.filter { it.inLibrary == null } else section.items
     if (items.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 section.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -126,6 +129,18 @@ fun AtShelf(
                     "  $label · máš $owned z ${items.size}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // User 2026-12-14 19:05: „proklikávací … zobrazit vše nebo proklik do autora / hlavních herců“.
+            val person = section.title.removePrefix("Od autora ").removePrefix("Čte ").trim()
+            val cid = when (section.kind) { "author" -> "autor:$person"; "lector" -> "herec:$person"; else -> null }
+            if (onOpenBrowse != null && cid != null) {
+                Row(Modifier.weight(1f)) {}
+                Text(
+                    "Vše ›",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { onOpenBrowse(cid, person) }.padding(4.dp),
                 )
             }
         }
@@ -157,6 +172,7 @@ fun AudiotekaSuggestions(
     hideOwned: Boolean,
     onOpen: (AtBook) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenBrowse: ((String, String) -> Unit)? = null,
     viewModel: AudiotekaSuggestionsViewModel = hiltViewModel(key = "at-sugg-$title|$author"),
 ) {
     LaunchedEffect(title, author) { viewModel.load(title, author) }
@@ -169,6 +185,6 @@ fun AudiotekaSuggestions(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
         )
-        ready.data.sections.forEach { AtShelf(it, onOpen, hideOwned = hideOwned, currentId = currentItemId) }
+        ready.data.sections.forEach { AtShelf(it, onOpen, hideOwned = hideOwned, currentId = currentItemId, onOpenBrowse = onOpenBrowse) }
     }
 }

@@ -178,6 +178,21 @@ internal fun SlovoPlayerSettingsSection(
             labelOf = QueueGestureSettingsViewModel::label,
             onSelect = viewModel::setRight,
         )
+        var reach by remember { mutableStateOf(com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.swipeReachIndex(ctx)) }
+        SettingChips(
+            label = "Tah do strany ve frontě: jak daleko",
+            options = com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.SWIPE_REACH.indices.toList(),
+            selected = reach,
+            labelOf = { com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.SWIPE_REACH[it].second },
+            onSelect = { com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.setSwipeReach(ctx, it); reach = it },
+        )
+        var showFavs by remember { mutableStateOf(com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.showFavorites(ctx)) }
+        SettingSwitchRow(
+            title = "Oblíbené díly ve Frontě",
+            subtitle = "Díly se srdíčkem z přehrávače jako sekce pod frontou",
+            checked = showFavs,
+            onCheckedChange = { com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.setShowFavorites(ctx, it); showFavs = it },
+        )
         var showContinue by remember { mutableStateOf(com.github.jankoran90.showlyfin.feature.listen.ui.QueuePrefs.showContinue(ctx)) }
         SettingSwitchRow(
             title = "Rozposlouchané pod frontou",

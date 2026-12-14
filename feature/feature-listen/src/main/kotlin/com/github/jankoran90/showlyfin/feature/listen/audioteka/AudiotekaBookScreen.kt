@@ -67,6 +67,10 @@ fun AudiotekaBookScreen(
     modifier: Modifier = Modifier,
     /** Koupit uvnitř Slova (stránka Audioteky ve WebView); null = prohlížeč telefonu. */
     onBuyInApp: ((AtBook) -> Unit)? = null,
+    /** „Vše ›“ u police autora / interpreta → stránka v Procházet. */
+    onOpenBrowse: ((String, String) -> Unit)? = null,
+    /** K poslechu zdarma + související z katalogu Procházet (název, autor, interpreti) — user 2026-12-14 19:07. */
+    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)? = null,
     viewModel: AudiotekaBookViewModel = hiltViewModel(key = "at-book-$bookId"),
 ) {
     LaunchedEffect(bookId) { viewModel.load(bookId) }
@@ -82,9 +86,13 @@ fun AudiotekaBookScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 s.data.detail?.let { d -> item { BookHeader(d, sample, onOpen, onBuyInApp) } }
+                // Zatím VEDLE Audioteky, ať je vidět, že je obsah správný (user 2026-12-14 19:07).
+                s.data.detail?.let { d ->
+                    if (related != null) item(key = "related") { related(d.book.title, d.book.authors.firstOrNull(), d.book.lectors) }
+                }
                 // Série obsahuje i tuhle knihu → ťuk na ni nepřidá stejný detail podruhé.
                 val openOther: (AtBook) -> Unit = { if (it.id != bookId || it.inLibrary != null) onOpen(it) }
-                items(s.data.sections, key = { it.kind + it.id }) { AtShelf(it, openOther, hideOwned = hideOwned, currentId = bookId) }
+                items(s.data.sections, key = { it.kind + it.id }) { AtShelf(it, openOther, hideOwned = hideOwned, currentId = bookId, onOpenBrowse = onOpenBrowse) }
             }
             AtLoad.Failed -> Retry(pad) { viewModel.load(bookId, force = true) }
             else -> Loading(pad)

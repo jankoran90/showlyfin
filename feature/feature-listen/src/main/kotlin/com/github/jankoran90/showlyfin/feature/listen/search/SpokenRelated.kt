@@ -1,0 +1,136 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.core.ui.CoverCard
+import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
+import com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/** Police souvisejících děl k titulu (`/api/prochazet/souvisejici`); chyba = nic (detail funguje dál). */
+@HiltViewModel
+class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSourcesRepository) : ViewModel() {
+    private val _state = MutableStateFlow<RelatedResponse?>(null)
+    val state: StateFlow<RelatedResponse?> = _state.asStateFlow()
+    private var loadedKey: String? = null
+
+    fun load(title: String, author: String?, people: List<String>, ref: String?, kids: Boolean) {
+        val key = listOf(title, author, people.joinToString(","), ref, kids).joinToString("|")
+        if (key == loadedKey || (title.isBlank() && ref.isNullOrBlank())) return
+        loadedKey = key
+        viewModelScope.launch {
+            _state.value = try {
+                repo.browseRelated(title, author, people, ref, kids)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "[SOUVISEJICI] %s selhalo", title)
+                null
+            }
+        }
+    }
+}
+
+/**
+ * Související u titulu (user 2026-12-14 19:05–19:07): „K poslechu zdarma“ (táž kniha / hra z YouTube nebo ČRo
+ * s důvodem shody, zatím VEDLE Audioteky), chipy hlavních herců, police „Hraje X“, „Další od autora“, kategorie —
+ * každá s „Vše ›“ na stránku v Procházet ([onOpenBrowse] cid + titulek). Vypíná Nastavení › Hledání.
+ */
+@Composable
+fun SpokenRelated(
+    title: String,
+    author: String?,
+    onOpenWork: (SourceSearchResult) -> Unit,
+    onOpenBrowse: (cid: String, title: String) -> Unit,
+    modifier: Modifier = Modifier,
+    people: List<String> = emptyList(),
+    ref: String? = null,
+    kids: Boolean = false,
+    showFree: Boolean = true,
+    viewModel: SpokenRelatedViewModel = hiltViewModel(key = "related-${ref ?: title}|$author"),
+) {
+    if (!SearchPrefs.showRelated(LocalContext.current)) return
+    LaunchedEffect(title, author, ref, kids) { viewModel.load(title, author, people, ref, kids) }
+    val r by viewModel.state.collectAsStateWithLifecycle()
+    val data = r ?: return
+    Column(modifier.fillMaxWidth()) {
+        if (showFree && data.free.isNotEmpty()) {
+            ShelfHeader("K poslechu zdarma", data.free.size, false, null)
+            data.free.forEach { w ->
+                Text(
+                    w.matchReason.orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.l),
+                )
+            }
+            RelatedRow(data.free, onOpenWork)
+        }
+        if (data.actors.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                data.actors.forEach { a ->
+                    AssistChip(
+                        onClick = { onOpenBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + a.title, a.title) },
+                        label = { Text("${a.title} ${a.count}") },
+                    )
+                }
+            }
+        }
+        data.shelves.forEach { s ->
+            ShelfHeader(s.title, s.count, false) { onOpenBrowse(s.cid, s.title) }
+            RelatedRow(s.items, onOpenWork)
+        }
+    }
+}
+
+@Composable
+private fun RelatedRow(items: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        items(items, key = { it.ref }) { w ->
+            CoverCard(
+                title = w.title,
+                subtitle = w.subtitle?.takeIf { it.isNotBlank() },
+                imageUrl = w.thumbnail,
+                onClick = { onOpen(w) },
+                modifier = Modifier.width(CoverSize.card),
+                placeholder = Icons.Rounded.TheaterComedy,
+            )
+        }
+    }
+}

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -137,9 +139,11 @@ fun AudiobookPlayerScreen(
                 .then(
                     if (coverTint != null) Modifier.background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
+                            // Záře jen v horní části (user 14. 12. 19:24: „neprotahuj ji tak dolů, nejde přečíst
+                            // titulek toho, co hraje“) — fronta pod ovládáním zůstává na čistém pozadí.
                             0f to coverTint.copy(alpha = 0.5f),
-                            0.75f to coverTint.copy(alpha = 0.12f),
-                            1f to androidx.compose.ui.graphics.Color.Transparent,
+                            0.4f to coverTint.copy(alpha = 0.15f),
+                            0.55f to androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     ) else Modifier,
                 )
@@ -231,14 +235,29 @@ fun AudiobookPlayerScreen(
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
-            Text(
-                state.title.ifBlank { "Načítám…" },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            // Název = proklik na kartu pořadu / knihy (jako obal); srdíčko vpravo = Oblíbené díly (user 2026-12-14 19:25–19:27).
+            val favs by viewModel.favorites.collectAsStateWithLifecycle()
+            val isEpisode = state.isPodcastEpisode && state.currentEpisodeId != null
+            val isFav = isEpisode && favs.any { it.episodeId == state.currentEpisodeId }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (isEpisode) Spacer(Modifier.size(48.dp))
+                Text(
+                    state.title.ifBlank { "Načítám…" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clickable { viewModel.currentSourceTarget()?.let(onOpenSource) },
+                )
+                if (isEpisode) IconButton(onClick = { viewModel.toggleFavoriteCurrent() }) {
+                    Icon(
+                        if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isFav) "Odebrat z oblíbených" else "Přidat do oblíbených",
+                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             state.currentChapterTitle?.let {
                 Text(
                     it,
@@ -409,7 +428,11 @@ fun AudiobookPlayerScreen(
                     display = viewModel.episodeDisplay,
                     swipeLeft = state.queueSwipeLeft,
                     swipeRight = state.queueSwipeRight,
-                    onPlay = { viewModel.playQueued(it) },
+                    // Právě hrající řádek = proklik na kartu pořadu (user 2026-12-14 19:26).
+                    onPlay = { q ->
+                        if (q.episodeId == state.currentEpisodeId) viewModel.currentSourceTarget()?.let(onOpenSource)
+                        else viewModel.playQueued(q)
+                    },
                     onSwipe = { ep, action -> viewModel.onQueueSwipe(ep, action) },
                     onMove = { from, to -> viewModel.moveQueueItem(from, to) },
                     onClear = { viewModel.clearAll() },
