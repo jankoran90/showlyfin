@@ -194,7 +194,7 @@ fun UnifiedSearchScreen(
                 }
                 if (showAlbums && (albumsState.loading || albums.isNotEmpty())) {
                     item(key = "h-albums") {
-                        GroupHeader("Alba", albums.size.takeIf { !albumsState.loading }, loading = albumsState.loading)
+                        GroupHeader("Alba a audioknihy", albums.size.takeIf { !albumsState.loading }, loading = albumsState.loading)
                     }
                     item(key = "albums-row") {
                         AlbumResultRow(

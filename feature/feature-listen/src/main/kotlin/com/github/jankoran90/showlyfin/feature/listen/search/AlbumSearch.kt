@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -48,6 +49,15 @@ class AlbumSearchViewModel @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
 
+    /** Chyba sítě = prázdno; zrušení (nový dotaz) se propouští, ať starý dotaz nepřepíše stav nového. */
+    private suspend fun searchOrEmpty(query: String, type: String): List<SourceSearchResult> = try {
+        repo.search(query, type)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     fun setQuery(q: String) {
         job?.cancel()
         val query = q.trim()
@@ -58,8 +68,20 @@ class AlbumSearchViewModel @Inject constructor(
         job = viewModelScope.launch {
             delay(500)
             _state.value = _state.value.copy(loading = true)
-            val found = runCatching { repo.search(query, "albums") }.getOrDefault(emptyList())
-            _state.value = State(loading = false, results = found)
+            // FÁZE 2 (2026-12-14): vedle alb YouTube Music i české audioknihy z YouTube složené z dílů a série
+            // z Wikidat (`type=books`, první hledání trvá déle) — co přijde dřív, ukáže se hned; knihy první.
+            var albums: List<SourceSearchResult>? = null
+            var books: List<SourceSearchResult>? = null
+            fun publish() {
+                _state.value = State(
+                    loading = albums == null || books == null,
+                    results = (books.orEmpty() + albums.orEmpty()).distinctBy { it.ref },
+                )
+            }
+            coroutineScope {
+                launch { albums = searchOrEmpty(query, "albums"); publish() }
+                launch { books = searchOrEmpty(query, "books"); publish() }
+            }
         }
     }
 }
