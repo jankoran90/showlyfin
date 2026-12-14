@@ -11,7 +11,8 @@ internal fun AudiobookPlayerConnection.listenItemNow(): ListenItem? {
     val st = _state.value
     val ep = currentEpisode
     if (ep != null) {
-        val key = showKeyFor(ep, null) ?: "ep:${ep.episodeId}"
+        // Statistiky dál po pořadu (`show:<id>`), díl bez pořadu pod sebe — ne podle záložního klíče zesílení.
+        val key = ep.itemId.takeIf { it.isNotBlank() && it != "search" }?.let { "show:$it" } ?: "ep:${ep.episodeId}"
         val show = ep.podcastTitle?.takeIf { it.isNotBlank() } ?: ep.direct?.author?.takeIf { it.isNotBlank() } ?: ep.title
         return ListenItem(key, ListenStat.KIND_EPISODE, show, ep.coverUrl, unitId = "ep:${ep.episodeId}")
     }

@@ -10,7 +10,11 @@ import com.github.jankoran90.showlyfin.feature.listen.service.PlayerAudioExtras
 
 /** Klíč pořadu (díl) nebo knihy pro volby „jen pro tento pořad“. null = nelze určit. */
 internal fun showKeyFor(episode: QueuedEpisode?, itemId: String?): String? = when {
+    // Díl z hledání / Procházet nemá pořad („search“) → klíč podle názvu pořadu, jinak dílu; bez klíče
+    // se „Zesílit hlas“ tiše zahodilo (user 2026-12-14 19:28 „zesílit hlas nic nedělá“).
     episode != null -> episode.itemId.takeIf { it.isNotBlank() && it != "search" }?.let { "show:$it" }
+        ?: episode.podcastTitle?.takeIf { it.isNotBlank() }?.let { "show:t:$it" }
+        ?: episode.episodeId.takeIf { it.isNotBlank() }?.let { "ep:$it" }
     !itemId.isNullOrBlank() -> "book:$itemId"
     else -> null
 }

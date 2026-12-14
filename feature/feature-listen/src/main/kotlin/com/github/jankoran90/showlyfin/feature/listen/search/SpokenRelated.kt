@@ -33,6 +33,7 @@ import com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,13 +47,16 @@ class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSource
     private val _state = MutableStateFlow<RelatedResponse?>(null)
     val state: StateFlow<RelatedResponse?> = _state.asStateFlow()
     private var loadedKey: String? = null
+    private var job: Job? = null
 
     fun load(title: String, author: String?, people: List<String>, ref: String?, kids: Boolean) {
         val key = listOf(title, author, people.joinToString(","), ref, kids).joinToString("|")
         if (key == loadedKey || (title.isBlank() && ref.isNullOrBlank())) return
         loadedKey = key
-        viewModelScope.launch {
-            _state.value = try {
+        // Revize P2: změna parametrů (doplněný autor / obsazení) zruší starší požadavek, ať nepřepíše novější police.
+        job?.cancel()
+        job = viewModelScope.launch {
+            val res = try {
                 repo.browseRelated(title, author, people, ref, kids)
             } catch (e: CancellationException) {
                 throw e
@@ -60,6 +64,7 @@ class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSource
                 Timber.w(e, "[SOUVISEJICI] %s selhalo", title)
                 null
             }
+            if (key == loadedKey) _state.value = res
         }
     }
 }

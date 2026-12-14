@@ -32,6 +32,8 @@ import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel.TimelineItem
 import com.github.jankoran90.showlyfin.feature.listen.player.DirectResumeStore
+import com.github.jankoran90.showlyfin.feature.listen.player.QueuedEpisode
+import androidx.compose.material.icons.rounded.HeartBroken
 
 /**
  * AMPHORA (SHW-124) F2 / DO1 — Domů jako rozcestník: řady pod sebou (Pokračovat · Nové díly ·
@@ -45,6 +47,8 @@ enum class HomeRow(val label: String) {
     NEXT_IN_SERIES("Další v sérii"),
     SHORT("Krátké díly"),
     RECENT_BOOKS("Nově v knihovně"),
+    /** Díly označené srdíčkem v přehrávači (user 2026-12-14 19:26 „sekci, kde uvidím, co jsou moje oblíbené“). */
+    FAVORITES("Oblíbené díly"),
 }
 
 object HomeRowsPrefs {
@@ -80,6 +84,7 @@ sealed interface HomeRowItem {
     val key: String
     data class Episode(val item: TimelineItem) : HomeRowItem { override val key get() = "ep:" + item.key }
     data class Book(val book: Audiobook) : HomeRowItem { override val key get() = "book:" + book.id }
+    data class Favorite(val episode: QueuedEpisode) : HomeRowItem { override val key get() = "ep:" + episode.episodeId }
 }
 
 private fun TimelineItem.notStarted(marks: Map<String, DirectResumeStore.Mark>): Boolean {
@@ -161,6 +166,7 @@ fun HomeRowStrip(
             title = when (item) {
                 is HomeRowItem.Episode -> item.item.episode.title
                 is HomeRowItem.Book -> item.book.title
+                is HomeRowItem.Favorite -> item.episode.title
             },
             actions = actionsFor(item),
             onDismiss = { actionItem = null },
@@ -170,6 +176,18 @@ fun HomeRowStrip(
 
 private fun rowModel(item: HomeRowItem, playing: Boolean): SlovoMediaModel = when (item) {
     is HomeRowItem.Book -> bookModel(item.book, playing = playing)
+    is HomeRowItem.Favorite -> {
+        val ep = item.episode
+        val durMs = ((ep.direct?.durationSec ?: 0.0) * 1000).toLong()
+        SlovoMediaModel(
+            title = ep.title,
+            subtitle = ep.podcastTitle ?: ep.direct?.author,
+            coverUrl = ep.coverUrl,
+            meta = durMs.takeIf { it > 0 }?.let { durationLabel(it) },
+            playing = playing,
+            placeholder = Icons.Rounded.Podcasts,
+        )
+    }
     is HomeRowItem.Episode -> {
         val ep = item.item.episode
         val durMs = (ep.durationSec * 1000).toLong()
@@ -227,6 +245,7 @@ class HomeRowsState(
         when (item) {
             is HomeRowItem.Episode -> timelineVm?.play(item.item)
             is HomeRowItem.Book -> playerVm.open(item.book.id, fromStart = false)
+            is HomeRowItem.Favorite -> playerVm.playQueued(item.episode)
         }
     }
 
@@ -245,6 +264,10 @@ class HomeRowsState(
             )
         }
         is HomeRowItem.Book -> bookRowActions(onPlay = { play(item) }, onOpen = { onOpenBook(item.book.id) })
+        is HomeRowItem.Favorite -> listOf(
+            ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát", onClick = { play(item) }),
+            ListenEpisodeAction(Icons.Rounded.HeartBroken, "Odebrat z oblíbených", onClick = { playerVm.removeFavorite(item.episode.episodeId) }),
+        )
     }
 }
 
@@ -271,8 +294,9 @@ fun rememberHomeRowsState(
         onPauseOrDispose { }
     }
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
+    val favorites by playerVm.favorites.collectAsStateWithLifecycle()
     val timeline = remember(tl?.buckets) { tl?.buckets?.flatMap { it.items }.orEmpty() }
-    val data = remember(order, timeline, books, marks, shortMin) {
+    val data = remember(order, timeline, books, marks, shortMin, favorites) {
         order.associateWith { row ->
             when (row) {
                 HomeRow.CONTINUE -> emptyList()
@@ -280,6 +304,7 @@ fun rememberHomeRowsState(
                 HomeRow.SHORT -> shortEpisodesRow(timeline, marks, shortMin)
                 HomeRow.NEXT_IN_SERIES -> nextInSeriesRow(books)
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
+                HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }
             }
         }
     }

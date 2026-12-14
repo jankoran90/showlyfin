@@ -90,9 +90,13 @@ fun UnifiedSearchScreen(
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
     // Dětský profil vidí jen Pohádky (user 2026-12-14 „dětský profil jen Pohádky“), bez herců a Audioteky.
     val showBrowse = SearchPrefs.showBrowse(ctx)
-    browseVm.kids = isKidsProfile
     // Cesta procházení (kategorie / herci / herec) jako zásobník — zpět vrací o krok, ne až na kategorie.
     var browsePath by rememberSaveable { mutableStateOf("") }
+    // Revize P1: jiný profil = jiný katalog → VM se vyprázdní a cesta procházení začne od kategorií.
+    if (browseVm.kids != isKidsProfile) {
+        browseVm.kids = isKidsProfile
+        browsePath = ""
+    }
     val browseStack = browsePath.split("\n").filter { it.isNotEmpty() }
     val browseCat = browseStack.lastOrNull()
     fun pushBrowse(id: String) { keyboard?.hide(); browsePath = (browseStack + id).joinToString("\n") }
@@ -100,8 +104,8 @@ fun UnifiedSearchScreen(
     val inCategory = showBrowse && browseCat != null
     val inActors = inCategory && browseCat == SpokenBrowseViewModel.ACTORS_ID
     val actorsState by browseVm.actors.collectAsStateWithLifecycle()
-    LaunchedEffect(showBrowse) { if (showBrowse) browseVm.loadHome() }
-    LaunchedEffect(browseCat, showBrowse) {
+    LaunchedEffect(showBrowse, isKidsProfile) { if (showBrowse) browseVm.loadHome() }
+    LaunchedEffect(browseCat, showBrowse, isKidsProfile) {
         when {
             !showBrowse || browseCat == null -> browseVm.close()
             browseCat == SpokenBrowseViewModel.ACTORS_ID -> browseVm.loadActors()

@@ -73,6 +73,16 @@ class SpokenBrowseViewModel @Inject constructor(
     private var catJob: Job? = null
     /** Dětský profil: jen Pohádky (user 2026-12-14), bez herců a Audioteky. */
     var kids: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            // Revize P1: přepnutí profilu zahodí katalog načtený pro jiný profil (dítě nesmí vidět katalog dospělých).
+            homeJob?.cancel(); catJob?.cancel(); actorsJob?.cancel()
+            morePolls = 0
+            _home.value = Home()
+            _category.value = Category()
+            _actors.value = Actors()
+        }
 
     /** Kategorie s ukázkou; podruhé jen když se minule nepovedly (server drží index 6 h). */
     fun loadHome(force: Boolean = false) {
