@@ -289,10 +289,23 @@ class PodcastSourcesRepository @Inject constructor(
         limitPerSource: Int = 30,
         // Profilová viditelnost ([PodcastSource.isVisibleTo]) — hledá jen ve zdrojích, které profil vidí.
         isVisible: (PodcastSource) -> Boolean = { true },
+        // Slovo 2026-12-14 (user „proč nejsou výsledky do 3–5 s"): průběžné výsledky, jak který zdroj odpoví
+        // (YouTube kanály server hledá po dvou, nejpomalejší dřív držel celé Díly).
+        onPartial: ((List<SourceEpisode>) -> Unit)? = null,
     ): List<SourceEpisode> = coroutineScope {
         if (baseUrl.isBlank() || query.isBlank()) return@coroutineScope emptyList()
+        val done = java.util.concurrent.ConcurrentLinkedQueue<List<SourceEpisode>>()
         _sources.value.filter(isVisible)
-            .map { source -> async { searchOneSource(source, query, limitPerSource) } }.awaitAll().flatten()
+            .map { source ->
+                async {
+                    searchOneSource(source, query, limitPerSource).also { found ->
+                        if (onPartial != null && found.isNotEmpty()) {
+                            done.add(found)
+                            onPartial(done.flatten())
+                        }
+                    }
+                }
+            }.awaitAll().flatten()
     }
 
     /**

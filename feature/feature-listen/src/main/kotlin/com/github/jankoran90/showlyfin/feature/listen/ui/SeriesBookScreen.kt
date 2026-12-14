@@ -2,6 +2,7 @@ package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +82,9 @@ fun SeriesBookScreen(
     /** Admin: schválení série dětem (dřív jen dlouhý stisk na kartě série, ta se u pořadu o jedné sérii přeskočí). */
     kidsVisible: Boolean? = null,
     onToggleKids: (visible: Boolean) -> Unit = {},
+    /** Album (Slovo 2026-12-14): kapitoly = stopy → „Stopy“ / „16 stop“, pod hlavičkou popisek alba. */
+    asAlbum: Boolean = false,
+    description: String? = null,
     viewModel: SeriesBookViewModel = hiltViewModel(),
 ) {
     BackHandler(onBack = onBack)
@@ -109,7 +113,7 @@ fun SeriesBookScreen(
         // Prvních pár kapitol se vejde pod hlavičku → nescrolluj (Pokračovat/Stáhnout zůstanou vidět);
         // dál nech nad zvýrazněnou jednu kapitolu pro orientaci (emulátor 2026-10-13).
         val idx = chapters.indexOfFirst { it.key == highlightKey }
-        if (idx >= 4) listState.scrollToItem(idx + HEADER_ITEMS - 1)
+        if (idx >= 4) listState.scrollToItem(idx + HEADER_ITEMS - 1 + (if (description.isNullOrBlank()) 0 else 1))
     }
 
     ListenExpressiveTheme {
@@ -155,7 +159,7 @@ fun SeriesBookScreen(
             ) {
                 item(key = "header") {
                     // AMPHORA F8 (DS2): obal jako hrdina (16:9 u YouTube/ČT série).
-                    val meta = listOfNotNull(author, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, "${chapters.size} kap.")
+                    val meta = listOfNotNull(author, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, if (asAlbum) albumTrackCount(chapters.size) else "${chapters.size} kap.")
                         .joinToString(" · ")
                     SourceHero(coverUrl = cover, title = title, subtitle = meta, wide = wideCover) {
                         SeriesBookDownloadRow(
@@ -203,9 +207,20 @@ fun SeriesBookScreen(
                         )
                     }
                 }
+                if (!description.isNullOrBlank()) item(key = "description") {
+                    var expanded by remember { mutableStateOf(false) }
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 16.dp).clickable { expanded = !expanded },
+                    )
+                }
                 item(key = "chaptersTitle") {
                     Text(
-                        "Kapitoly",
+                        if (asAlbum) "Stopy" else "Kapitoly",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(top = 22.dp, bottom = 4.dp),
@@ -277,3 +292,11 @@ fun SeriesBookScreen(
 
 /** Počet položek LazyColumn před první kapitolou (hlavička, tlačítka, nadpis) — pro scroll na zvýrazněnou. */
 private const val HEADER_ITEMS = 3
+
+
+/** „1 stopa“, „2–4 stopy“, „5 stop“. */
+internal fun albumTrackCount(n: Int): String = when {
+    n == 1 -> "1 stopa"
+    n in 2..4 -> "$n stopy"
+    else -> "$n stop"
+}

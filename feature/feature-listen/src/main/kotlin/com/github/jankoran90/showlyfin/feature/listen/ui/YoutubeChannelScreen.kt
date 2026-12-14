@@ -207,6 +207,28 @@ fun YoutubeChannelScreen(
         },
         onDelete = { t -> bookViewModel.removeRule(sourceKey, t); openBookSlug.value = null },
     )
+    // Slovo 2026-12-14 (user 12:07–12:08 „proč nejde přehrát vše jako album … seznam jako skladeb, metadata rok,
+    // délka, popisek, umělec"): album YouTube Music = kniha se stopami v pořadí alba (Přehrát album, Stáhnout vše).
+    state.album?.let { album ->
+        if (!showSearch && filteredEpisodes.isNotEmpty()) {
+            val tracks = remember(filteredEpisodes) { filteredEpisodes.sortedBy { it.track ?: Int.MAX_VALUE } }
+            val chapters = remember(tracks) { tracks.map(::chapterOf) }
+            SeriesBookScreen(
+                title = album.title ?: state.channelTitle ?: channelTitle,
+                author = album.artist?.takeIf { it.isNotBlank() },
+                cover = album.cover ?: state.channelThumbnail,
+                chapters = chapters,
+                onBack = onBack,
+                onOpenAudioPlayer = onOpenAudioPlayer,
+                highlightKey = highlightEpisodeKey,
+                asAlbum = true,
+                description = album.description,
+                modifier = modifier,
+            )
+            return
+        }
+    }
+
     if (!showSearch && SeriesBookGate(
             layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null) filteredEpisodes else null,
             showTitle = state.channelTitle ?: channelTitle, seriesTitleOf = { seriesTitleOf(it.title) },

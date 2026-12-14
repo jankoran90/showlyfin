@@ -8,6 +8,18 @@ data class YtChannelFeed(
     @SerializedName("channel_url") val channelUrl: String? = null,
     val thumbnail: String? = null,
     val entries: List<YtEpisode> = emptyList(),
+    // Slovo 2026-12-14: jen u alba YouTube Music (`…list=OLAK5uy_…`) — server pak posílá stopy v pořadí alba.
+    val album: YtAlbumMeta? = null,
+)
+
+/** Metadata alba YouTube Music (karta alba: interpret, rok, délka, popisek). */
+data class YtAlbumMeta(
+    val title: String? = null,
+    val artist: String? = null,
+    val year: String? = null,
+    val duration: Double? = null,
+    val cover: String? = null,
+    val description: String? = null,
 )
 
 data class YtEpisode(
@@ -23,6 +35,9 @@ data class YtEpisode(
     // BUG (2026-09-04): jen z `/yt_video_info` (metadata jednoho videa mimo okno) — `/feed`/`/feed_search`
     // ho neposílají (channel název appka zná z vlastního zdroje, ne z feedu).
     val uploader: String? = null,
+    // Slovo 2026-12-14: jen u stop alba — číslo stopy a interpret stopy.
+    val track: Int? = null,
+    val artist: String? = null,
 )
 
 /** AMFITEÁTR (Filmy 1.2.129): hledání na celém YouTube z Hledat (`/api/yt/global_search`). */

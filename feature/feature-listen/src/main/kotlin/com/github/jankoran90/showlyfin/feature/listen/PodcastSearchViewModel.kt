@@ -119,7 +119,12 @@ class PodcastSearchViewModel @Inject constructor(
     private suspend fun runSearch(query: String) {
         _state.update { it.copy(loading = true) }
         val results = try {
-            scopeSource?.let { repo.searchInSource(it, query) } ?: repo.searchEpisodes(query, isVisible = ::isSourceVisible)
+            scopeSource?.let { repo.searchInSource(it, query) } ?: repo.searchEpisodes(query, isVisible = ::isSourceVisible) { partial ->
+                if (_state.value.query == query) {
+                    lastResults = partial
+                    _state.update { it.copy(results = sorted(partial, it.sort, query)) }
+                }
+            }
         } catch (e: CancellationException) {
             throw e // nový dotaz zrušil starý — nepřepisuj jeho stav „nic nenalezeno" (Codex sweep 2026-10-12)
         } catch (e: Exception) {

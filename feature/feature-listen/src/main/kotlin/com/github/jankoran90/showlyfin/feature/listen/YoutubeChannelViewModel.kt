@@ -89,6 +89,8 @@ class YoutubeChannelViewModel @Inject constructor(
         /** AMPHORA F8 (DS2): obrázek kanálu z feedu (hlavička detailu); null = první díl. */
         val channelThumbnail: String? = null,
         val episodes: List<YtEpisode> = emptyList(),
+        /** Slovo 2026-12-14: album YouTube Music → obrazovka ho ukáže jako album (stopy v pořadí, Přehrát album). */
+        val album: com.github.jankoran90.showlyfin.data.uploader.model.YtAlbumMeta? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -129,12 +131,12 @@ class YoutubeChannelViewModel @Inject constructor(
         if (loadedFor == channel && _rawEpisodes.value.isNotEmpty() && !fromOfflineCache) return
         loadedFor = channel
         fromOfflineCache = false
-        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null) }
+        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null) }
         viewModelScope.launch {
             runCatching { uploaderDs.getYtFeed(baseUrl, cookie, channel, limit = YoutubeFeedPrefs.limit(prefs)) }
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.entries
-                    _state.update { it.copy(isLoading = false, channelTitle = feed.channel, channelThumbnail = feed.thumbnail) }
+                    _state.update { it.copy(isLoading = false, channelTitle = feed.channel, channelThumbnail = feed.thumbnail, album = feed.album) }
                     // Slovo 2026-10-13: offline záloha seznamu dílů (parita s RSS).
                     launch {
                         offlineEpisodes.save("youtube:$channel", feed.entries.map { ep ->
@@ -228,7 +230,7 @@ class YoutubeChannelViewModel @Inject constructor(
             direct = DirectAudio(
                 url = uploaderDs.ytStreamUrl(baseUrl, cookie, ep.id, "audio"),
                 durationSec = ep.duration ?: 0.0,
-                author = channel,
+                author = _state.value.album?.artist?.takeIf { it.isNotBlank() } ?: channel,
             ),
         )
     }
