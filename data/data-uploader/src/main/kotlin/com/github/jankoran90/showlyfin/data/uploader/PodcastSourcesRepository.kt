@@ -140,6 +140,20 @@ class PodcastSourcesRepository @Inject constructor(
         remote.browseSources(baseUrl, cookie, country, mode, category, exclude, page, pageSize)
             .results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
 
+    /** Hledat › Procházet: kategorie mluveného slova (ČRo) s ukázkou nejnovějších děl. */
+    suspend fun browseSpokenCategories(): List<com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategory> =
+        remote.browseCategories(baseUrl, cookie).categories.map { c ->
+            c.copy(preview = c.preview.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
+        }
+
+    /** Hledat › Procházet: díla jedné kategorie (podsekce, fulltext v kategorii, řazení nove|abc|kratke). */
+    suspend fun browseSpokenCategory(
+        id: String, genre: String? = null, show: String? = null, query: String? = null, sort: String = "nove",
+    ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse =
+        remote.browseCategory(baseUrl, cookie, id, genre, show, query, sort).let { r ->
+            r.copy(results = r.results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
+        }
+
     /** AGORA: kategorie podcastů pro danou zemi (CZ kategorie ≠ Apple žánr). */
     suspend fun categories(country: String): List<SourceCategory> =
         remote.getCategories(baseUrl, cookie, country).categories

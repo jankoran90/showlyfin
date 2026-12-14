@@ -1,0 +1,202 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import com.github.jankoran90.showlyfin.core.ui.CoverCard
+import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategory
+import com.github.jankoran90.showlyfin.data.uploader.model.BrowseFacet
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+
+/**
+ * Prázdné Hledat = seznam kategorií mluveného slova (police s „Vše ›“); nad nimi nedávná hledání jako chipy.
+ * Klep na kategorii otevře [SpokenCategoryContent] v téže obrazovce (lišta pak hledá jen v kategorii).
+ */
+@Composable
+internal fun SpokenBrowseHome(
+    home: SpokenBrowseViewModel.Home,
+    recent: List<String>,
+    shelf: Int,
+    onPickRecent: (String) -> Unit,
+    onRemoveRecent: (String) -> Unit,
+    onClearRecent: () -> Unit,
+    onOpenCategory: (BrowseCategory) -> Unit,
+    onOpenWork: (SourceSearchResult) -> Unit,
+    onRetry: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (recent.isNotEmpty()) {
+            item(key = "recent-h") {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Nedávná hledání", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClearRecent) { Text("Vymazat") }
+                }
+            }
+            item(key = "recent-chips") {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    recent.forEach { q ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onPickRecent(q) },
+                            label = { Text(q) },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Odebrat „$q“",
+                                    modifier = Modifier.size(Spacing.l).clickable { onRemoveRecent(q) },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        when {
+            home.categories.isEmpty() && home.loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            home.categories.isEmpty() && home.failed -> item(key = "failed") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Kategorie se nepodařilo načíst.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = onRetry) { Text("Zkusit znovu") }
+                    }
+                }
+            }
+        }
+        home.categories.forEach { c ->
+            item(key = "h-" + c.id) { ShelfHeader(c.title, c.count, false) { onOpenCategory(c) } }
+            item(key = "s-" + c.id) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = Spacing.l),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    items(c.preview.take(shelf), key = { it.ref }) { w ->
+                        WorkCard(w, Modifier.width(CoverSize.card)) { onOpenWork(w) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Jedna kategorie: podsekce (žánr, pořad), řazení a díla v mřížce po třech. */
+@Composable
+internal fun SpokenCategoryContent(
+    state: SpokenBrowseViewModel.Category,
+    onGenre: (String?) -> Unit,
+    onShow: (String?) -> Unit,
+    onSort: (BrowseSort) -> Unit,
+    onOpenWork: (SourceSearchResult) -> Unit,
+    onRetry: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (state.genres.isNotEmpty()) item(key = "genres") { FacetChips("Žánr", state.genres, state.genre, onGenre) }
+        if (state.shows.isNotEmpty()) item(key = "shows") { FacetChips("Pořad", state.shows, state.show, onShow) }
+        item(key = "sort") {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrowseSort.entries.forEach { s ->
+                    FilterChip(selected = state.sort == s, onClick = { onSort(s) }, label = { Text(s.label) })
+                }
+                if (state.loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
+                else if (state.results.isNotEmpty()) Text(
+                    "${state.results.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when {
+            state.failed && state.results.isEmpty() -> item(key = "failed") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Nepodařilo se načíst.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = onRetry) { Text("Zkusit znovu") }
+                    }
+                }
+            }
+            !state.loading && state.results.isEmpty() -> item(key = "empty") {
+                Text(
+                    if (state.query.isNotBlank()) "V kategorii nic pro „${state.query.trim()}“." else "Tady teď nic není.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
+                )
+            }
+            else -> items(state.results.chunked(GRID_COLUMNS), key = { r -> "w" + r.first().ref }) { r ->
+                CardGridRow(r) { w, m -> WorkCard(w, m) { onOpenWork(w) } }
+            }
+        }
+    }
+}
+
+/** Řádek podsekcí: „Vše“ + podsekce s počtem; znovu klep na zvolenou ji zruší. */
+@Composable
+private fun FacetChips(label: String, facets: List<BrowseFacet>, selected: String?, onSelect: (String?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Vše") })
+        facets.forEach { f ->
+            FilterChip(
+                selected = selected == f.title,
+                onClick = { onSelect(if (selected == f.title) null else f.title) },
+                label = { Text("${f.title} ${f.count}") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkCard(w: SourceSearchResult, modifier: Modifier, onClick: () -> Unit) = CoverCard(
+    title = w.title,
+    subtitle = w.subtitle?.takeIf { it.isNotBlank() },
+    imageUrl = w.thumbnail,
+    onClick = onClick,
+    modifier = modifier,
+    placeholder = Icons.Rounded.TheaterComedy,
+)

@@ -26,6 +26,10 @@ object SearchPrefs {
     fun showAlbums(ctx: Context) = p(ctx).getBoolean("show_albums", true)
     fun setShowAlbums(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_albums", v).apply()
 
+    /** Prázdné Hledat = kategorie mluveného slova k procházení (rozhlasové hry, četba…), user 2026-12-14 18:43. */
+    fun showBrowse(ctx: Context) = p(ctx).getBoolean("show_browse", true)
+    fun setShowBrowse(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_browse", v).apply()
+
     fun shelfSize(ctx: Context) = p(ctx).getInt("shelf_size", 20)
     fun setShelfSize(ctx: Context, v: Int) = p(ctx).edit().putInt("shelf_size", v).apply()
 

@@ -184,6 +184,9 @@ interface UploaderService {
     // AGORA (objevovací modul) — procházení zdrojů dle země/režimu/kategorie + seznam kategorií
     @GET suspend fun browseSources(@Url url: String, @Header("Cookie") cookie: String): SourceBrowseResponse
     @GET suspend fun getCategories(@Url url: String, @Header("Cookie") cookie: String): CategoriesResponse
+    // Hledat › Procházet (2026-12-14) — kategorie mluveného slova a díla jedné kategorie
+    @GET suspend fun browseCategories(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
+    @GET suspend fun browseCategory(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
     // AUTEUR (SHW-91) — kurátorský mozek (raw JSON body → raw JSON odpověď)
     @POST suspend fun curatorRecommend(@Url url: String, @Header("Cookie") cookie: String, @Body body: RequestBody): Response<ResponseBody>

@@ -104,6 +104,32 @@ data class SourceBrowseResponse(
     val mode: String = "active",
 )
 
+/**
+ * Hledat › Procházet (Slovo 2026-12-14): kategorie mluveného slova (`/api/prochazet`) — rozhlasové hry, četba,
+ * pohádky… z Českého rozhlasu; [preview] = nejnovější díla jako karty (otevírají se jako RSS pořad `cro:…`).
+ */
+data class BrowseCategory(
+    val id: String,
+    val title: String,
+    val count: Int = 0,
+    @SerializedName("ukazka") val preview: List<SourceSearchResult> = emptyList(),
+)
+
+data class BrowseCategoriesResponse(
+    @SerializedName("kategorie") val categories: List<BrowseCategory> = emptyList(),
+)
+
+/** Podsekce kategorie (žánr nebo pořad) s počtem děl. */
+data class BrowseFacet(val title: String, val count: Int = 0)
+
+/** Díla jedné kategorie (`/api/prochazet/{id}`) s podsekcemi k filtrování. */
+data class BrowseCategoryResponse(
+    val title: String = "",
+    @SerializedName("zanry") val genres: List<BrowseFacet> = emptyList(),
+    @SerializedName("porady") val shows: List<BrowseFacet> = emptyList(),
+    val results: List<SourceSearchResult> = emptyList(),
+)
+
 /** RSS podcast feed → epizody (`/api/rss/feed`). audio_url = přímá enclosure URL (ExoPlayer hraje rovnou). */
 data class RssFeed(
     val title: String? = null,

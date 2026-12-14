@@ -210,6 +210,7 @@ fun SlovoSearchSettingsSection() {
     var newShows by remember { mutableStateOf(SearchPrefs.showNewShows(ctx)) }
     var albums by remember { mutableStateOf(SearchPrefs.showAlbums(ctx)) }
     var shelf by remember { mutableStateOf(SearchPrefs.shelfSize(ctx)) }
+    var browse by remember { mutableStateOf(SearchPrefs.showBrowse(ctx)) }
     var rememberRecent by remember { mutableStateOf(SearchPrefs.rememberRecent(ctx)) }
     var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -230,6 +231,12 @@ fun SlovoSearchSettingsSection() {
             subtitle = "Podcasty a kanály, které ještě nesleduješ, s tlačítkem Sledovat",
             checked = newShows,
             onCheckedChange = { SearchPrefs.setShowNewShows(ctx, it); newShows = it },
+        )
+        SettingSwitchRow(
+            title = "Na prázdném Hledat ukázat kategorie",
+            subtitle = "Rozhlasové hry, četba, pohádky, povídky… z Českého rozhlasu; v kategorii hledá lišta jen v ní",
+            checked = browse,
+            onCheckedChange = { SearchPrefs.setShowBrowse(ctx, it); browse = it },
         )
         SettingChips(
             label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",

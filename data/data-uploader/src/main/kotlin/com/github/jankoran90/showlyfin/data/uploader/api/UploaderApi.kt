@@ -1176,4 +1176,20 @@ internal class UploaderApi(
         val c = URLEncoder.encode(country, "UTF-8")
         return service.getCategories("${baseUrl.trimEnd('/')}/api/sources/categories?country=$c", cookieOf(sessionCookie))
     }
+
+    override suspend fun browseCategories(baseUrl: String, sessionCookie: String) =
+        service.browseCategories("${baseUrl.trimEnd('/')}/api/prochazet", cookieOf(sessionCookie))
+
+    override suspend fun browseCategory(
+        baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
+    ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse {
+        fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+        val params = buildList {
+            if (!genre.isNullOrBlank()) add("zanr=${enc(genre)}")
+            if (!show.isNullOrBlank()) add("porad=${enc(show)}")
+            if (!query.isNullOrBlank()) add("q=${enc(query)}")
+            add("razeni=${enc(sort)}")
+        }.joinToString("&")
+        return service.browseCategory("${baseUrl.trimEnd('/')}/api/prochazet/${enc(id)}?$params", cookieOf(sessionCookie))
+    }
 }

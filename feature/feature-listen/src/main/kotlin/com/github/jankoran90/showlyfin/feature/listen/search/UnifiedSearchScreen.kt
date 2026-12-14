@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -70,6 +72,7 @@ fun UnifiedSearchScreen(
     audiotekaVm: AudiotekaSearchViewModel = hiltViewModel(key = "unified-search-audioteka"),
     showsVm: SourceManagerViewModel = hiltViewModel(key = "unified-search-shows"),
     albumsVm: AlbumSearchViewModel = hiltViewModel(key = "unified-search-albums"),
+    browseVm: SpokenBrowseViewModel = hiltViewModel(key = "unified-search-browse"),
 ) {
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -77,11 +80,20 @@ fun UnifiedSearchScreen(
     val atResult by audiotekaVm.result.collectAsStateWithLifecycle()
     val showsState by showsVm.state.collectAsStateWithLifecycle()
     val albumsState by albumsVm.state.collectAsStateWithLifecycle()
+    val browseHome by browseVm.home.collectAsStateWithLifecycle()
+    val browseCatState by browseVm.category.collectAsStateWithLifecycle()
     val showAudioteka = !isKidsProfile && SearchPrefs.showAudioteka(ctx)
     val showNewShows = !isKidsProfile && SearchPrefs.showNewShows(ctx)
     val showAlbums = !isKidsProfile && SearchPrefs.showAlbums(ctx)
     var recent by remember { mutableStateOf(SearchPrefs.recent(ctx)) }
     val query = epState.query
+    // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
+    val showBrowse = !isKidsProfile && SearchPrefs.showBrowse(ctx)
+    var browseCat by rememberSaveable { mutableStateOf<String?>(null) }
+    val inCategory = showBrowse && browseCat != null
+    LaunchedEffect(showBrowse) { if (showBrowse) browseVm.loadHome() }
+    LaunchedEffect(browseCat, showBrowse) { browseCat?.takeIf { showBrowse }?.let { browseVm.open(it) } ?: browseVm.close() }
+    BackHandler(enabled = inCategory) { browseCat = null }
 
     LaunchedEffect(Unit) { episodesVm.setScope(null) }
     LaunchedEffect(showsState.message) {
@@ -111,20 +123,34 @@ fun UnifiedSearchScreen(
 
     Column(modifier.fillMaxSize()) {
         TextField(
-            value = query,
-            onValueChange = ::setQuery,
+            value = if (inCategory) browseCatState.query else query,
+            onValueChange = { if (inCategory) browseVm.setQuery(it) else setQuery(it) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
-            placeholder = { Text(if (isKidsProfile) "Hledat v pořadech a knihách" else "Knihy, pořady, epizody, Audioteka…") },
+            placeholder = {
+                Text(
+                    when {
+                        inCategory -> "Hledat v: " + browseCatState.title.ifBlank { "kategorie" }
+                        isKidsProfile -> "Hledat v pořadech a knihách"
+                        else -> "Knihy, pořady, epizody, Audioteka…"
+                    },
+                    maxLines = 1,
+                )
+            },
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            leadingIcon = {
+                if (inCategory) IconButton(onClick = { browseCat = null }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět na kategorie")
+                } else Icon(Icons.Rounded.Search, contentDescription = null)
+            },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { setQuery("") }) {
+                val text = if (inCategory) browseCatState.query else query
+                if (text.isNotEmpty()) IconButton(onClick = { if (inCategory) browseVm.setQuery("") else setQuery("") }) {
                     Icon(Icons.Rounded.Close, contentDescription = "Vymazat")
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { saveRecent(); keyboard?.hide() }),
+            keyboardActions = KeyboardActions(onSearch = { if (!inCategory) saveRecent(); keyboard?.hide() }),
             colors = TextFieldDefaults.colors(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -156,10 +182,29 @@ fun UnifiedSearchScreen(
         fun on(g: SearchGroup) = all || shown == g
         fun more(g: SearchGroup): (() -> Unit)? = if (all) ({ group = g }) else null
         // I u jediné skupiny: po „Vše ›“ musí jít zpět na Vše (revize P2).
-        if (active && !nothing && (present.size > 1 || !all)) {
+        if (!inCategory && active && !nothing && (present.size > 1 || !all)) {
             SearchGroupChips(listOf(SearchGroup.ALL) + present, shown) { group = it }
         }
         when {
+            inCategory -> SpokenCategoryContent(
+                state = browseCatState,
+                onGenre = browseVm::setGenre,
+                onShow = browseVm::setShow,
+                onSort = browseVm::setSort,
+                onOpenWork = { keyboard?.hide(); onOpenNewShow(it) },
+                onRetry = browseVm::retry,
+            )
+            showBrowse && q.isEmpty() -> SpokenBrowseHome(
+                home = browseHome,
+                recent = recent,
+                shelf = shelf,
+                onPickRecent = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                onRemoveRecent = { recent = SearchPrefs.removeRecent(ctx, it) },
+                onClearRecent = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
+                onOpenCategory = { keyboard?.hide(); browseCat = it.id },
+                onOpenWork = onOpenNewShow,
+                onRetry = { browseVm.loadHome(force = true) },
+            )
             !active -> RecentSearches(
                 recent = recent,
                 onPick = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },

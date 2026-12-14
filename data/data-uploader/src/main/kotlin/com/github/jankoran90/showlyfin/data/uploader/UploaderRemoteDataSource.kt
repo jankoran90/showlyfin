@@ -301,6 +301,14 @@ interface UploaderRemoteDataSource {
         category: String? = null, exclude: List<String>? = null, page: Int = 1, pageSize: Int = 30,
     ): SourceBrowseResponse
     suspend fun getCategories(baseUrl: String, sessionCookie: String, country: String): CategoriesResponse
+
+    /** Hledat › Procházet: kategorie mluveného slova s ukázkou (`/api/prochazet`). */
+    suspend fun browseCategories(baseUrl: String, sessionCookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
+
+    /** Díla kategorie; [genre]/[show] = podsekce, [query] = fulltext v kategorii, [sort] = nove|abc|kratke. */
+    suspend fun browseCategory(
+        baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
+    ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 }
 
 /**
