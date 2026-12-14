@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,21 +44,6 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaRow
 import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
 
 /** AMPHORA F3 — stavební kousky výsledků jednotného hledání ([UnifiedSearchScreen]). */
-
-@Composable
-internal fun GroupHeader(title: String, count: Int?, loading: Boolean = false) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = Spacing.l, bottom = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-        if (count != null) {
-            Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
-    }
-}
 
 @Composable
 internal fun BookResultRow(book: Audiobook, onClick: () -> Unit) {
@@ -131,11 +115,6 @@ internal fun EpisodeSortChips(selected: PodcastSearchViewModel.SortMode, onSelec
             FilterChip(selected = selected == mode, onClick = { onSelect(mode) }, label = { Text(mode.label) })
         }
     }
-}
-
-@Composable
-internal fun ShowAllButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = Spacing.s)) { Text(label) }
 }
 
 /** Prázdné pole: nedávná hledání (ťuk = hledat znovu, × = odebrat) a nápověda. */

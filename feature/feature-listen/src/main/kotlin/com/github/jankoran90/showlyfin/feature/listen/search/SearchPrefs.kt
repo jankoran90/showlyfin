@@ -13,7 +13,8 @@ object SearchPrefs {
     private const val SEP = "\n"
     private fun p(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    val episodeChoices = listOf(3, 5, 10)
+    /** Kolik karet ukáže police ve „Vše“ (zbytek pod chipem skupiny), user 2026-12-14 18:15. */
+    val shelfChoices = listOf(10, 20, 50)
 
     fun showAudioteka(ctx: Context) = p(ctx).getBoolean("show_audioteka", true)
     fun setShowAudioteka(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_audioteka", v).apply()
@@ -25,8 +26,8 @@ object SearchPrefs {
     fun showAlbums(ctx: Context) = p(ctx).getBoolean("show_albums", true)
     fun setShowAlbums(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_albums", v).apply()
 
-    fun episodesShown(ctx: Context) = p(ctx).getInt("episodes_shown", 5)
-    fun setEpisodesShown(ctx: Context, v: Int) = p(ctx).edit().putInt("episodes_shown", v).apply()
+    fun shelfSize(ctx: Context) = p(ctx).getInt("shelf_size", 20)
+    fun setShelfSize(ctx: Context, v: Int) = p(ctx).edit().putInt("shelf_size", v).apply()
 
     fun rememberRecent(ctx: Context) = p(ctx).getBoolean("remember_recent", true)
     fun setRememberRecent(ctx: Context, v: Boolean) {

@@ -209,7 +209,7 @@ fun SlovoSearchSettingsSection() {
     var audioteka by remember { mutableStateOf(SearchPrefs.showAudioteka(ctx)) }
     var newShows by remember { mutableStateOf(SearchPrefs.showNewShows(ctx)) }
     var albums by remember { mutableStateOf(SearchPrefs.showAlbums(ctx)) }
-    var episodes by remember { mutableStateOf(SearchPrefs.episodesShown(ctx)) }
+    var shelf by remember { mutableStateOf(SearchPrefs.shelfSize(ctx)) }
     var rememberRecent by remember { mutableStateOf(SearchPrefs.rememberRecent(ctx)) }
     var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -220,8 +220,8 @@ fun SlovoSearchSettingsSection() {
             onCheckedChange = { SearchPrefs.setShowAudioteka(ctx, it); audioteka = it },
         )
         SettingSwitchRow(
-            title = "Hledat i v albech",
-            subtitle = "Oficiální alba z YouTube Music (scénky, mluvené slovo). Album se sleduje jako pořad",
+            title = "Hledat i audioknihy a alba",
+            subtitle = "České audioknihy z YouTube složené z dílů a oficiální alba z YouTube Music (scénky, mluvené slovo)",
             checked = albums,
             onCheckedChange = { SearchPrefs.setShowAlbums(ctx, it); albums = it },
         )
@@ -232,11 +232,11 @@ fun SlovoSearchSettingsSection() {
             onCheckedChange = { SearchPrefs.setShowNewShows(ctx, it); newShows = it },
         )
         SettingChips(
-            label = "Dílů ukázat hned (zbytek pod „Všechny díly“)",
-            options = SearchPrefs.episodeChoices,
-            selected = episodes,
+            label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",
+            options = SearchPrefs.shelfChoices,
+            selected = shelf,
             labelOf = { "$it" },
-            onSelect = { SearchPrefs.setEpisodesShown(ctx, it); episodes = it },
+            onSelect = { SearchPrefs.setShelfSize(ctx, it); shelf = it },
         )
         SettingSwitchRow(
             title = "Pamatovat nedávná hledání",

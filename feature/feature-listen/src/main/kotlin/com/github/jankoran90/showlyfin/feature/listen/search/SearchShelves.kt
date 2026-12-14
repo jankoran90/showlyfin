@@ -1,0 +1,145 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.github.jankoran90.showlyfin.core.ui.CoverCard
+import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceEpisode
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
+
+/**
+ * Slovo 2026-12-14 (user 18:15 „chipy u vyhledávání pro skupiny výsledků … díly se zobrazí pod sebou a ne jako
+ * police, roluješ nekonečně, než najdeš další kategorii"): Hledat ve „Vše" = každá skupina jako police
+ * (vodorovný pruh + „Vše ›"), chip skupiny = jen ta skupina celá pod sebou.
+ */
+internal enum class SearchGroup(val label: String) {
+    ALL("Vše"), MINE("Moje"), EPISODES("Epizody"), AUDIOTEKA("Audioteka"),
+    BOOKS("Audioknihy"), ALBUMS("Alba"), NEW("Nové pořady"),
+}
+
+/** Audiokniha z YouTube (složená z dílů, `ytkniha:`) vs. album YouTube Music — obojí z `AlbumSearchViewModel`. */
+internal fun SourceSearchResult.isYtBook() = ref.startsWith("ytkniha:")
+
+@Composable
+internal fun SearchGroupChips(groups: List<SearchGroup>, selected: SearchGroup, onSelect: (SearchGroup) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        groups.forEach { g ->
+            FilterChip(selected = g == selected, onClick = { onSelect(g) }, label = { Text(g.label) })
+        }
+    }
+}
+
+/** Nadpis police: název, počet, kolečko při hledání; „Vše ›" přepne na chip skupiny. */
+@Composable
+internal fun ShelfHeader(title: String, count: Int?, loading: Boolean, onAll: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = Spacing.l, bottom = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+        if (count != null) {
+            Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
+        Row(Modifier.weight(1f)) {}
+        if (onAll != null) Text(
+            "Vše ›",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable(onClick = onAll).padding(Spacing.xs),
+        )
+    }
+}
+
+@Composable
+private fun <T> Shelf(items: List<T>, key: (T) -> String, card: @Composable (T) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        items(items, key = key) { card(it) }
+    }
+}
+
+@Composable
+internal fun BookShelf(books: List<Audiobook>, onOpen: (Audiobook) -> Unit) = Shelf(books, { "b" + it.id }) { b ->
+    val m = bookModel(b)
+    CoverCard(
+        title = b.title, subtitle = b.author, imageUrl = m.coverUrl, onClick = { onOpen(b) },
+        modifier = Modifier.width(CoverSize.card), placeholder = Icons.AutoMirrored.Rounded.LibraryBooks,
+    )
+}
+
+@Composable
+internal fun SourceShelf(sources: List<PodcastSource>, onOpen: (PodcastSource) -> Unit) = Shelf(sources, { "s" + it.key }) { s ->
+    CoverCard(
+        title = s.title, subtitle = null, imageUrl = s.thumbnail, onClick = { onOpen(s) },
+        modifier = Modifier.width(CoverSize.card), placeholder = Icons.Rounded.Podcasts,
+    )
+}
+
+/** Epizody v polici: ťuk = poslech, dlouhý stisk = celá skupina (akce Video, fronta, stažení). */
+@Composable
+internal fun EpisodeShelf(episodes: List<SourceEpisode>, onPlay: (SourceEpisode) -> Unit, onMore: () -> Unit) =
+    Shelf(episodes, { "e" + (it.resumeKey ?: it.id) }) { ep ->
+        CoverCard(
+            title = ep.title,
+            subtitle = listOfNotNull(ep.subtitle, episodeLength(ep.durationSec)).joinToString(" · ").ifBlank { null },
+            imageUrl = ep.imageUrl, onClick = { onPlay(ep) }, onLongClick = onMore,
+            modifier = Modifier.width(CoverSize.card),
+        )
+    }
+
+@Composable
+internal fun NewShowShelf(shows: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit, onFollow: (SourceSearchResult) -> Unit) =
+    Shelf(shows, { "n" + it.type + it.ref }) { r ->
+        CoverCard(
+            title = r.title, subtitle = r.subtitle?.takeIf { it.isNotBlank() } ?: r.category, imageUrl = r.thumbnail,
+            onClick = { onOpen(r) }, modifier = Modifier.width(CoverSize.card), placeholder = Icons.Rounded.Podcasts,
+            overlay = {
+                FilledTonalIconButton(onClick = { onFollow(r) }, modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs)) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Sledovat")
+                }
+            },
+        )
+    }
+
+private fun episodeLength(sec: Double): String? {
+    val m = (sec / 60).toInt()
+    return when {
+        m <= 0 -> null
+        m < 60 -> "$m min"
+        else -> "${m / 60} h ${m % 60} min"
+    }
+}
