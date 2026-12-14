@@ -227,9 +227,17 @@ fun YoutubeChannelScreen(
                 highlightKey = highlightEpisodeKey,
                 asAlbum = true,
                 description = album.description,
-                footer = if (onOpenAlbum != null && state.alternatives.isNotEmpty()) {
-                    { albumAlternatives(state.alternatives, onOpenAlbum) }
-                } else null,
+                // Jiné nahrávky + související (herci, police) — dílo z Procházet je album (user 20:01 „Tři spravedliví…
+                // toho dost chybí“: footer se tu dřív zahazoval).
+                footer = run {
+                    val alts = onOpenAlbum != null && state.alternatives.isNotEmpty()
+                    val related = footer
+                    val combined: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = if (!alts && related == null) null else ({
+                        if (alts) albumAlternatives(state.alternatives, onOpenAlbum!!)
+                        if (related != null) item(key = "related_footer") { related() }
+                    })
+                    combined
+                },
                 modifier = modifier,
             )
             return
