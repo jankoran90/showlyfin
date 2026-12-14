@@ -151,6 +151,8 @@ class AudiobookPlayerService : MediaLibraryService() {
         // DRC/normalizér (DynamicsProcessing/LoudnessEnhancer).
         val audioSessionId = C.generateAudioSessionIdV21(this)
         val exo = ExoPlayer.Builder(this)
+            // ČT díly jen s DRM → Widevine k /api/ctv/manifest/ (viz CtvDrmMediaSourceFactory).
+            .setMediaSourceFactory(CtvDrmMediaSourceFactory(this))
             .setHandleAudioBecomingNoisy(true)
             // Android Auto ukáže ±10 s seek tlačítka (BACK/FORWARD sloty hned vedle play/pause)
             // odvozená z těchto inkrementů.

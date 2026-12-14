@@ -191,7 +191,19 @@ private val SUBTITLE_COLORS = listOf(
  * „public" token jsou z jejich vlastního webového přehrávače (`widevineLicenseServerUrl`).
  * Poznávací znamení šifrovaného streamu je přímo v URL (`encryption=wv`) — tak si ho značí i ČT.
  */
-private const val CTV_WIDEVINE_LICENSE = "https://ivys-wvproxy.o2tv.cz/license"
+private const val CTV_WIDEVINE_LICENSE = "https://ivys-wvproxy.o2tv.cz/license?access_token=public"
+// 2026-12-14: bez `access_token` vrací licenční server 500 (jejich přehrávač posílá výchozí „public").
+
+/** ČT manifest přes náš server (`/api/ctv/manifest/…?key=`) → licence taky přes server (`/api/ctv/license`). */
+private fun ctvServerLicenseUrl(url: String): String? {
+    val uri = Uri.parse(url)
+    val path = uri.path ?: return null
+    val at = path.indexOf("/api/ctv/manifest/")
+    if (at < 0) return null
+    val key = uri.getQueryParameter("key")?.takeIf { it.isNotBlank() } ?: return null
+    return uri.buildUpon().path(path.substring(0, at) + "/api/ctv/license").clearQuery()
+        .appendQueryParameter("key", key).fragment(null).build().toString()
+}
 
 /** VLNY (2026-09-18) — volba modelu LINGUA-YT (jen YouTube). 2026-10-13 (user „výchozí Haiku, prostě
  *  latest"): výchozí = server (`LINGUA_YT_MODEL`, alias `haiku` = vždy nejnovější Haiku); alternativa
@@ -236,10 +248,20 @@ private fun buildMediaItem(url: String, title: String, posterUrl: String?): Medi
                     setMimeType(MimeTypes.APPLICATION_MPD)
             }
             // VLTAVA: šifrovaný ČT stream → Widevine session proti jejich licenčnímu serveru.
-            if (videoUrl.contains("encryption=wv")) {
+            // 2026-12-14: ČT díl jen s DRM jde i přes náš server (manifest nese ContentProtection) → licence
+            // přes server; u volných dílů se DRM sezení neotevře (manifest bez ContentProtection).
+            val serverLicense = ctvServerLicenseUrl(videoUrl)
+            if (videoUrl.contains("encryption=wv") || serverLicense != null) {
                 setDrmConfiguration(
                     MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
-                        .setLicenseUri(CTV_WIDEVINE_LICENSE)
+                        .setLicenseUri(serverLicense ?: CTV_WIDEVINE_LICENSE)
+                        // Licenční server ČT bez Origin/Referer jejich přehrávače odmítne (ověřeno 2026-12-14).
+                        .setLicenseRequestHeaders(
+                            mapOf(
+                                "Origin" to "https://player.ceskatelevize.cz",
+                                "Referer" to "https://player.ceskatelevize.cz/",
+                            ),
+                        )
                         .setMultiSession(false)
                         .build(),
                 )
