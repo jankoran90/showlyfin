@@ -43,8 +43,13 @@ class FavoriteEpisodesStore @Inject constructor(
                 .map { it?.profileUuid?.takeIf { uuid -> uuid.isNotBlank() } }
                 .distinctUntilChanged()
                 .collect { key ->
-                    profileKey = key
-                    _favorites.value = key?.let(::load).orEmpty()
+                    // Revize P1: klíč profilu a jeho seznam měň naráz se zápisem (toggle je @Synchronized na tomtéž
+                    // zámku) — jinak by toggle mezi nimi uložil seznam předchozího profilu pod nový.
+                    val loaded = key?.let(::load).orEmpty()
+                    synchronized(this@FavoriteEpisodesStore) {
+                        profileKey = key
+                        _favorites.value = loaded
+                    }
                 }
         }
     }
@@ -56,6 +61,7 @@ class FavoriteEpisodesStore @Inject constructor(
     fun isFavorite(episodeId: String?): Boolean = episodeId != null && _favorites.value.any { it.episodeId == episodeId }
 
     /** Přidá / odebere díl; vrací true = teď je oblíbený. */
+    @Synchronized
     fun toggle(ep: QueuedEpisode): Boolean {
         val key = profileKey ?: return false
         val exists = _favorites.value.any { it.episodeId == ep.episodeId }

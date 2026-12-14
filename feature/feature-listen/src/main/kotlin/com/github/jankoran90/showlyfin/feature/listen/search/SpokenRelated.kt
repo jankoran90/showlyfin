@@ -87,13 +87,16 @@ fun SpokenRelated(
     showFree: Boolean = true,
     viewModel: SpokenRelatedViewModel = hiltViewModel(key = "related-${ref ?: title}|$author"),
 ) {
-    if (!SearchPrefs.showRelated(LocalContext.current)) return
+    // Vypnuté „Související u titulu“ skryje police, ale „Do knihovny“ zůstává (revize P2) → u díla se načítá vždy.
+    val showShelves = SearchPrefs.showRelated(LocalContext.current)
+    if (!showShelves && ref.isNullOrBlank()) return
     LaunchedEffect(title, author, ref, kids) { viewModel.load(title, author, people, ref, kids) }
     val r by viewModel.state.collectAsStateWithLifecycle()
     val data = r ?: return
     Column(modifier.fillMaxWidth()) {
         // Rozhlasová hra / humor → „Do knihovny“ (Domů › Hry a humor); dětský profil ne (pohádky jen dětem).
         if (!kids) data.work?.let { SaveWorkChip(it) }
+        if (!showShelves) return@Column
         if (showFree && data.free.isNotEmpty()) {
             ShelfHeader("K poslechu zdarma", data.free.size, false, null)
             data.free.forEach { w ->
