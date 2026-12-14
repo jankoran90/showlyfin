@@ -140,6 +140,9 @@ internal fun SlovoSectionContent(
                             },
                         )
                         tab == LibraryTab.DOWNLOADS -> DownloadsScreen(onOpenAudioPlayer = expandMiniPlayer, onOpenBook = onOpenBook, modifier = Modifier.fillMaxSize())
+                        tab == LibraryTab.WORKS -> com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksContent(
+                            onOpenWork = { onPush(workEntry(it, kids = false)) },
+                        )
                         !listenState.isConfigured -> NotConfigured()
                         tab == LibraryTab.BOOKS -> BooksContent(
                             state = listenState,

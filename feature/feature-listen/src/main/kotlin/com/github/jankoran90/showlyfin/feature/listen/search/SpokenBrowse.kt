@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.AssistChip
@@ -230,16 +231,30 @@ private fun FacetChips(label: String, facets: List<BrowseFacet>, selected: Strin
 }
 
 @Composable
-private fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int = 2, onClick: () -> Unit) = CoverCard(
-    title = w.title,
-    subtitle = w.subtitle?.takeIf { it.isNotBlank() },
-    imageUrl = w.thumbnail,
-    onClick = onClick,
-    modifier = modifier,
-    placeholder = Icons.Rounded.TheaterComedy,
-    titleLines = titleLines,
-    subtitleLines = if (titleLines > 2) 2 else 1,
-)
+private fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int = 2, onClick: () -> Unit) {
+    // Podržení = uložit hru / humor do Domů › Hry a humor (user 2026-12-14 19:35); jiné kategorie nic nenabízí.
+    val save = if (SavedWorksStore.canSave(w)) rememberWorkSaver() else null
+    val saved = save != null && w.ref in rememberSavedRefs()
+    CoverCard(
+        title = w.title,
+        subtitle = w.subtitle?.takeIf { it.isNotBlank() },
+        imageUrl = w.thumbnail,
+        onClick = onClick,
+        onLongClick = save?.let { s -> { s(w) } },
+        modifier = modifier,
+        placeholder = Icons.Rounded.TheaterComedy,
+        titleLines = titleLines,
+        subtitleLines = if (titleLines > 2) 2 else 1,
+        overlay = if (saved) ({
+            Icon(
+                Icons.Rounded.BookmarkAdded,
+                contentDescription = "V knihovně",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs),
+            )
+        }) else null,
+    )
+}
 
 /** Rejstřík herců a čtenářů: jméno a počet děl; lišta nahoře hledá ve jménech. */
 @Composable

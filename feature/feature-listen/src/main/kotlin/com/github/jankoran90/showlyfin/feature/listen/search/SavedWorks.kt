@@ -1,0 +1,145 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.jankoran90.showlyfin.core.ui.CoverCard
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+/** Přístup k [SavedWorksStore] z obrazovek (karty Procházet, detail díla, záložka Hry a humor). */
+@HiltViewModel
+class SavedWorksViewModel @Inject constructor(private val store: SavedWorksStore) : ViewModel() {
+    val works = store.works
+    fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
+}
+
+/** Uloží / odebere dílo s krátkým potvrzením; u jiných kategorií než hry a humor nic nenabízí. */
+@Composable
+fun rememberWorkSaver(): ((SourceSearchResult) -> Unit) {
+    val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
+    val ctx = LocalContext.current
+    return remember(vm) {
+        { w: SourceSearchResult ->
+            val msg = when (vm.toggle(w)) {
+                true -> "Uloženo do Hry a humor"
+                false -> "Odebráno z knihovny"
+                null -> "Do knihovny jdou jen rozhlasové hry a humor"
+            }
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** Je dílo uložené (pro odznak na kartě / stav tlačítka). */
+@Composable
+fun rememberSavedRefs(): Set<String> {
+    val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
+    val works by vm.works.collectAsStateWithLifecycle()
+    return remember(works) { works.mapTo(HashSet()) { it.ref } }
+}
+
+/** Tlačítko v detailu hry / humoru: „Do knihovny“ ↔ „V knihovně“. */
+@Composable
+fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
+    if (!SavedWorksStore.canSave(work)) return
+    val saved = work.ref in rememberSavedRefs()
+    val toggle = rememberWorkSaver()
+    FilterChip(
+        selected = saved,
+        onClick = { toggle(work) },
+        label = { Text(if (saved) "V knihovně" else "Do knihovny") },
+        leadingIcon = {
+            Icon(if (saved) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(Spacing.l))
+        },
+        modifier = modifier.padding(horizontal = Spacing.l),
+    )
+}
+
+/**
+ * Záložka Domů › Hry a humor: uložené rozhlasové hry a humor v mřížce, nahoře Vše · Hry · Humor.
+ * Ťuk = detail díla, podržení = odebrat z knihovny. Počet sloupců jako Procházet (Nastavení › Hledání).
+ */
+@Composable
+fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifier = Modifier) {
+    val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
+    val works by vm.works.collectAsStateWithLifecycle()
+    val toggle = rememberWorkSaver()
+    val ctx = LocalContext.current
+    val columns = remember { SearchPrefs.browseColumns(ctx) }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    if (works.isEmpty()) {
+        Box(modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+            Text(
+                "Zatím tu nic není. Rozhlasovou hru nebo humor uložíš v Hledat › Procházet podržením karty, " +
+                    "nebo v detailu díla tlačítkem Do knihovny.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
+    val hasBoth = works.any { it.kat == SavedWorksStore.KAT_HRY } && works.any { it.kat == SavedWorksStore.KAT_HUMOR }
+    val shown = if (filter == null || !hasBoth) works else works.filter { it.kat == filter }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (hasBoth) item(key = "filter") {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                listOf(null to "Vše", SavedWorksStore.KAT_HRY to "Hry", SavedWorksStore.KAT_HUMOR to "Humor").forEach { (k, label) ->
+                    FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
+                }
+            }
+        }
+        items(shown.chunked(columns), key = { row -> row.first().ref }) { row ->
+            CardGridRow(row, columns) { w, m ->
+                    CoverCard(
+                        title = w.title,
+                        subtitle = w.subtitle?.takeIf { it.isNotBlank() },
+                        imageUrl = w.thumbnail,
+                        onClick = { onOpenWork(w) },
+                        onLongClick = { toggle(w) },
+                        modifier = m,
+                        placeholder = Icons.Rounded.TheaterComedy,
+                        titleLines = if (columns == 2) 3 else 2,
+                        subtitleLines = if (columns == 2) 2 else 1,
+                    )
+            }
+        }
+    }
+}

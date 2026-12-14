@@ -92,6 +92,8 @@ fun SpokenRelated(
     val r by viewModel.state.collectAsStateWithLifecycle()
     val data = r ?: return
     Column(modifier.fillMaxWidth()) {
+        // Rozhlasová hra / humor → „Do knihovny“ (Domů › Hry a humor); dětský profil ne (pohádky jen dětem).
+        if (!kids) data.work?.let { SaveWorkChip(it) }
         if (showFree && data.free.isNotEmpty()) {
             ShelfHeader("K poslechu zdarma", data.free.size, false, null)
             data.free.forEach { w ->

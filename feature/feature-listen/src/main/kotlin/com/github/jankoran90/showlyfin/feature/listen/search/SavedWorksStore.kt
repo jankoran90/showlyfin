@@ -1,0 +1,78 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import android.content.Context
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Hry a humor v knihovně (user 2026-12-14 19:35–19:41: „ukládat do knihovny rozhlasové hry“, „jen rozhl. hry“,
+ * „Humor dej“; četba a povídky patří do Knih, pohádky jen dětem). Dílo z Procházet ([SourceSearchResult] s `kat`)
+ * se ukládá per profil v telefonu, nejnovější první; otevře se stejně jako z Procházet.
+ */
+@Singleton
+class SavedWorksStore @Inject constructor(
+    @ApplicationContext context: Context,
+    profileRepository: ProfileRepository,
+) {
+    private val prefs = context.getSharedPreferences("slovo_saved_works", Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val type = object : TypeToken<List<SourceSearchResult>>() {}.type
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var profileKey: String? = null
+
+    private val _works = MutableStateFlow<List<SourceSearchResult>>(emptyList())
+    val works: StateFlow<List<SourceSearchResult>> = _works.asStateFlow()
+
+    init {
+        scope.launch {
+            profileRepository.activeProfile
+                .map { it?.profileUuid?.takeIf { uuid -> uuid.isNotBlank() } }
+                .distinctUntilChanged()
+                .collect { key ->
+                    profileKey = key
+                    _works.value = key?.let(::load).orEmpty()
+                }
+        }
+    }
+
+    private fun load(key: String): List<SourceSearchResult> = runCatching {
+        prefs.getString("p:$key", null)?.let { gson.fromJson<List<SourceSearchResult>>(it, type) }.orEmpty()
+    }.onFailure { Timber.w(it, "[HRY] čtení selhalo") }.getOrDefault(emptyList())
+
+    fun isSaved(ref: String?): Boolean = ref != null && _works.value.any { it.ref == ref }
+
+    /** Uloží / odebere dílo; vrací true = teď je v knihovně, null = nejde uložit (jiná kategorie, bez profilu). */
+    @Synchronized
+    fun toggle(work: SourceSearchResult): Boolean? {
+        val key = profileKey ?: return null
+        val exists = _works.value.any { it.ref == work.ref }
+        if (!exists && !canSave(work)) return null
+        // Důvod shody z „K poslechu zdarma“ do knihovny nepatří.
+        val list = if (exists) _works.value.filterNot { it.ref == work.ref } else listOf(work.copy(matchReason = null)) + _works.value
+        _works.value = list
+        prefs.edit().putString("p:$key", gson.toJson(list)).apply()
+        return !exists
+    }
+
+    companion object {
+        const val KAT_HRY = "hry"
+        const val KAT_HUMOR = "humor"
+
+        fun canSave(work: SourceSearchResult?): Boolean = work?.kat == KAT_HRY || work?.kat == KAT_HUMOR
+    }
+}

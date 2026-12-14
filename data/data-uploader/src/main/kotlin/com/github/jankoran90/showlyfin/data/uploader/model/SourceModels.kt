@@ -77,6 +77,8 @@ data class SourceSearchResult(
     val category: String? = null,                                   // název kategorie
     /** K poslechu zdarma (`/api/prochazet/souvisejici`): proč je to táž kniha / hra („stejný název · autor …"). */
     @SerializedName("duvod") val matchReason: String? = null,
+    /** Dílo z Procházet: id kategorie (hry, humor, cetba…); „Do knihovny“ jen u her a humoru. */
+    val kat: String? = null,
 )
 
 data class SourceSearchResponse(
@@ -188,6 +190,8 @@ data class RelatedResponse(
     /** Hlavní herci / čtenáři titulu, kteří mají v katalogu díla (chip → stránka herce). */
     @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
     @SerializedName("police") val shelves: List<RelatedShelf> = emptyList(),
+    /** Právě otevřené dílo (s [SourceSearchResult.kat]) — detail podle něj nabídne „Do knihovny“. */
+    @SerializedName("dilo") val work: SourceSearchResult? = null,
 )
 
 /** RSS podcast feed → epizody (`/api/rss/feed`). audio_url = přímá enclosure URL (ExoPlayer hraje rovnou). */

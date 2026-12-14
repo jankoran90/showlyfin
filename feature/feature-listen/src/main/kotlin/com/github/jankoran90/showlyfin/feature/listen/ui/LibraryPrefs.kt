@@ -31,7 +31,12 @@ object LibraryPrefs {
         val saved = pr.getString(profileKey(ctx, "tab_order"), null)
         val order = if (saved != null) {
             val list = saved.split(",").mapNotNull { n -> LibraryTab.entries.firstOrNull { it.name == n } }.distinct()
-            list + LibraryTab.entries.filter { it !in list }
+            // Nová záložka Hry a humor patří hned za Pořady (user 19:41), ne na konec uloženého pořadí.
+            val missing = LibraryTab.entries.filter { it !in list }
+            val showsAt = list.indexOf(LibraryTab.SHOWS)
+            if (LibraryTab.WORKS in missing && showsAt >= 0) {
+                list.take(showsAt + 1) + LibraryTab.WORKS + list.drop(showsAt + 1) + (missing - LibraryTab.WORKS)
+            } else list + missing
         } else legacyOrder(ctx)
         // User 2026-11-23 09:50 „chci ať to u Nel je sekcované jako u mě… přehled tam nechci“ → bez vlastní volby
         // je Přehled skrytý (stejně jako u Honzy).
@@ -63,7 +68,7 @@ object LibraryPrefs {
     /** Bez uloženého pořadí: Knihy · Nové díly · Pořady · Stažené · Přehled (user 2026-11-23 09:50, rozložení Honzy). */
     @Suppress("UNUSED_PARAMETER")
     private fun legacyOrder(ctx: Context): List<LibraryTab> =
-        listOf(LibraryTab.BOOKS, LibraryTab.NEW, LibraryTab.SHOWS, LibraryTab.DOWNLOADS, LibraryTab.OVERVIEW)
+        listOf(LibraryTab.BOOKS, LibraryTab.NEW, LibraryTab.SHOWS, LibraryTab.WORKS, LibraryTab.DOWNLOADS, LibraryTab.OVERVIEW)
 
     fun sort(ctx: Context): BookSort = BookSort.entries.getOrElse(p(ctx).getInt("book_sort", 0)) { BookSort.RECENT }
     fun setSort(ctx: Context, v: BookSort) = p(ctx).edit().putInt("book_sort", v.ordinal).apply()
@@ -93,6 +98,8 @@ enum class LibraryTab(val label: String) {
     OVERVIEW("Přehled"),
     BOOKS("Knihy"),
     SHOWS("Pořady"),
+    /** Uložené rozhlasové hry a humor z Procházet (user 2026-12-14 19:35–19:41, „až za Pořady“). */
+    WORKS("Hry a humor"),
     NEW("Nové díly"),
     DOWNLOADS("Stažené"),
 }
