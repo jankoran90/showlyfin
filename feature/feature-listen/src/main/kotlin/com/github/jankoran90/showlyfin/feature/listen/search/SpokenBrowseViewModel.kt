@@ -117,7 +117,8 @@ class SpokenBrowseViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "[PROCHAZET] kategorie %s selhala", id)
-                _category.update { if (it.id != id) it else it.copy(loading = false, failed = true) }
+                // Staré výsledky by neodpovídaly novému filtru → pryč, ukáže se chyba se „Zkusit znovu“ (revize P2).
+                _category.update { if (it.id != id) it else it.copy(loading = false, failed = true, results = emptyList()) }
             }
         }
     }
