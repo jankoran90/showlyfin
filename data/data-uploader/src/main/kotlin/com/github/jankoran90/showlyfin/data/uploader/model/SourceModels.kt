@@ -79,6 +79,8 @@ data class SourceSearchResult(
     @SerializedName("duvod") val matchReason: String? = null,
     /** Dílo z Procházet: id kategorie (hry, humor, cetba…); „Do knihovny“ jen u her a humoru. */
     val kat: String? = null,
+    /** Dílo z Procházet: o čem to je, 2–3 věty (Radiotéka / shrnutí AI; user 2026-12-14 20:32). */
+    val about: String? = null,
 )
 
 data class SourceSearchResponse(

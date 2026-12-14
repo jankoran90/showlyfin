@@ -28,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -235,6 +237,8 @@ private fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int 
     // Podržení = uložit hru / humor do Domů › Hry a humor (user 2026-12-14 19:35); jiné kategorie nic nenabízí.
     val save = if (SavedWorksStore.canSave(w)) rememberWorkSaver() else null
     val saved = save != null && w.ref in rememberSavedRefs()
+    val ctx = LocalContext.current
+    val aboutLines = remember { SearchPrefs.browseAboutLines(ctx) }
     CoverCard(
         title = w.title,
         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
@@ -245,6 +249,8 @@ private fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int 
         placeholder = Icons.Rounded.TheaterComedy,
         titleLines = titleLines,
         subtitleLines = if (titleLines > 2) 2 else 1,
+        description = w.about?.takeIf { it.isNotBlank() },
+        descriptionLines = aboutLines,
         overlay = if (saved) ({
             Icon(
                 Icons.Rounded.BookmarkAdded,

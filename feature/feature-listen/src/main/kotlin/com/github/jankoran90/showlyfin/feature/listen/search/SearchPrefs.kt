@@ -34,6 +34,10 @@ object SearchPrefs {
     fun browseColumns(ctx: Context) = p(ctx).getInt("browse_columns", 2).coerceIn(2, 3)
     fun setBrowseColumns(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_columns", v.coerceIn(2, 3)).apply()
 
+    /** Řádků „o čem to je“ na kartě díla v Procházet: 0 = skrýt (user 2026-12-14 20:32). */
+    fun browseAboutLines(ctx: Context) = p(ctx).getInt("browse_about_lines", 3).coerceIn(0, 5)
+    fun setBrowseAboutLines(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_about_lines", v.coerceIn(0, 5)).apply()
+
     /** Police souvisejících děl v detailu titulu (user 2026-12-14 19:05). */
     fun showRelated(ctx: Context) = p(ctx).getBoolean("show_related", true)
     fun setShowRelated(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_related", v).apply()

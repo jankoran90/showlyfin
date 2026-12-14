@@ -64,6 +64,9 @@ fun CoverCard(
     /** Mřížka po dvou (Slovo Procházet): delší názvy na víc řádků. */
     titleLines: Int = 2,
     subtitleLines: Int = 1,
+    /** Krátký popis pod podtitulkem (Slovo Procházet: o čem to dílo je); null = řádek se vynechá. */
+    description: String? = null,
+    descriptionLines: Int = 2,
 ) {
     val clickMod =
         if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -115,6 +118,16 @@ fun CoverCard(
                 color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = subtitleLines,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (description != null && descriptionLines > 0) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = descriptionLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }

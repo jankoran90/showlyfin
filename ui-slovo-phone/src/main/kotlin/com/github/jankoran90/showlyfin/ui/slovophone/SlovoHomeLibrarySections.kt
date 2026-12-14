@@ -246,6 +246,14 @@ fun SlovoSearchSettingsSection() {
             labelOf = { "$it" },
             onSelect = { SearchPrefs.setBrowseColumns(ctx, it); browseCols = it },
         )
+        var aboutLines by remember { mutableStateOf(SearchPrefs.browseAboutLines(ctx)) }
+        SettingChips(
+            label = "Díla v kategorii: řádků „o čem to je“ pod názvem",
+            options = listOf(0, 2, 3, 4),
+            selected = aboutLines,
+            labelOf = { if (it == 0) "Skrýt" else "$it" },
+            onSelect = { SearchPrefs.setBrowseAboutLines(ctx, it); aboutLines = it },
+        )
         var related by remember { mutableStateOf(SearchPrefs.showRelated(ctx)) }
         SettingSwitchRow(
             title = "Související u titulu",
