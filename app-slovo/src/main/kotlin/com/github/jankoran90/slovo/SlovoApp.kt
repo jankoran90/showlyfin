@@ -4,6 +4,11 @@ import android.app.Activity
 import android.app.Application
 import android.content.SharedPreferences
 import android.os.Bundle
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okhttp3.OkHttpClient
 import com.github.jankoran90.showlyfin.core.appservices.AppServices
 import com.github.jankoran90.showlyfin.core.appservices.AppServicesConfig
 import com.github.jankoran90.showlyfin.core.appservices.debug.BufferTree
@@ -28,7 +33,21 @@ import java.util.Locale
  * [AppServicesConfig] (appKey/UA/launcher/OTA kanál). Crash handler + živé logování ponecháno.
  */
 @HiltAndroidApp
-class SlovoApp : Application() {
+class SlovoApp : Application(), SingletonImageLoader.Factory {
+    /**
+     * Obrázky s vlastní identifikací: Wikimedia (fotky autorů u děl z „o čem to je“) odmítá výchozí
+     * `okhttp/…` (HTTP 403, „Please set a user-agent“) → karty v Procházet a v knihovně zůstávaly prázdné.
+     */
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val ua = "Slovo/${BuildConfig.VERSION_NAME} (Android; audio app)"
+        val client = OkHttpClient.Builder()
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", ua).build()) }
+            .build()
+        return ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .build()
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Naplň sdílené app-services hodnotami Slova. Musí být první — workery i UpdateChecker čtou

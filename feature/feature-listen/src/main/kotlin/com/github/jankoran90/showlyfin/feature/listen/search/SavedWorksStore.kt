@@ -60,6 +60,7 @@ class SavedWorksStore @Inject constructor(
                         kids = isKids
                         _works.value = loaded
                     }
+                    refreshFromServer()          // i při přepnutí profilu (revize P2)
                 }
         }
     }
@@ -96,9 +97,14 @@ class SavedWorksStore @Inject constructor(
         refreshedKey = key
         refreshedAt = now
         scope.launch {
-            val cards = runCatching { sources.browseCards(snapshot.map { SavedWorkRef(it.ref, it.title) }) }
-                .onFailure { Timber.w(it, "[HRY] obnova karet selhala") }.getOrNull()
-            if (cards == null || cards.size != snapshot.size) return@launch
+            // Po dávkách (server bere nejvýš 500 naráz, revize P2); chyba = příště znovu, ne až za 10 min.
+            val cards = runCatching {
+                snapshot.chunked(200).flatMap { part -> sources.browseCards(part.map { SavedWorkRef(it.ref, it.title) }) }
+            }.onFailure { Timber.w(it, "[HRY] obnova karet selhala") }.getOrNull()
+            if (cards == null || cards.size != snapshot.size) {
+                refreshedAt = 0L
+                return@launch
+            }
             val fresh = snapshot.indices.mapNotNull { i -> cards[i]?.let { snapshot[i].ref to it } }.toMap()
             synchronized(this@SavedWorksStore) {
                 if (profileKey != key) return@launch
