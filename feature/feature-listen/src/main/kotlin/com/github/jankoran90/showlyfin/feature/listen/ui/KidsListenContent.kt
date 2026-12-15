@@ -200,10 +200,22 @@ fun KidsListenContent(
                     .map { e -> KidsShelfItem.EpisodeItem(e, byKey[e.sourceKey]) }
             }
 
+            // Díla z Hry a četba z Matyho police (klíč `youtube:ytkniha:…` / `rss:cro:…`): karta jako pořad,
+            // název a obal z katalogu (kopie v telefonu pro offline). Řadí se mezi ostatní podle názvu.
+            val workKeys = remember(visibleKeys, byKey) {
+                visibleKeys.filter { com.github.jankoran90.showlyfin.feature.listen.KidsSourceAccess.isWorkKey(it) && it !in byKey }.toSet()
+            }
+            LaunchedEffect(workKeys, offline) { if (!offline) shelfActions.requestWorkSources(workKeys) }
+            val workSources by shelfActions.workSources.collectAsStateWithLifecycle()
+            val workCards = remember(workKeys, workSources, offline, downloadedTitlesBySource) {
+                workKeys.mapNotNull { workSources[it] }.filter { !offline || hasDownloaded(it.key) }
+                    .map { KidsShelfItem.SourceItem(LibraryCard.Plain(it, it.key)) }
+            }
+
             val shelfItems = remember(state.books) { groupBooksBySeries(state.books) }
             // České řazení (Collator) — „Ď" dřív spadlo podle kódu znaku až za „Z" (user 2026-10-12).
             val collator = remember { Collator.getInstance(Locale("cs")) }
-            val items = remember(shelfItems, state.podcasts, sourceCards, seriesItems, offline, downloadedTitlesBySource, episodeItems) {
+            val items = remember(shelfItems, state.podcasts, sourceCards, seriesItems, offline, downloadedTitlesBySource, episodeItems, workCards) {
                 (
                     shelfItems.map { KidsShelfItem.BookItem(it) } +
                         (if (offline) emptyList() else state.podcasts.map { KidsShelfItem.PodcastItem(it) }) +
@@ -219,7 +231,7 @@ fun KidsListenContent(
                         seriesItems
                             .filter { (src, slug, _) -> !offline || hasDownloaded(src.key, slug) }
                             .map { (src, slug, t) -> KidsShelfItem.SeriesItem(src, slug, t) } +
-                        episodeItems
+                        episodeItems + workCards
                     ).sortedWith(compareBy(collator) { it.sortKey })
             }
             // Dlouhý stisk na pořadu/sérii → „Stáhnout všechny díly" (user 2026-10-12; od 2026-11-21 bez fronty).

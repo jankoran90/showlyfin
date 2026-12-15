@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.feature.listen
 
+import timber.log.Timber
 import com.github.jankoran90.showlyfin.core.ui.dilyCz
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -96,6 +97,40 @@ class KidsShelfActionsViewModel @Inject constructor(
             else coverRequested.remove(key) // zkusí se znovu (třeba až bude síť)
         }
     }
+
+    /**
+     * Díla z Hry a četba, která Matymu přidal rodič v Matyho polici (user 2026-12-15 17:09: „na správu toho, co vidí
+     * děti, používáme Matyho polici“): klíč `typ:ref` → zdroj s názvem a obalem z `/api/prochazet/karty`.
+     * Kopie v preferencích, ať karta zůstane i offline (stažené díly).
+     */
+    private val _workSources = MutableStateFlow(loadWorkSources())
+    val workSources = _workSources.asStateFlow()
+    private var workRequested: Set<String> = emptySet()
+
+    fun requestWorkSources(keys: Set<String>) {
+        if (keys.isEmpty() || keys == workRequested) return
+        workRequested = keys
+        viewModelScope.launch {
+            val list = keys.toList()
+            val cards = runCatching {
+                sourcesRepo.browseCards(list.map { com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef(it.substringAfter(':'), "") })
+            }.getOrElse { Timber.w(it, "[kids] karty děl"); workRequested = emptySet(); return@launch }
+            val got = list.zip(cards).mapNotNull { (k, c) ->
+                c?.let { k to PodcastSource(id = "", type = k.substringBefore(':'), ref = k.substringAfter(':'), title = it.title, thumbnail = it.thumbnail) }
+            }.toMap()
+            _workSources.value = _workSources.value + got
+            prefs.edit().putString(WORKS_PREF, _workSources.value.values.joinToString("\n") {
+                listOf(it.key, it.title, it.thumbnail.orEmpty()).joinToString("\t") { s -> s.replace('\t', ' ').replace('\n', ' ') }
+            }).apply()
+        }
+    }
+
+    private fun loadWorkSources(): Map<String, PodcastSource> =
+        prefs.getString(WORKS_PREF, null).orEmpty().lines().mapNotNull { line ->
+            val p = line.split('\t')
+            if (p.size < 3 || ':' !in p[0]) return@mapNotNull null
+            p[0] to PodcastSource(id = "", type = p[0].substringBefore(':'), ref = p[0].substringAfter(':'), title = p[1], thumbnail = p[2].ifBlank { null })
+        }.toMap()
 
     /** Stažené díly (živě) — menu pořadu z nich počítá „V telefonu: N dílů". */
     val downloads = offline.downloads
@@ -299,3 +334,6 @@ class KidsShelfActionsViewModel @Inject constructor(
 
 /** Stav stažení, který už běží nebo čeká ve frontě (takový díl tohle klepnutí nestahuje). */
 private val ACTIVE_OFFLINE = setOf(OfflineStatus.QUEUED, OfflineStatus.DOWNLOADING)
+
+/** Karty děl Matyho (klíč\tnázev\tobal na řádek), viz [KidsShelfActionsViewModel.workSources]. */
+private const val WORKS_PREF = "kids_work_sources"

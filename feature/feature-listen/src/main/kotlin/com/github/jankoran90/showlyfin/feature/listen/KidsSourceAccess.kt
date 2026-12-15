@@ -36,6 +36,13 @@ object KidsSourceAccess {
 
     fun isWholeSourceApproved(kidsKeys: Set<String>, sourceKey: String): Boolean = sourceKey in kidsKeys
 
+    /**
+     * Dílo z Hry a četba přidané v Matyho polici (`youtube:ytkniha:…`, `rss:cro:…`): celý „zdroj“ = jedna hra
+     * nebo kniha složená z dílů → v Poslechu jako karta, stáhnou se všechny díly (user 2026-12-15 17:09).
+     */
+    fun isWorkKey(key: String): Boolean =
+        '#' !in key && key.substringAfter(':').let { it.startsWith("ytkniha:") || it.startsWith("cro:") }
+
     /** Schválené série zdroje [sourceKey] (prázdné = žádná). */
     fun approvedSeries(kidsKeys: Set<String>, sourceKey: String): List<Series> =
         kidsKeys.mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }

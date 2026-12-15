@@ -256,14 +256,16 @@ class KidsOfflineSync @Inject constructor(
 
             val customKeys = (whole + series.keys + episodes.keys).filterNot { it.startsWith("abs:") }.toSet()
             for (sk in customKeys) {
-                val src = known[sk] ?: ghostSource(sk, episodes[sk]?.firstOrNull()?.title)
-                val needAll = sk in series || sk in episodes
+                val src = known[sk] ?: ghostSource(sk, episodes[sk]?.firstOrNull()?.title ?: workTitle(sk))
+                // Dílo z Hry a četba (Matyho police) = jedna hra / kniha → všechny díly, ne jen N nejnovějších.
+                val work = KidsSourceAccess.isWorkKey(sk)
+                val needAll = sk in series || sk in episodes || work
                 val eps = runCatching {
                     sourcesRepo.loadEpisodes(src, limit = if (needAll) (if (src.type == "rss") 1000 else 500) else maxOf(limit, 20))
                 }.getOrDefault(emptyList())
                 ensureKids()
                 val wanted = LinkedHashMap<String, SourceEpisode>()
-                if (sk in whole) eps.filter { it.streamUrl.isNotBlank() }.take(limit).forEach { wanted[it.id] = it }
+                if (sk in whole) eps.filter { it.streamUrl.isNotBlank() }.take(if (work) eps.size else limit).forEach { wanted[it.id] = it }
                 series[sk]?.let { slugs ->
                     val members = eps.filter { SeriesResolver.seriesSlug(ruleStore, sk, known[sk]?.title, it.title, it.seriesTitle) in slugs }
                     seriesIds[sk] = if (sk !in known || members.isEmpty()) null else members.mapTo(HashSet()) { it.id }
@@ -382,6 +384,10 @@ class KidsOfflineSync @Inject constructor(
         "abs:$itemId" in whole || episodes["abs:$itemId"].orEmpty().any { it.episodeId == episodeId }
 
     private fun OfflineStatus.isActive() = this == OfflineStatus.QUEUED || this == OfflineStatus.DOWNLOADING
+
+    /** Název díla z Matyho police (kopie karet v [com.github.jankoran90.showlyfin.feature.listen.KidsShelfActionsViewModel]). */
+    private fun workTitle(key: String): String? = if (!KidsSourceAccess.isWorkKey(key)) null else
+        prefs.getString("kids_work_sources", null)?.lines()?.firstOrNull { it.startsWith("$key\t") }?.split('\t')?.getOrNull(1)
 
     private fun ghostSource(key: String, title: String?) = PodcastSource(
         id = "", type = key.substringBefore(':'), ref = key.substringAfter(':'), title = title ?: "Pořad",
