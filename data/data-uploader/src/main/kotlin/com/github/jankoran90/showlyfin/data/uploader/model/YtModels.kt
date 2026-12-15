@@ -31,6 +31,8 @@ data class YtAlbumMeta(
     val duration: Double? = null,
     val cover: String? = null,
     val description: String? = null,
+    /** Krátký údaj úplnosti díla z Procházet („Kompletní“, „Možná neúplné“, „2 z 4 dílů“). */
+    val uplnost: String? = null,
 )
 
 data class YtEpisode(

@@ -87,6 +87,8 @@ fun SeriesBookScreen(
     /** Album (Slovo 2026-12-14): kapitoly = stopy → „Stopy“ / „16 stop“, pod hlavičkou popisek alba. */
     asAlbum: Boolean = false,
     description: String? = null,
+    /** Úplnost díla vedle délky (decentně v metadatech, user 2026-12-15 14:57). */
+    completeness: String? = null,
     /** Pod kapitolami (Slovo 2026-12-14: „Jiné nahrávky“ audioknihy z YouTube). */
     footer: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     viewModel: SeriesBookViewModel = hiltViewModel(),
@@ -164,7 +166,7 @@ fun SeriesBookScreen(
             ) {
                 item(key = "header") {
                     // AMPHORA F8 (DS2): obal jako hrdina (16:9 u YouTube/ČT série).
-                    val meta = listOfNotNull(author, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, if (asAlbum) albumTrackCount(chapters.size) else "${chapters.size} kap.")
+                    val meta = listOfNotNull(author, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, if (asAlbum) albumTrackCount(chapters.size) else "${chapters.size} kap.", completeness?.takeIf { it.isNotBlank() })
                         .joinToString(" · ")
                     SourceHero(coverUrl = cover, title = title, subtitle = meta, wide = wideCover) {
                         SeriesBookDownloadRow(
