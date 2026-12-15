@@ -270,6 +270,7 @@ class AudiobookPlayerViewModel @Inject constructor(
 
     // ──────── Fronta (podcast epizody) ────────
     fun playQueued(episode: QueuedEpisode) = connection.playQueued(episode)
+    fun prepareQueued(episode: QueuedEpisode) = connection.prepareQueued(episode)
     fun playNextInQueue() = connection.playNextInQueue()
     fun playPrevInQueue() = connection.playPrevInQueue()
     fun removeFromQueue(episodeId: String) = connection.removeFromQueue(episodeId)

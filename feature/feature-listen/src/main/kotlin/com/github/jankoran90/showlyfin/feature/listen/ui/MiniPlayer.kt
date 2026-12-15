@@ -58,7 +58,7 @@ fun MiniPlayer(
     val guest = if (resumeMode) first?.guest else state.guest
     val mainTitle = if (resumeMode) (first?.title ?: "Fronta") else state.title
     val subLine = if (resumeMode) {
-        listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, "Fronta · ${queue.size} — klepni pro přehrání").joinToString(" · ")
+        listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, "Fronta · ${queue.size}").joinToString(" · ")
     } else state.currentChapterTitle
     val startOrToggle = {
         if (resumeMode) first?.let { viewModel.playQueued(it) } else viewModel.playPause()
@@ -79,7 +79,7 @@ fun MiniPlayer(
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = { if (resumeMode) startOrToggle() else onExpand() })
+                    .clickable(onClick = { if (resumeMode) first?.let { viewModel.prepareQueued(it) }; onExpand() })
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

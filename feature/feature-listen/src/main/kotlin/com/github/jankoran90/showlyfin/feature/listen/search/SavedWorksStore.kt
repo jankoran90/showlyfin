@@ -34,6 +34,8 @@ class SavedWorksStore @Inject constructor(
     private val type = object : TypeToken<List<SourceSearchResult>>() {}.type
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var profileKey: String? = null
+    /** Dětský profil (ne admin): záložku Hry a humor nemá → nic neukládat (revize P2 1.0.133). */
+    @Volatile private var kids = false
 
     private val _works = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     val works: StateFlow<List<SourceSearchResult>> = _works.asStateFlow()
@@ -41,14 +43,15 @@ class SavedWorksStore @Inject constructor(
     init {
         scope.launch {
             profileRepository.activeProfile
-                .map { it?.profileUuid?.takeIf { uuid -> uuid.isNotBlank() } }
+                .map { p -> p?.profileUuid?.takeIf { uuid -> uuid.isNotBlank() } to (p?.isAdmin == false) }
                 .distinctUntilChanged()
-                .collect { key ->
+                .collect { (key, isKids) ->
                     // Revize P1: klíč profilu a jeho seznam měň naráz se zápisem (toggle je @Synchronized na tomtéž
                     // zámku) — jinak by toggle mezi nimi uložil seznam předchozího profilu pod nový.
                     val loaded = key?.let(::load).orEmpty()
                     synchronized(this@SavedWorksStore) {
                         profileKey = key
+                        kids = isKids
                         _works.value = loaded
                     }
                 }
@@ -66,7 +69,7 @@ class SavedWorksStore @Inject constructor(
     fun toggle(work: SourceSearchResult): Boolean? {
         val key = profileKey ?: return null
         val exists = _works.value.any { it.ref == work.ref }
-        if (!exists && !canSave(work)) return null
+        if (!exists && (kids || !canSave(work))) return null
         // Důvod shody z „K poslechu zdarma“ do knihovny nepatří.
         val list = if (exists) _works.value.filterNot { it.ref == work.ref } else listOf(work.copy(matchReason = null, kat = if (work.kat == KAT_POHADKY) KAT_HRY else work.kat)) + _works.value
         _works.value = list

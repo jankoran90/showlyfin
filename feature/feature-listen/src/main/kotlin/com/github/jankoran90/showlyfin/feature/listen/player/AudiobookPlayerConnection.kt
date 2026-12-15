@@ -374,7 +374,7 @@ class AudiobookPlayerConnection @Inject constructor(
             c.prepare()
             // Rychlost: výchozí z Nastavení (user 17:36 „rychlost vždy normální“), poslední jen na přání.
             c.setPlaybackSpeed(startSpeed(podcast = episode != null))
-            c.playWhenReady = true
+            c.playWhenReady = !prepareOnly.also { prepareOnly = false }
         }
     }
 
@@ -455,7 +455,7 @@ class AudiobookPlayerConnection @Inject constructor(
             c.setMediaItems(listOf(item), 0, startMs.coerceAtLeast(0L))
             c.prepare()
             c.setPlaybackSpeed(startSpeed(podcast = true))
-            c.playWhenReady = true
+            c.playWhenReady = !prepareOnly.also { prepareOnly = false }
         }
     }
 
@@ -676,14 +676,22 @@ class AudiobookPlayerConnection @Inject constructor(
                 .onSuccess { pb ->
                     if (isActive) playBook(pb, fromStart = false, startOverrideSec = startOverrideMs?.let { it / 1000.0 }, episode = episode, itemId = episode.itemId)
                 }
-                .onFailure { Timber.w(it, "[Listen] přehrání epizody z fronty selhalo") }
+                .onFailure { prepareOnly = false; Timber.w(it, "[Listen] přehrání epizody z fronty selhalo") }
         }
     }
 
     private var episodeStartJob: Job? = null
 
     /** Přehraj konkrétní epizodu z fronty hned (klik v seznamu). NEodebírá ji z fronty. */
-    fun playQueued(episode: QueuedEpisode) = startEpisode(episode)
+    fun playQueued(episode: QueuedEpisode) { prepareOnly = false; startEpisode(episode) }
+
+    /**
+     * Klep na miniplayer v režimu fronty: díl jen připravit (pozice, obal) a otevřít přehrávač, NEpřehrávat
+     * (user 2026-12-15 05:27 „ať se hned nepřehrává, ale jen vejde do přehrávače“). Příznak spotřebuje první start.
+     */
+    fun prepareQueued(episode: QueuedEpisode) { prepareOnly = true; startEpisode(episode) }
+
+    @Volatile private var prepareOnly = false
 
     /** AMPHORA F5: díl od daného místa (záložka). */
     fun playEpisodeAt(episode: QueuedEpisode, startMs: Long) = startEpisode(episode, startMs.coerceAtLeast(0L))
