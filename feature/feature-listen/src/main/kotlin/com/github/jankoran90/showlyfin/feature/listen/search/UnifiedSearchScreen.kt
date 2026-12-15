@@ -72,6 +72,7 @@ fun UnifiedSearchScreen(
     audiotekaVm: AudiotekaSearchViewModel = hiltViewModel(key = "unified-search-audioteka"),
     showsVm: SourceManagerViewModel = hiltViewModel(key = "unified-search-shows"),
     albumsVm: AlbumSearchViewModel = hiltViewModel(key = "unified-search-albums"),
+    spokenVm: SpokenSearchViewModel = hiltViewModel(key = "unified-search-spoken"),
     browseVm: SpokenBrowseViewModel = hiltViewModel(key = "unified-search-browse"),
 ) {
     val ctx = LocalContext.current
@@ -80,6 +81,7 @@ fun UnifiedSearchScreen(
     val atResult by audiotekaVm.result.collectAsStateWithLifecycle()
     val showsState by showsVm.state.collectAsStateWithLifecycle()
     val albumsState by albumsVm.state.collectAsStateWithLifecycle()
+    val spokenState by spokenVm.state.collectAsStateWithLifecycle()
     val browseHome by browseVm.home.collectAsStateWithLifecycle()
     val browseCatState by browseVm.category.collectAsStateWithLifecycle()
     val showAudioteka = !isKidsProfile && SearchPrefs.showAudioteka(ctx)
@@ -124,6 +126,7 @@ fun UnifiedSearchScreen(
         if (showAudioteka) audiotekaVm.setQuery(q)
         if (showNewShows) showsVm.onQueryChange(q)
         if (showAlbums) albumsVm.setQuery(q)
+        if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
 
@@ -188,12 +191,14 @@ fun UnifiedSearchScreen(
         val albumsLoading = showAlbums && albumsState.loading
         val ytBooks = albums.filter { it.isYtBook() }
         val ytAlbums = albums.filterNot { it.isYtBook() }
-        val nothing = myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
+        val spoken = spokenState.results
+        val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
             !showsState.searching && !albumsLoading
         // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip.
         val present = listOfNotNull(
             SearchGroup.MINE.takeIf { myBooks.isNotEmpty() || mySources.isNotEmpty() },
+            SearchGroup.SPOKEN.takeIf { showBrowse && (spokenState.loading || spoken.isNotEmpty()) },
             SearchGroup.EPISODES.takeIf { episodesLoading || epState.results.isNotEmpty() },
             SearchGroup.AUDIOTEKA.takeIf { showAudioteka && (atLoading || atBooks.isNotEmpty()) },
             SearchGroup.BOOKS.takeIf { showAlbums && (albumsLoading || ytBooks.isNotEmpty()) },
@@ -286,6 +291,15 @@ fun UnifiedSearchScreen(
                                 ep, episodesVm, audioOnly = isKidsProfile, onPlayVideo = onPlayVideo, onBeforeAction = ::saveRecent,
                             )
                         }
+                    }
+                }
+                if (on(SearchGroup.SPOKEN) && showBrowse && (spokenState.loading || spoken.isNotEmpty())) {
+                    item(key = "h-spoken") {
+                        ShelfHeader("Rozhlasové hry a mluvené slovo", spoken.size.takeIf { !spokenState.loading }, spokenState.loading, more(SearchGroup.SPOKEN))
+                    }
+                    if (all) item(key = "spoken-row") { RelatedRow(spoken.take(shelf)) { saveRecent(); onOpenNewShow(it) } }
+                    else items(spoken.chunked(GRID_COLUMNS), key = { r -> "sp" + r.first().ref }) { r ->
+                        CardGridRow(r) { w, m -> WorkCard(w, m, titleLines = 3) { saveRecent(); onOpenNewShow(w) } }
                     }
                 }
                 if (on(SearchGroup.AUDIOTEKA) && showAudioteka && (atLoading || atBooks.isNotEmpty())) {

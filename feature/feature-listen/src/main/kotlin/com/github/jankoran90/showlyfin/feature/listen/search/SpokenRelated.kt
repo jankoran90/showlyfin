@@ -176,7 +176,7 @@ fun SpokenRelated(
 }
 
 @Composable
-private fun RelatedRow(items: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit) {
+internal fun RelatedRow(items: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         items(items, key = { it.ref }) { w ->
             // Stejná karta jako v Procházet: celý název, autor na 2 řádky, „o čem to je“ (user 2026-12-15 05:23).

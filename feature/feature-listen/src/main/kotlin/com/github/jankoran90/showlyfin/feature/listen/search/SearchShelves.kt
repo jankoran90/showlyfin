@@ -40,7 +40,7 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
  * (vodorovný pruh + „Vše ›"), chip skupiny = jen ta skupina celá pod sebou.
  */
 internal enum class SearchGroup(val label: String) {
-    ALL("Vše"), MINE("Moje"), EPISODES("Epizody"), AUDIOTEKA("Audioteka"),
+    ALL("Vše"), MINE("Moje"), SPOKEN("Rozhlas"), EPISODES("Epizody"), AUDIOTEKA("Audioteka"),
     BOOKS("Audioknihy"), ALBUMS("Alba"), NEW("Nové pořady"),
 }
 

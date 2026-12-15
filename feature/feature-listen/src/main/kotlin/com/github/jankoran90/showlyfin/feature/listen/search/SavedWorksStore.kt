@@ -74,7 +74,19 @@ class SavedWorksStore @Inject constructor(
     /** Uložené dílo: podle ref, jinak podle názvu a autora — ref se mění, když server dohledá úplnější verzi
      *  (user 2026-12-15 14:19: „po přidání zpět už není vidět v knihovně“; detail ukazoval „Do knihovny“). */
     private fun match(work: SourceSearchResult): SourceSearchResult? =
-        _works.value.firstOrNull { it.ref == work.ref } ?: _works.value.firstOrNull { identity(it) == identity(work) }
+        _works.value.firstOrNull { it.ref == work.ref }
+            ?: identity(work)?.let { id -> _works.value.firstOrNull { identity(it) == id } }
+
+    /** Jen odebrat (potvrzení v knihovně): nikdy nepřidá, i kdyby se mezitím přepnul profil (revize P2). */
+    @Synchronized
+    fun remove(work: SourceSearchResult) {
+        val key = profileKey ?: return
+        if (_works.value.none { it.ref == work.ref }) return
+        val list = _works.value.filterNot { it.ref == work.ref }
+        _works.value = list
+        prefs.edit().putString("p:$key", gson.toJson(list)).apply()
+        Timber.i("[HRY] odebráno %s (%s)", work.title, work.ref)
+    }
 
     /** Uloží / odebere dílo; vrací true = teď je v knihovně, null = nejde uložit (jiná kategorie, bez profilu). */
     @Synchronized
@@ -134,8 +146,11 @@ class SavedWorksStore @Inject constructor(
         const val KAT_POHADKY = "pohadky"
 
         /** Totožnost díla bez ref: název + první část podtitulku (autor / herci). */
-        fun identity(w: SourceSearchResult): String =
-            w.title.trim().lowercase() + "|" + w.subtitle.orEmpty().substringBefore(" · ").trim().lowercase()
+        fun identity(w: SourceSearchResult): String? {
+            // Bez autora / herců to není důkaz shody (dvě různá díla téhož názvu, revize P2).
+            val who = w.subtitle.orEmpty().substringBefore(" · ").trim().lowercase().ifBlank { return null }
+            return w.title.trim().lowercase() + "|" + who
+        }
 
         fun canSave(work: SourceSearchResult?): Boolean =
             work?.kat == KAT_HRY || work?.kat == KAT_HUMOR || work?.kat == KAT_POHADKY

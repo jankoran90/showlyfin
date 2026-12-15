@@ -50,6 +50,7 @@ class SavedWorksViewModel @Inject constructor(private val store: SavedWorksStore
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
     val kids get() = store.kids
     fun refresh() = store.refreshFromServer()
+    fun remove(work: SourceSearchResult) = store.remove(work)
 }
 
 /** Uloží / odebere dílo s krátkým potvrzením; null = dětský profil (záložku Hry a humor nemá, revize P2). */
@@ -75,11 +76,12 @@ fun rememberWorkSaver(): ((SourceSearchResult) -> Unit)? {
 fun rememberSavedRefs(): Set<String> {
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val works by vm.works.collectAsStateWithLifecycle()
-    return remember(works) { works.flatMapTo(HashSet()) { listOf(it.ref, "id:" + SavedWorksStore.identity(it)) } }
+    return remember(works) { works.flatMapTo(HashSet()) { listOfNotNull(it.ref, SavedWorksStore.identity(it)?.let { id -> "id:$id" }) } }
 }
 
 /** Je dílo mezi uloženými (podle ref, nebo název+autor, když se ref změnil). */
-fun isSavedIn(keys: Set<String>, w: SourceSearchResult): Boolean = w.ref in keys || "id:" + SavedWorksStore.identity(w) in keys
+fun isSavedIn(keys: Set<String>, w: SourceSearchResult): Boolean =
+    w.ref in keys || SavedWorksStore.identity(w)?.let { "id:$it" in keys } == true
 
 /** Tlačítko v detailu hry / humoru: „Do knihovny“ ↔ „V knihovně“. */
 @Composable
@@ -118,7 +120,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
             onDismissRequest = { removing = null },
             title = { Text("Odebrat z knihovny?") },
             text = { Text(w.title) },
-            confirmButton = { TextButton(onClick = { removing = null; toggle?.invoke(w) }) { Text("Odebrat") } },
+            confirmButton = { TextButton(onClick = { removing = null; vm.remove(w) }) { Text("Odebrat") } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Ponechat") } },
         )
     }
