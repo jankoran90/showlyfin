@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -172,6 +173,43 @@ fun SpokenRelated(
             ShelfHeader(s.title, s.count, false) { onOpenBrowse(s.cid, s.title) }
             RelatedRow(s.items, onOpenWork)
         }
+    }
+}
+
+/**
+ * „Zobrazit dětem“ v liště detailu díla, stejně jako u pořadů (user 2026-12-15 14:39 „v menu není zobrazit dětem“).
+ * Sdílí ViewModel s [SpokenRelated] (stejný klíč) → jeden dotaz, stav se po přepnutí ukáže v liště i dole.
+ * Pohádky děti vidí vždy (kategorie Pohádky) → ikona svítí a klepnutí to jen řekne.
+ */
+@Composable
+fun WorkKidsAction(
+    title: String,
+    ref: String,
+    viewModel: SpokenRelatedViewModel = hiltViewModel(key = "related-$ref|null"),
+) {
+    LaunchedEffect(title, ref) { viewModel.load(title, null, emptyList(), ref, false) }
+    val w = viewModel.state.collectAsStateWithLifecycle().value?.work ?: return
+    val ctx = LocalContext.current
+    val pohadka = w.kat == SavedWorksStore.KAT_POHADKY
+    val shown = pohadka || w.kidsVisible == true
+    IconButton(onClick = {
+        if (pohadka) {
+            Toast.makeText(ctx, "Pohádky děti vidí vždy v Procházet › Pohádky", Toast.LENGTH_SHORT).show()
+        } else {
+            viewModel.setKids(w, !shown) { ok ->
+                Toast.makeText(
+                    ctx,
+                    if (!ok) "Nepodařilo se, zkus to znovu" else if (!shown) "Děti ho uvidí v Procházet › Vybráno pro děti" else "Dětem skryto",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }) {
+        Icon(
+            Icons.Rounded.ChildCare,
+            contentDescription = if (shown) "Skrýt dětem" else "Zobrazit dětem",
+            tint = if (shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

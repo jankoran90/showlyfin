@@ -82,6 +82,8 @@ fun SeriesBookScreen(
     /** Admin: schválení série dětem (dřív jen dlouhý stisk na kartě série, ta se u pořadu o jedné sérii přeskočí). */
     kidsVisible: Boolean? = null,
     onToggleKids: (visible: Boolean) -> Unit = {},
+    /** Další akce v liště (dílo z Procházet: „Zobrazit dětem“, user 2026-12-15 14:39). */
+    extraActions: (@Composable () -> Unit)? = null,
     /** Album (Slovo 2026-12-14): kapitoly = stopy → „Stopy“ / „16 stop“, pod hlavičkou popisek alba. */
     asAlbum: Boolean = false,
     description: String? = null,
@@ -129,6 +131,7 @@ fun SeriesBookScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
                     },
                     actions = {
+                        extraActions?.invoke()
                         if (kidsVisible != null) {
                             IconButton(onClick = { onToggleKids(!kidsVisible) }) {
                                 Icon(

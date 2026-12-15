@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.ui.slovophone
 
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenRelated
+import com.github.jankoran90.showlyfin.feature.listen.search.WorkKidsAction
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowsePage
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import androidx.compose.foundation.layout.fillMaxSize
@@ -324,6 +325,7 @@ internal fun SlovoDetail(
             // Jiné nahrávky audioknihy z YouTube — dětský profil je nevidí (jen schválené zdroje).
             onOpenAlbum = if (audioOnly) null else ({ ref, title -> onPush(SlovoDetailEntry.YoutubeChannel(ref, title)) }),
             footer = workRelated(entry.handle, entry.title),
+            albumActions = if (!audioOnly && entry.handle.startsWith("ytkniha:")) ({ WorkKidsAction(entry.title, entry.handle) }) else null,
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.RssPodcast -> RssPodcastScreen(
