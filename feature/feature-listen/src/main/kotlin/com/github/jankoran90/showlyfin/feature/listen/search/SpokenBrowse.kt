@@ -255,7 +255,7 @@ private fun FacetChips(label: String, facets: List<BrowseFacet>, selected: Strin
 internal fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int = 2, onClick: () -> Unit) {
     // Podržení = uložit hru / humor do Domů › Hry a humor (user 2026-12-14 19:35); jiné kategorie nic nenabízí.
     val save = if (SavedWorksStore.canSave(w)) rememberWorkSaver() else null
-    val saved = save != null && w.ref in rememberSavedRefs()
+    val saved = save != null && isSavedIn(rememberSavedRefs(), w)
     val ctx = LocalContext.current
     val aboutLines = remember { SearchPrefs.browseAboutLines(ctx) }
     CoverCard(

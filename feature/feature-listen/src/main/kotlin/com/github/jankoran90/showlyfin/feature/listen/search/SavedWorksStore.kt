@@ -71,14 +71,21 @@ class SavedWorksStore @Inject constructor(
 
     fun isSaved(ref: String?): Boolean = ref != null && _works.value.any { it.ref == ref }
 
+    /** Uložené dílo: podle ref, jinak podle názvu a autora — ref se mění, když server dohledá úplnější verzi
+     *  (user 2026-12-15 14:19: „po přidání zpět už není vidět v knihovně“; detail ukazoval „Do knihovny“). */
+    private fun match(work: SourceSearchResult): SourceSearchResult? =
+        _works.value.firstOrNull { it.ref == work.ref } ?: _works.value.firstOrNull { identity(it) == identity(work) }
+
     /** Uloží / odebere dílo; vrací true = teď je v knihovně, null = nejde uložit (jiná kategorie, bez profilu). */
     @Synchronized
     fun toggle(work: SourceSearchResult): Boolean? {
         val key = profileKey ?: return null
-        val exists = _works.value.any { it.ref == work.ref }
+        val found = match(work)
+        val exists = found != null
         if (!exists && (kids || !canSave(work))) return null
         // Důvod shody z „K poslechu zdarma“ do knihovny nepatří.
-        val list = if (exists) _works.value.filterNot { it.ref == work.ref } else listOf(work.copy(matchReason = null, kat = if (work.kat == KAT_POHADKY) KAT_HRY else work.kat)) + _works.value
+        val list = if (found != null) _works.value.filterNot { it.ref == found.ref } else listOf(work.copy(matchReason = null, kat = if (work.kat == KAT_POHADKY) KAT_HRY else work.kat)) + _works.value
+        Timber.i("[HRY] %s %s (%s)", if (exists) "odebráno" else "uloženo", work.title, work.ref)
         _works.value = list
         prefs.edit().putString("p:$key", gson.toJson(list)).apply()
         return !exists
@@ -125,6 +132,10 @@ class SavedWorksStore @Inject constructor(
         const val KAT_HUMOR = "humor"
         /** Pohádka v Rozhlasových hrách (žánr Pohádka) → uloží se mezi hry (user 2026-12-15 05:21 „chybí dát do knihovny“). */
         const val KAT_POHADKY = "pohadky"
+
+        /** Totožnost díla bez ref: název + první část podtitulku (autor / herci). */
+        fun identity(w: SourceSearchResult): String =
+            w.title.trim().lowercase() + "|" + w.subtitle.orEmpty().substringBefore(" · ").trim().lowercase()
 
         fun canSave(work: SourceSearchResult?): Boolean =
             work?.kat == KAT_HRY || work?.kat == KAT_HUMOR || work?.kat == KAT_POHADKY

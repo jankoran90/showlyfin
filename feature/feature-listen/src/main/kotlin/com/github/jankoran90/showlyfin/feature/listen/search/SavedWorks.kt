@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -68,19 +70,22 @@ fun rememberWorkSaver(): ((SourceSearchResult) -> Unit)? {
     }
 }
 
-/** Je dílo uložené (pro odznak na kartě / stav tlačítka). */
+/** Klíče uložených děl (ref i název+autor) pro odznak na kartě / stav tlačítka — viz [isSavedIn]. */
 @Composable
 fun rememberSavedRefs(): Set<String> {
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val works by vm.works.collectAsStateWithLifecycle()
-    return remember(works) { works.mapTo(HashSet()) { it.ref } }
+    return remember(works) { works.flatMapTo(HashSet()) { listOf(it.ref, "id:" + SavedWorksStore.identity(it)) } }
 }
+
+/** Je dílo mezi uloženými (podle ref, nebo název+autor, když se ref změnil). */
+fun isSavedIn(keys: Set<String>, w: SourceSearchResult): Boolean = w.ref in keys || "id:" + SavedWorksStore.identity(w) in keys
 
 /** Tlačítko v detailu hry / humoru: „Do knihovny“ ↔ „V knihovně“. */
 @Composable
 fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
     if (!SavedWorksStore.canSave(work)) return
-    val saved = work.ref in rememberSavedRefs()
+    val saved = isSavedIn(rememberSavedRefs(), work)
     val toggle = rememberWorkSaver() ?: return
     FilterChip(
         selected = saved,
@@ -95,7 +100,7 @@ fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
 
 /**
  * Záložka Domů › Hry a humor: uložené rozhlasové hry a humor v mřížce, nahoře Vše · Hry · Humor.
- * Ťuk = detail díla, podržení = odebrat z knihovny. Počet sloupců jako Procházet (Nastavení › Hledání).
+ * Ťuk = detail díla, podržení = odebrat z knihovny (s potvrzením). Počet sloupců jako Procházet (Nastavení › Hledání).
  */
 @Composable
 fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifier = Modifier) {
@@ -106,6 +111,17 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
     val ctx = LocalContext.current
     val columns = remember { SearchPrefs.browseColumns(ctx) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    // Podržení neodebírá hned (user 2026-12-15 14:19: „dlouhý stisk odebral z knihovny, to nechci“) → potvrzení.
+    var removing by remember { mutableStateOf<SourceSearchResult?>(null) }
+    removing?.let { w ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Odebrat z knihovny?") },
+            text = { Text(w.title) },
+            confirmButton = { TextButton(onClick = { removing = null; toggle?.invoke(w) }) { Text("Odebrat") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Ponechat") } },
+        )
+    }
     if (works.isEmpty()) {
         Box(modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
             Text(
@@ -138,7 +154,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
                         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
                         imageUrl = w.thumbnail,
                         onClick = { onOpenWork(w) },
-                        onLongClick = { toggle?.invoke(w) },
+                        onLongClick = { if (toggle != null) removing = w },
                         modifier = m,
                         placeholder = Icons.Rounded.TheaterComedy,
                         titleLines = if (columns == 2) 3 else 2,
