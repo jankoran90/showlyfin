@@ -68,7 +68,7 @@ class SavedWorksStore @Inject constructor(
         val exists = _works.value.any { it.ref == work.ref }
         if (!exists && !canSave(work)) return null
         // Důvod shody z „K poslechu zdarma“ do knihovny nepatří.
-        val list = if (exists) _works.value.filterNot { it.ref == work.ref } else listOf(work.copy(matchReason = null)) + _works.value
+        val list = if (exists) _works.value.filterNot { it.ref == work.ref } else listOf(work.copy(matchReason = null, kat = if (work.kat == KAT_POHADKY) KAT_HRY else work.kat)) + _works.value
         _works.value = list
         prefs.edit().putString("p:$key", gson.toJson(list)).apply()
         return !exists
@@ -77,7 +77,10 @@ class SavedWorksStore @Inject constructor(
     companion object {
         const val KAT_HRY = "hry"
         const val KAT_HUMOR = "humor"
+        /** Pohádka v Rozhlasových hrách (žánr Pohádka) → uloží se mezi hry (user 2026-12-15 05:21 „chybí dát do knihovny“). */
+        const val KAT_POHADKY = "pohadky"
 
-        fun canSave(work: SourceSearchResult?): Boolean = work?.kat == KAT_HRY || work?.kat == KAT_HUMOR
+        fun canSave(work: SourceSearchResult?): Boolean =
+            work?.kat == KAT_HRY || work?.kat == KAT_HUMOR || work?.kat == KAT_POHADKY
     }
 }
