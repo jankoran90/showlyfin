@@ -1180,9 +1180,6 @@ internal class UploaderApi(
     override suspend fun browseCategories(baseUrl: String, sessionCookie: String, kids: Boolean) =
         service.browseCategories("${baseUrl.trimEnd('/')}/api/prochazet" + (if (kids) "?deti=true" else ""), cookieOf(sessionCookie))
 
-    override suspend fun setKidsWork(baseUrl: String, sessionCookie: String, ref: String, title: String, visible: Boolean): Boolean =
-        service.setKidsWork("${baseUrl.trimEnd('/')}/api/prochazet/deti", cookieOf(sessionCookie), KidsWorkBody(ref, title, visible)).isSuccessful
-
     override suspend fun browseCards(
         baseUrl: String, sessionCookie: String, works: List<SavedWorkRef>,
     ): SavedWorksCardsResponse =

@@ -140,8 +140,6 @@ data class BrowseFacet(val title: String, val count: Int = 0)
 /** Dílo uložené v knihovně → dotaz na aktuální kartu (`/api/prochazet/karty`). */
 data class SavedWorkRef(val ref: String, val title: String)
 
-data class KidsWorkBody(val ref: String, val title: String, @SerializedName("zobrazit") val visible: Boolean)
-
 data class SavedWorksCardsBody(@SerializedName("dila") val works: List<SavedWorkRef>)
 
 /** Aktuální karty uložených děl ve stejném pořadí; null = dílo už v katalogu není. */

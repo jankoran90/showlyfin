@@ -317,8 +317,6 @@ interface UploaderRemoteDataSource {
         actor: String? = null, category: String? = null, kids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
-    /** Zobrazit / skrýt dílo z Procházet dětem (výběr je na serveru, vidí ho dětský přístup). */
-    suspend fun setKidsWork(baseUrl: String, sessionCookie: String, ref: String, title: String, visible: Boolean): Boolean
 
     /** Aktuální karty děl uložených v knihovně (obal, popis, úplnější verze). */
     suspend fun browseCards(baseUrl: String, sessionCookie: String, works: List<com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef>): com.github.jankoran90.showlyfin.data.uploader.model.SavedWorksCardsResponse

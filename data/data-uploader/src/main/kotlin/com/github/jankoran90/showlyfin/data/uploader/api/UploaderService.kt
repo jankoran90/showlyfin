@@ -187,7 +187,6 @@ interface UploaderService {
     // Hledat › Procházet (2026-12-14) — kategorie mluveného slova a díla jedné kategorie
     @GET suspend fun browseCategories(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoriesResponse
     @GET suspend fun browseRelated(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse
-    @POST suspend fun setKidsWork(@Url url: String, @Header("Cookie") cookie: String, @Body body: KidsWorkBody): Response<ResponseBody>
     @POST suspend fun browseCards(@Url url: String, @Header("Cookie") cookie: String, @Body body: SavedWorksCardsBody): SavedWorksCardsResponse
     @GET suspend fun browseActors(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseActorsResponse
     @GET suspend fun browseCategory(@Url url: String, @Header("Cookie") cookie: String): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse

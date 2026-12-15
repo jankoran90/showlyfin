@@ -107,8 +107,6 @@ fun YoutubeChannelScreen(
     onOpenAlbum: ((ref: String, title: String) -> Unit)? = null,
     /** Související z katalogu Procházet (police pod díly). */
     footer: (@androidx.compose.runtime.Composable () -> Unit)? = null,
-    /** Akce v liště alba (dílo z Procházet → „Zobrazit dětem“). */
-    albumActions: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: YoutubeChannelViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -230,7 +228,6 @@ fun YoutubeChannelScreen(
                 asAlbum = true,
                 description = album.description,
                 completeness = album.uplnost,
-                extraActions = albumActions,
                 // Jiné nahrávky + související (herci, police) — dílo z Procházet je album (user 20:01 „Tři spravedliví…
                 // toho dost chybí“: footer se tu dřív zahazoval).
                 footer = run {

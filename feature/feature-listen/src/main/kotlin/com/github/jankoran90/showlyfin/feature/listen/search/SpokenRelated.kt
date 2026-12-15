@@ -1,12 +1,5 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.ChildCare
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
-import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,25 +64,6 @@ class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSource
             if (key == loadedKey) _state.value = res
         }
     }
-
-    /**
-     * Zobrazit / skrýt dílo dětem (user 2026-12-15 13:57: „ať můžu dětem přidávat rozhlasové hry nebo scénky,
-     * pohádky… vše nové ať má možnost zobrazit dětem“). Dětský přístup ho uvidí v Procházet › Vybráno pro děti.
-     */
-    fun setKids(work: SourceSearchResult, visible: Boolean, done: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val ok = try {
-                repo.setKidsWork(work.ref, work.title, visible)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "[DETI] %s selhalo", work.title)
-                false
-            }
-            if (ok) _state.value = _state.value?.let { r -> r.copy(work = r.work?.copy(kidsVisible = visible)) }
-            done(ok)
-        }
-    }
 }
 
 /**
@@ -119,30 +92,9 @@ fun SpokenRelated(
     val data = r ?: return
     Column(modifier.fillMaxWidth()) {
         // Rozhlasová hra / humor → „Do knihovny“ (Domů › Hry a humor); dětský profil ne (pohádky jen dětem).
-        if (!kids) data.work?.let { w ->
-            val ctx = LocalContext.current
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                SaveWorkChip(w)
-                val shown = w.kidsVisible == true
-                // Pohádky děti vidí vždy (kategorie Pohádky) → přepínač by lhal (revize P2)
-                if (w.kat != SavedWorksStore.KAT_POHADKY) FilterChip(
-                    selected = shown,
-                    onClick = {
-                        viewModel.setKids(w, !shown) { ok ->
-                            Toast.makeText(
-                                ctx,
-                                if (!ok) "Nepodařilo se, zkus to znovu" else if (!shown) "Děti ho uvidí v Procházet › Vybráno pro děti" else "Dětem skryto",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                    label = { Text(if (shown) "Zobrazeno dětem" else "Zobrazit dětem") },
-                    leadingIcon = { Icon(Icons.Rounded.ChildCare, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
-                    // „Do knihovny“ má vlastní okraje; bez něj (četba, povídky) okraj i zleva
-                    modifier = Modifier.padding(start = if (SavedWorksStore.canSave(w)) 0.dp else Spacing.l, end = Spacing.l),
-                )
-            }
-        }
+        // Rozhlasová hra / humor → „Do knihovny“ (Domů › Hry a humor); dětský profil ne. Co vidí děti, řídí
+        // Matyho police (rodic.jankoran.cz), ne přepínač v detailu (user 2026-12-15 17:10).
+        if (!kids) data.work?.let { w -> SaveWorkChip(w) }
         if (!showShelves) return@Column
         if (showFree && data.free.isNotEmpty()) {
             ShelfHeader("K poslechu zdarma", data.free.size, false, null)
@@ -173,43 +125,6 @@ fun SpokenRelated(
             ShelfHeader(s.title, s.count, false) { onOpenBrowse(s.cid, s.title) }
             RelatedRow(s.items, onOpenWork)
         }
-    }
-}
-
-/**
- * „Zobrazit dětem“ v liště detailu díla, stejně jako u pořadů (user 2026-12-15 14:39 „v menu není zobrazit dětem“).
- * Sdílí ViewModel s [SpokenRelated] (stejný klíč) → jeden dotaz, stav se po přepnutí ukáže v liště i dole.
- * Pohádky děti vidí vždy (kategorie Pohádky) → ikona svítí a klepnutí to jen řekne.
- */
-@Composable
-fun WorkKidsAction(
-    title: String,
-    ref: String,
-    viewModel: SpokenRelatedViewModel = hiltViewModel(key = "related-$ref|null"),
-) {
-    LaunchedEffect(title, ref) { viewModel.load(title, null, emptyList(), ref, false) }
-    val w = viewModel.state.collectAsStateWithLifecycle().value?.work ?: return
-    val ctx = LocalContext.current
-    val pohadka = w.kat == SavedWorksStore.KAT_POHADKY
-    val shown = pohadka || w.kidsVisible == true
-    IconButton(onClick = {
-        if (pohadka) {
-            Toast.makeText(ctx, "Pohádky děti vidí vždy v Procházet › Pohádky", Toast.LENGTH_SHORT).show()
-        } else {
-            viewModel.setKids(w, !shown) { ok ->
-                Toast.makeText(
-                    ctx,
-                    if (!ok) "Nepodařilo se, zkus to znovu" else if (!shown) "Děti ho uvidí v Procházet › Vybráno pro děti" else "Dětem skryto",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-    }) {
-        Icon(
-            Icons.Rounded.ChildCare,
-            contentDescription = if (shown) "Skrýt dětem" else "Zobrazit dětem",
-            tint = if (shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
