@@ -255,6 +255,12 @@ class KidsOfflineSync @Inject constructor(
             val seriesIds = HashMap<String, Set<String>?>()
 
             val customKeys = (whole + series.keys + episodes.keys).filterNot { it.startsWith("abs:") }.toSet()
+            // Revize P2: karty děl z Matyho police uložit i tady (na pozadí), ať je Poslech ukáže i offline.
+            customKeys.filter { KidsSourceAccess.isWorkKey(it) }.let { wk ->
+                val known0 = KidsWorkCache.load(prefs).keys
+                if (wk.any { it !in known0 }) runCatching { KidsWorkCache.fetch(prefs, sourcesRepo, wk) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Timber.w(it, "[kids-sync] karty děl") }
+            }
             for (sk in customKeys) {
                 val src = known[sk] ?: ghostSource(sk, episodes[sk]?.firstOrNull()?.title ?: workTitle(sk))
                 // Dílo z Hry a četba (Matyho police) = jedna hra / kniha → všechny díly, ne jen N nejnovějších.
@@ -386,8 +392,7 @@ class KidsOfflineSync @Inject constructor(
     private fun OfflineStatus.isActive() = this == OfflineStatus.QUEUED || this == OfflineStatus.DOWNLOADING
 
     /** Název díla z Matyho police (kopie karet v [com.github.jankoran90.showlyfin.feature.listen.KidsShelfActionsViewModel]). */
-    private fun workTitle(key: String): String? = if (!KidsSourceAccess.isWorkKey(key)) null else
-        prefs.getString("kids_work_sources", null)?.lines()?.firstOrNull { it.startsWith("$key\t") }?.split('\t')?.getOrNull(1)
+    private fun workTitle(key: String): String? = if (!KidsSourceAccess.isWorkKey(key)) null else KidsWorkCache.load(prefs)[key]?.title
 
     private fun ghostSource(key: String, title: String?) = PodcastSource(
         id = "", type = key.substringBefore(':'), ref = key.substringAfter(':'), title = title ?: "Pořad",

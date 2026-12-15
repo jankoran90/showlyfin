@@ -103,34 +103,27 @@ class KidsShelfActionsViewModel @Inject constructor(
      * děti, používáme Matyho polici“): klíč `typ:ref` → zdroj s názvem a obalem z `/api/prochazet/karty`.
      * Kopie v preferencích, ať karta zůstane i offline (stažené díly).
      */
-    private val _workSources = MutableStateFlow(loadWorkSources())
+    private val _workSources = MutableStateFlow(com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.load(prefs))
     val workSources = _workSources.asStateFlow()
     private var workRequested: Set<String> = emptySet()
+    private var workJob: kotlinx.coroutines.Job? = null
 
     fun requestWorkSources(keys: Set<String>) {
         if (keys.isEmpty() || keys == workRequested) return
         workRequested = keys
-        viewModelScope.launch {
-            val list = keys.toList()
-            val cards = runCatching {
-                sourcesRepo.browseCards(list.map { com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef(it.substringAfter(':'), "") })
-            }.getOrElse { Timber.w(it, "[kids] karty děl"); workRequested = emptySet(); return@launch }
-            val got = list.zip(cards).mapNotNull { (k, c) ->
-                c?.let { k to PodcastSource(id = "", type = k.substringBefore(':'), ref = k.substringAfter(':'), title = it.title, thumbnail = it.thumbnail) }
-            }.toMap()
-            _workSources.value = _workSources.value + got
-            prefs.edit().putString(WORKS_PREF, _workSources.value.values.joinToString("\n") {
-                listOf(it.key, it.title, it.thumbnail.orEmpty()).joinToString("\t") { s -> s.replace('\t', ' ').replace('\n', ' ') }
-            }).apply()
+        workJob?.cancel()
+        // Revize P2: přechodná chyba serveru → zkusit znovu samo (obrazovka se jinak znovu neptá).
+        workJob = viewModelScope.launch {
+            for (attempt in 0 until 5) {
+                val ok = runCatching {
+                    _workSources.value = com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.fetch(prefs, sourcesRepo, keys)
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Timber.w(it, "[kids] karty děl") }.isSuccess
+                if (ok) return@launch
+                kotlinx.coroutines.delay(15_000L * (attempt + 1))
+            }
+            workRequested = emptySet()
         }
     }
-
-    private fun loadWorkSources(): Map<String, PodcastSource> =
-        prefs.getString(WORKS_PREF, null).orEmpty().lines().mapNotNull { line ->
-            val p = line.split('\t')
-            if (p.size < 3 || ':' !in p[0]) return@mapNotNull null
-            p[0] to PodcastSource(id = "", type = p[0].substringBefore(':'), ref = p[0].substringAfter(':'), title = p[1], thumbnail = p[2].ifBlank { null })
-        }.toMap()
 
     /** Stažené díly (živě) — menu pořadu z nich počítá „V telefonu: N dílů". */
     val downloads = offline.downloads
@@ -335,5 +328,3 @@ class KidsShelfActionsViewModel @Inject constructor(
 /** Stav stažení, který už běží nebo čeká ve frontě (takový díl tohle klepnutí nestahuje). */
 private val ACTIVE_OFFLINE = setOf(OfflineStatus.QUEUED, OfflineStatus.DOWNLOADING)
 
-/** Karty děl Matyho (klíč\tnázev\tobal na řádek), viz [KidsShelfActionsViewModel.workSources]. */
-private const val WORKS_PREF = "kids_work_sources"
