@@ -264,7 +264,7 @@ fun UnifiedSearchScreen(
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
                 if (on(SearchGroup.MINE) && myBooks.isNotEmpty()) {
-                    item(key = "h-books") { ShelfHeader("Moje knihy", myBooks.size, false, more(SearchGroup.MINE)) }
+                    item(key = "h-books") { ShelfHeader("Moje audioknihy", myBooks.size, false, more(SearchGroup.MINE)) }
                     if (all) item(key = "books-shelf") { BookShelf(myBooks.take(shelf)) { saveRecent(); onOpenBook(it.id) } }
                     else items(myBooks, key = { "b" + it.id }) { b -> BookResultRow(b) { saveRecent(); onOpenBook(b.id) } }
                 }
@@ -276,7 +276,7 @@ fun UnifiedSearchScreen(
                 if (on(SearchGroup.EPISODES) && (episodesLoading || epState.results.isNotEmpty())) {
                     item(key = "h-episodes") {
                         ShelfHeader(
-                            "Epizody z mých pořadů", epState.results.size.takeIf { !episodesLoading }, episodesLoading,
+                            "Díly mých pořadů", epState.results.size.takeIf { !episodesLoading }, episodesLoading,
                             more(SearchGroup.EPISODES),
                         )
                     }
@@ -297,7 +297,7 @@ fun UnifiedSearchScreen(
                 }
                 if (on(SearchGroup.SPOKEN) && showBrowse && (spokenState.loading || spoken.isNotEmpty())) {
                     item(key = "h-spoken") {
-                        ShelfHeader("Rozhlasové hry a mluvené slovo", spoken.size.takeIf { !spokenState.loading }, spokenState.loading, more(SearchGroup.SPOKEN))
+                        ShelfHeader("Hry a četba", spoken.size.takeIf { !spokenState.loading }, spokenState.loading, more(SearchGroup.SPOKEN))
                     }
                     if (all) item(key = "spoken-row") { RelatedRow(spoken.take(shelf)) { saveRecent(); onOpenNewShow(it) } }
                     else items(spoken.chunked(GRID_COLUMNS), key = { r -> "sp" + r.first().ref }) { r ->
@@ -306,7 +306,7 @@ fun UnifiedSearchScreen(
                 }
                 if (on(SearchGroup.AUDIOTEKA) && showAudioteka && (atLoading || atBooks.isNotEmpty())) {
                     item(key = "h-audioteka") {
-                        ShelfHeader("Audioteka", atBooks.size.takeIf { !atLoading }, atLoading, more(SearchGroup.AUDIOTEKA))
+                        ShelfHeader("Audiotéka · ke koupi", atBooks.size.takeIf { !atLoading }, atLoading, more(SearchGroup.AUDIOTEKA))
                     }
                     if (all) item(key = "audioteka-row") { AudiotekaResultRow(atBooks.take(shelf)) { saveRecent(); onOpenAudioteka(it) } }
                     else items(atBooks.chunked(GRID_COLUMNS), key = { r -> "at" + r.first().id + r.first().isSeries }) { r ->
@@ -316,8 +316,8 @@ fun UnifiedSearchScreen(
                     }
                 }
                 for ((g, list, title) in listOf(
-                    Triple(SearchGroup.BOOKS, ytBooks, "Audioknihy z YouTube"),
-                    Triple(SearchGroup.ALBUMS, ytAlbums, "Alba"),
+                    Triple(SearchGroup.BOOKS, ytBooks, "Knihy z YouTube"),
+                    Triple(SearchGroup.ALBUMS, ytAlbums, "Desky z YouTube Music"),
                 )) {
                     if (on(g) && showAlbums && (albumsLoading || list.isNotEmpty())) {
                         item(key = "h-" + g.name) {
@@ -340,7 +340,7 @@ fun UnifiedSearchScreen(
                 }
                 if (on(SearchGroup.NEW) && showNewShows && (showsState.searching || newShows.isNotEmpty())) {
                     item(key = "h-new") {
-                        ShelfHeader("Nové pořady", newShows.size.takeIf { !showsState.searching }, showsState.searching, more(SearchGroup.NEW))
+                        ShelfHeader("Pořady k odběru", newShows.size.takeIf { !showsState.searching }, showsState.searching, more(SearchGroup.NEW))
                     }
                     if (all) item(key = "new-shelf") {
                         NewShowShelf(newShows.take(shelf), onOpen = { saveRecent(); onOpenNewShow(it) }, onFollow = { saveRecent(); showsVm.add(it) })

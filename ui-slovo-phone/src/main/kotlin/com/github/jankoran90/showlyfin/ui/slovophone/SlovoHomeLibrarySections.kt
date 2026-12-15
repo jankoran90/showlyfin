@@ -215,19 +215,19 @@ fun SlovoSearchSettingsSection() {
     var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         SettingSwitchRow(
-            title = "Hledat i v Audiotéce",
-            subtitle = "Knihy a série z katalogu Audioteky pod vlastními výsledky",
+            title = "Police Audiotéka · ke koupi",
+            subtitle = "Knihy a série z katalogu Audiotéky pod vlastními výsledky",
             checked = audioteka,
             onCheckedChange = { SearchPrefs.setShowAudioteka(ctx, it); audioteka = it },
         )
         SettingSwitchRow(
-            title = "Hledat i audioknihy a alba",
+            title = "Police Knihy z YouTube a Desky z YouTube Music",
             subtitle = "České audioknihy z YouTube složené z dílů a oficiální alba z YouTube Music (scénky, mluvené slovo)",
             checked = albums,
             onCheckedChange = { SearchPrefs.setShowAlbums(ctx, it); albums = it },
         )
         SettingSwitchRow(
-            title = "Nabízet nové pořady",
+            title = "Police Pořady k odběru",
             subtitle = "Podcasty a kanály, které ještě nesleduješ, s tlačítkem Sledovat",
             checked = newShows,
             onCheckedChange = { SearchPrefs.setShowNewShows(ctx, it); newShows = it },

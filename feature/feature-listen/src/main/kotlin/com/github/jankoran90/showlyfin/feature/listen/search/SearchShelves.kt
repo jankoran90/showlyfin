@@ -40,8 +40,9 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
  * (vodorovný pruh + „Vše ›"), chip skupiny = jen ta skupina celá pod sebou.
  */
 internal enum class SearchGroup(val label: String) {
-    ALL("Vše"), MINE("Moje"), SPOKEN("Rozhlas"), EPISODES("Epizody"), AUDIOTEKA("Audioteka"),
-    BOOKS("Audioknihy"), ALBUMS("Alba"), NEW("Nové pořady"),
+    // Chip = stejné jméno jako police a říká zdroj (user 2026-12-15 15:14 „nerozumím názvům chipů a polic“)
+    ALL("Vše"), MINE("Moje knihovna"), SPOKEN("Hry a četba"), EPISODES("Díly mých pořadů"), AUDIOTEKA("Audiotéka"),
+    BOOKS("Knihy z YouTube"), ALBUMS("Desky z YouTube Music"), NEW("Pořady k odběru"),
 }
 
 /** Audiokniha z YouTube (složená z dílů, `ytkniha:`) vs. album YouTube Music — obojí z `AlbumSearchViewModel`. */
