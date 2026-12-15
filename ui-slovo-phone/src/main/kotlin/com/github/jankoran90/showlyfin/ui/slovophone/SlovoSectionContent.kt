@@ -1,5 +1,8 @@
 package com.github.jankoran90.showlyfin.ui.slovophone
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarkOpeners
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarksScreen
 import androidx.compose.runtime.remember
@@ -296,9 +299,21 @@ private fun SlovoSectionScaffold(
 internal fun PagerTabs(pagerState: PagerState, labels: List<String>, onSelect: (Int) -> Unit) {
     val maxIndex = (labels.size - 1).coerceAtLeast(0)
     val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, maxIndex.toFloat())
+    // Aktivní záložka se lištou sama posune do středu (user 2026-12-15 13:59: „sekce se neposouvají, když se
+    // nevejdou na screen“ — Hry a humor zůstávaly uříznuté vpravo).
+    val scroll = rememberScrollState()
+    val spans = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Int, Int>>() }
+    var viewport by remember { mutableStateOf(0) }
+    LaunchedEffect(pagerState.currentPage, viewport, spans[pagerState.currentPage]) {
+        val (left, width) = spans[pagerState.currentPage] ?: return@LaunchedEffect
+        if (viewport <= 0) return@LaunchedEffect
+        scroll.animateScrollTo((left - (viewport - width) / 2).coerceIn(0, scroll.maxValue))
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.l),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .onSizeChanged { viewport = it.width }
+            .horizontalScroll(scroll),
     ) {
         labels.forEachIndexed { index, label ->
             val distance = (position - index).absoluteValue.coerceIn(0f, 1f)
@@ -309,7 +324,9 @@ internal fun PagerTabs(pagerState: PagerState, labels: List<String>, onSelect: (
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = lerp(0.4f, 1f, 1f - distance)),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { onSelect(index) },
+                modifier = Modifier
+                    .onPlaced { spans[index] = it.positionInParent().x.toInt() to it.size.width }
+                    .clickable { onSelect(index) },
             )
         }
     }

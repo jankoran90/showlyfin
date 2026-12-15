@@ -1,5 +1,11 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material3.FilterChip
+import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,6 +71,25 @@ class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSource
             if (key == loadedKey) _state.value = res
         }
     }
+
+    /**
+     * Zobrazit / skrýt dílo dětem (user 2026-12-15 13:57: „ať můžu dětem přidávat rozhlasové hry nebo scénky,
+     * pohádky… vše nové ať má možnost zobrazit dětem“). Dětský přístup ho uvidí v Procházet › Vybráno pro děti.
+     */
+    fun setKids(work: SourceSearchResult, visible: Boolean, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = try {
+                repo.setKidsWork(work.ref, work.title, visible)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "[DETI] %s selhalo", work.title)
+                false
+            }
+            if (ok) _state.value = _state.value?.let { r -> r.copy(work = r.work?.copy(kidsVisible = visible)) }
+            done(ok)
+        }
+    }
 }
 
 /**
@@ -93,7 +118,29 @@ fun SpokenRelated(
     val data = r ?: return
     Column(modifier.fillMaxWidth()) {
         // Rozhlasová hra / humor → „Do knihovny“ (Domů › Hry a humor); dětský profil ne (pohádky jen dětem).
-        if (!kids) data.work?.let { SaveWorkChip(it) }
+        if (!kids) data.work?.let { w ->
+            val ctx = LocalContext.current
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                SaveWorkChip(w)
+                val shown = w.kidsVisible == true
+                FilterChip(
+                    selected = shown,
+                    onClick = {
+                        viewModel.setKids(w, !shown) { ok ->
+                            Toast.makeText(
+                                ctx,
+                                if (!ok) "Nepodařilo se, zkus to znovu" else if (!shown) "Děti ho uvidí v Procházet › Vybráno pro děti" else "Dětem skryto",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    label = { Text(if (shown) "Zobrazeno dětem" else "Zobrazit dětem") },
+                    leadingIcon = { Icon(Icons.Rounded.ChildCare, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
+                    // „Do knihovny“ má vlastní okraje; bez něj (četba, povídky) okraj i zleva
+                    modifier = Modifier.padding(start = if (SavedWorksStore.canSave(w)) 0.dp else Spacing.l, end = Spacing.l),
+                )
+            }
+        }
         if (!showShelves) return@Column
         if (showFree && data.free.isNotEmpty()) {
             ShelfHeader("K poslechu zdarma", data.free.size, false, null)

@@ -81,6 +81,8 @@ data class SourceSearchResult(
     val kat: String? = null,
     /** Dílo z Procházet: o čem to je, 2–3 věty (Radiotéka / shrnutí AI; user 2026-12-14 20:32). */
     val about: String? = null,
+    /** Dílo je puštěné dětem (Procházet › Vybráno pro děti); jen u `dilo` v souvisejících. */
+    @SerializedName("deti") val kidsVisible: Boolean? = null,
 )
 
 data class SourceSearchResponse(
@@ -137,6 +139,8 @@ data class BrowseFacet(val title: String, val count: Int = 0)
 /** Díla jedné kategorie (`/api/prochazet/{id}`) s podsekcemi k filtrování. */
 /** Dílo uložené v knihovně → dotaz na aktuální kartu (`/api/prochazet/karty`). */
 data class SavedWorkRef(val ref: String, val title: String)
+
+data class KidsWorkBody(val ref: String, val title: String, @SerializedName("zobrazit") val visible: Boolean)
 
 data class SavedWorksCardsBody(@SerializedName("dila") val works: List<SavedWorkRef>)
 
