@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ class SavedWorksViewModel @Inject constructor(private val store: SavedWorksStore
     val works = store.works
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
     val kids get() = store.kids
+    fun refresh() = store.refreshFromServer()
 }
 
 /** Uloží / odebere dílo s krátkým potvrzením; null = dětský profil (záložku Hry a humor nemá, revize P2). */
@@ -99,6 +101,7 @@ fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
 fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifier = Modifier) {
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val works by vm.works.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, works.isNotEmpty()) { vm.refresh() }
     val toggle = rememberWorkSaver()
     val ctx = LocalContext.current
     val columns = remember { SearchPrefs.browseColumns(ctx) }

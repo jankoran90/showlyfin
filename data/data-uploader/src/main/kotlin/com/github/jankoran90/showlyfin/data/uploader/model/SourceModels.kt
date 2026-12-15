@@ -135,6 +135,14 @@ data class BrowseActorsResponse(@SerializedName("herci") val actors: List<Browse
 data class BrowseFacet(val title: String, val count: Int = 0)
 
 /** Díla jedné kategorie (`/api/prochazet/{id}`) s podsekcemi k filtrování. */
+/** Dílo uložené v knihovně → dotaz na aktuální kartu (`/api/prochazet/karty`). */
+data class SavedWorkRef(val ref: String, val title: String)
+
+data class SavedWorksCardsBody(@SerializedName("dila") val works: List<SavedWorkRef>)
+
+/** Aktuální karty uložených děl ve stejném pořadí; null = dílo už v katalogu není. */
+data class SavedWorksCardsResponse(@SerializedName("karty") val cards: List<SourceSearchResult?> = emptyList())
+
 data class BrowseCategoryResponse(
     val title: String = "",
     @SerializedName("zanry") val genres: List<BrowseFacet> = emptyList(),

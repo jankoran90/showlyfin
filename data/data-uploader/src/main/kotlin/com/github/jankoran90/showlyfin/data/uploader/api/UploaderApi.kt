@@ -1180,6 +1180,11 @@ internal class UploaderApi(
     override suspend fun browseCategories(baseUrl: String, sessionCookie: String, kids: Boolean) =
         service.browseCategories("${baseUrl.trimEnd('/')}/api/prochazet" + (if (kids) "?deti=true" else ""), cookieOf(sessionCookie))
 
+    override suspend fun browseCards(
+        baseUrl: String, sessionCookie: String, works: List<SavedWorkRef>,
+    ): SavedWorksCardsResponse =
+        service.browseCards("${baseUrl.trimEnd('/')}/api/prochazet/karty", cookieOf(sessionCookie), SavedWorksCardsBody(works))
+
     override suspend fun browseRelated(
         baseUrl: String, sessionCookie: String, title: String, author: String?, people: List<String>, ref: String?, kids: Boolean,
     ): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse {

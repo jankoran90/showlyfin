@@ -2,6 +2,8 @@ package com.github.jankoran90.showlyfin.feature.listen.search
 
 import android.content.Context
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
+import com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -28,12 +30,15 @@ import javax.inject.Singleton
 class SavedWorksStore @Inject constructor(
     @ApplicationContext context: Context,
     profileRepository: ProfileRepository,
+    private val sources: PodcastSourcesRepository,
 ) {
     private val prefs = context.getSharedPreferences("slovo_saved_works", Context.MODE_PRIVATE)
     private val gson = Gson()
     private val type = object : TypeToken<List<SourceSearchResult>>() {}.type
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var profileKey: String? = null
+    @Volatile private var refreshedAt = 0L
+    @Volatile private var refreshedKey: String? = null
     /** Dětský profil (ne admin): záložku Hry a humor nemá → nic neukládat (revize P2 1.0.133). */
     @Volatile var kids = false
         private set
@@ -76,6 +81,37 @@ class SavedWorksStore @Inject constructor(
         _works.value = list
         prefs.edit().putString("p:$key", gson.toJson(list)).apply()
         return !exists
+    }
+
+    /**
+     * Obnoví uložená díla podle serveru: obal a „o čem to je“ dohledané později, dohledaná úplnější verze
+     * (user 2026-12-15 13:17: „když mám už něco v knihovně, fotka se neaktualizuje, když ji našel v rozhlasových
+     * hrách“). Nejvýš 1× za 10 min a profil; chyba sítě = beze změny, dílo, které server nezná, zůstane jak je.
+     */
+    fun refreshFromServer() {
+        val key = profileKey ?: return
+        val now = System.currentTimeMillis()
+        if (refreshedKey == key && now - refreshedAt < 10 * 60_000L) return
+        val snapshot = _works.value.takeIf { it.isNotEmpty() } ?: return
+        refreshedKey = key
+        refreshedAt = now
+        scope.launch {
+            val cards = runCatching { sources.browseCards(snapshot.map { SavedWorkRef(it.ref, it.title) }) }
+                .onFailure { Timber.w(it, "[HRY] obnova karet selhala") }.getOrNull()
+            if (cards == null || cards.size != snapshot.size) return@launch
+            val fresh = snapshot.indices.mapNotNull { i -> cards[i]?.let { snapshot[i].ref to it } }.toMap()
+            synchronized(this@SavedWorksStore) {
+                if (profileKey != key) return@launch
+                val cur = _works.value
+                // Kategorie zůstává uložená (pohádka uložená mezi hry); důvod shody do knihovny nepatří.
+                val updated = cur.map { w -> fresh[w.ref]?.copy(kat = w.kat, matchReason = null) ?: w }.distinctBy { it.ref }
+                if (updated != cur) {
+                    _works.value = updated
+                    prefs.edit().putString("p:$key", gson.toJson(updated)).apply()
+                    Timber.i("[HRY] obnoveno ${updated.count { it !in cur }} děl")
+                }
+            }
+        }
     }
 
     companion object {

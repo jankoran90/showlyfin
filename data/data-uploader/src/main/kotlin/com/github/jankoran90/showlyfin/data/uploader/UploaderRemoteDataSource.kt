@@ -317,6 +317,9 @@ interface UploaderRemoteDataSource {
         actor: String? = null, category: String? = null, kids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
+    /** Aktuální karty děl uložených v knihovně (obal, popis, úplnější verze). */
+    suspend fun browseCards(baseUrl: String, sessionCookie: String, works: List<com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef>): com.github.jankoran90.showlyfin.data.uploader.model.SavedWorksCardsResponse
+
     /** Rejstřík herců a čtenářů (počet děl), [query] = hledání ve jménu. */
     suspend fun browseActors(baseUrl: String, sessionCookie: String, query: String?): com.github.jankoran90.showlyfin.data.uploader.model.BrowseActorsResponse
 }

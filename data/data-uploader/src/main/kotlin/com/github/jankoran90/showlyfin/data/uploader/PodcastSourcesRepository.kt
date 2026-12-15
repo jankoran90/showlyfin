@@ -158,6 +158,10 @@ class PodcastSourcesRepository @Inject constructor(
             r.copy(results = r.results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
         }
 
+    /** Aktuální karty děl uložených v knihovně, ve stejném pořadí (null = dílo v katalogu už není). */
+    suspend fun browseCards(works: List<com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef>): List<com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult?> =
+        remote.browseCards(baseUrl, cookie, works).cards.map { it?.copy(thumbnail = it.thumbnail.httpsUrl()) }
+
     /** Police souvisejících děl k titulu: zdarma (táž kniha), herci, „Hraje X", „Další od autora", kategorie. */
     suspend fun browseRelated(
         title: String, author: String? = null, people: List<String> = emptyList(), ref: String? = null, kids: Boolean = false,
