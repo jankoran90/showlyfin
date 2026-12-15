@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +24,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.github.jankoran90.showlyfin.core.ui.CoverCard
 import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
@@ -133,14 +131,8 @@ fun SpokenRelated(
 private fun RelatedRow(items: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         items(items, key = { it.ref }) { w ->
-            CoverCard(
-                title = w.title,
-                subtitle = w.subtitle?.takeIf { it.isNotBlank() },
-                imageUrl = w.thumbnail,
-                onClick = { onOpen(w) },
-                modifier = Modifier.width(CoverSize.card),
-                placeholder = Icons.Rounded.TheaterComedy,
-            )
+            // Stejná karta jako v Procházet: celý název, autor na 2 řádky, „o čem to je“ (user 2026-12-15 05:23).
+            WorkCard(w, Modifier.width(CoverSize.card), titleLines = 3) { onOpen(w) }
         }
     }
 }
