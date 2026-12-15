@@ -35,7 +35,8 @@ class SavedWorksStore @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var profileKey: String? = null
     /** Dětský profil (ne admin): záložku Hry a humor nemá → nic neukládat (revize P2 1.0.133). */
-    @Volatile private var kids = false
+    @Volatile var kids = false
+        private set
 
     private val _works = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     val works: StateFlow<List<SourceSearchResult>> = _works.asStateFlow()

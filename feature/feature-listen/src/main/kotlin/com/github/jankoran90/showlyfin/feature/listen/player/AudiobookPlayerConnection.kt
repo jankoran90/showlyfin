@@ -304,6 +304,8 @@ class AudiobookPlayerConnection @Inject constructor(
         startOverrideSec: Double? = null,
         episode: QueuedEpisode? = null,
         itemId: String? = null,
+        /** false = jen připravit (klep na miniplayer ve frontě), nepřehrávat. */
+        play: Boolean = true,
     ) {
         currentEpisode = episode
         // Podcast epizoda zůstává ve frontě (highlight „hraje") — manuální přeskok ji NEodebírá,
@@ -374,7 +376,7 @@ class AudiobookPlayerConnection @Inject constructor(
             c.prepare()
             // Rychlost: výchozí z Nastavení (user 17:36 „rychlost vždy normální“), poslední jen na přání.
             c.setPlaybackSpeed(startSpeed(podcast = episode != null))
-            c.playWhenReady = !prepareOnly.also { prepareOnly = false }
+            c.playWhenReady = play
         }
     }
 
@@ -393,6 +395,7 @@ class AudiobookPlayerConnection @Inject constructor(
         mediaId: String,
         startMs: Long = 0L,
         episode: QueuedEpisode? = null,
+        play: Boolean = true,
     ) {
         // LEVER (SHW-61): RSS/YT epizoda smí žít ve frontě (auto-advance) — když [episode] != null,
         // sledujeme ji jako aktuální a zařadíme do fronty (jako playBook u ABS). Bez [episode] = staré
@@ -455,7 +458,7 @@ class AudiobookPlayerConnection @Inject constructor(
             c.setMediaItems(listOf(item), 0, startMs.coerceAtLeast(0L))
             c.prepare()
             c.setPlaybackSpeed(startSpeed(podcast = true))
-            c.playWhenReady = !prepareOnly.also { prepareOnly = false }
+            c.playWhenReady = play
         }
     }
 
@@ -628,7 +631,7 @@ class AudiobookPlayerConnection @Inject constructor(
      * (`direct`) přes přímou URL ([playDirect]), klasická ABS epizoda přes ABS play session.
      */
     /** [startOverrideMs] = start z daného místa (záložka), jinak navázání na uloženou pozici. */
-    private fun startEpisode(episode: QueuedEpisode, startOverrideMs: Long? = null) {
+    private fun startEpisode(episode: QueuedEpisode, startOverrideMs: Long? = null, play: Boolean = true) {
         // Codex sweep 2026-10-12: jediný řízený start — rychlé A→B nebo přepnutí profilu dřív nechalo
         // doběhnout starý síťový start a přehrát/zařadit cizí epizodu.
         episodeStartJob?.cancel()
@@ -655,6 +658,7 @@ class AudiobookPlayerConnection @Inject constructor(
                     start
                 },
                 episode = episode,
+                play = play,
             )
             return
         }
@@ -674,24 +678,22 @@ class AudiobookPlayerConnection @Inject constructor(
             }
                 // isActive: vnitřní runCatching mohl spolknout zrušení a spadnout do offline větve.
                 .onSuccess { pb ->
-                    if (isActive) playBook(pb, fromStart = false, startOverrideSec = startOverrideMs?.let { it / 1000.0 }, episode = episode, itemId = episode.itemId)
+                    if (isActive) playBook(pb, fromStart = false, startOverrideSec = startOverrideMs?.let { it / 1000.0 }, episode = episode, itemId = episode.itemId, play = play)
                 }
-                .onFailure { prepareOnly = false; Timber.w(it, "[Listen] přehrání epizody z fronty selhalo") }
+                .onFailure { Timber.w(it, "[Listen] přehrání epizody z fronty selhalo") }
         }
     }
 
     private var episodeStartJob: Job? = null
 
     /** Přehraj konkrétní epizodu z fronty hned (klik v seznamu). NEodebírá ji z fronty. */
-    fun playQueued(episode: QueuedEpisode) { prepareOnly = false; startEpisode(episode) }
+    fun playQueued(episode: QueuedEpisode) = startEpisode(episode)
 
     /**
      * Klep na miniplayer v režimu fronty: díl jen připravit (pozice, obal) a otevřít přehrávač, NEpřehrávat
-     * (user 2026-12-15 05:27 „ať se hned nepřehrává, ale jen vejde do přehrávače“). Příznak spotřebuje první start.
+     * (user 2026-12-15 05:27 „ať se hned nepřehrává, ale jen vejde do přehrávače“).
      */
-    fun prepareQueued(episode: QueuedEpisode) { prepareOnly = true; startEpisode(episode) }
-
-    @Volatile private var prepareOnly = false
+    fun prepareQueued(episode: QueuedEpisode) = startEpisode(episode, play = false)
 
     /** AMPHORA F5: díl od daného místa (záložka). */
     fun playEpisodeAt(episode: QueuedEpisode, startMs: Long) = startEpisode(episode, startMs.coerceAtLeast(0L))

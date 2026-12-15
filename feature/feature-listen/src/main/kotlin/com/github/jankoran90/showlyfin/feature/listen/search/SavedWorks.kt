@@ -45,13 +45,15 @@ import javax.inject.Inject
 class SavedWorksViewModel @Inject constructor(private val store: SavedWorksStore) : ViewModel() {
     val works = store.works
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
+    val kids get() = store.kids
 }
 
-/** Uloží / odebere dílo s krátkým potvrzením; u jiných kategorií než hry a humor nic nenabízí. */
+/** Uloží / odebere dílo s krátkým potvrzením; null = dětský profil (záložku Hry a humor nemá, revize P2). */
 @Composable
-fun rememberWorkSaver(): ((SourceSearchResult) -> Unit) {
+fun rememberWorkSaver(): ((SourceSearchResult) -> Unit)? {
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val ctx = LocalContext.current
+    if (vm.kids) return null
     return remember(vm) {
         { w: SourceSearchResult ->
             val msg = when (vm.toggle(w)) {
@@ -77,7 +79,7 @@ fun rememberSavedRefs(): Set<String> {
 fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
     if (!SavedWorksStore.canSave(work)) return
     val saved = work.ref in rememberSavedRefs()
-    val toggle = rememberWorkSaver()
+    val toggle = rememberWorkSaver() ?: return
     FilterChip(
         selected = saved,
         onClick = { toggle(work) },
@@ -133,7 +135,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
                         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
                         imageUrl = w.thumbnail,
                         onClick = { onOpenWork(w) },
-                        onLongClick = { toggle(w) },
+                        onLongClick = { toggle?.invoke(w) },
                         modifier = m,
                         placeholder = Icons.Rounded.TheaterComedy,
                         titleLines = if (columns == 2) 3 else 2,
