@@ -38,6 +38,10 @@ object SearchPrefs {
     fun browseAboutLines(ctx: Context) = p(ctx).getInt("browse_about_lines", 3).coerceIn(0, 5)
     fun setBrowseAboutLines(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_about_lines", v.coerceIn(0, 5)).apply()
 
+    /** Šipka nahoru v dlouhé mřížce děl Procházet (user 2026-12-15 05:16). */
+    fun browseScrollTop(ctx: Context) = p(ctx).getBoolean("browse_scroll_top", true)
+    fun setBrowseScrollTop(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("browse_scroll_top", v).apply()
+
     /** Police souvisejících děl v detailu titulu (user 2026-12-14 19:05). */
     fun showRelated(ctx: Context) = p(ctx).getBoolean("show_related", true)
     fun setShowRelated(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_related", v).apply()

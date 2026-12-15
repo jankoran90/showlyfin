@@ -14,6 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdded
@@ -158,7 +165,13 @@ internal fun SpokenCategoryContent(
     onOpenAudioteka: ((com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook) -> Unit)? = null,
 ) {
     val columns = browseGridColumns()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+    val ctx = LocalContext.current
+    val scrollTop = remember { SearchPrefs.browseScrollTop(ctx) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
         if (onOpenAudioteka != null && state.audioteka.isNotEmpty()) item(key = "audioteka") {
             com.github.jankoran90.showlyfin.feature.listen.audioteka.AtShelf(
                 com.github.jankoran90.showlyfin.data.uploader.audioteka.AtSection("lector", "", "Z Audioteky", state.audioteka),
@@ -209,6 +222,12 @@ internal fun SpokenCategoryContent(
                 CardGridRow(r, columns) { w, m -> WorkCard(w, m, if (columns == 2) 3 else 2) { onOpenWork(w) } }
             }
         }
+    }
+    if (scrollTop && showTop) SmallFloatingActionButton(
+        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+        modifier = Modifier.align(Alignment.BottomEnd)
+            .padding(end = Spacing.l, bottom = Spacing.miniPlayerReserve + Spacing.s),
+    ) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Nahoru") }
     }
 }
 

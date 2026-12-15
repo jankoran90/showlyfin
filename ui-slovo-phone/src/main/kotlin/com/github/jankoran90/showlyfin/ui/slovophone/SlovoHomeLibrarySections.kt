@@ -254,6 +254,13 @@ fun SlovoSearchSettingsSection() {
             labelOf = { if (it == 0) "Skrýt" else "$it" },
             onSelect = { SearchPrefs.setBrowseAboutLines(ctx, it); aboutLines = it },
         )
+        var scrollTop by remember { mutableStateOf(SearchPrefs.browseScrollTop(ctx)) }
+        SettingSwitchRow(
+            title = "Šipka nahoru v kategorii",
+            subtitle = "Po odscrollování mřížky děl tlačítko zpět na začátek",
+            checked = scrollTop,
+            onCheckedChange = { SearchPrefs.setBrowseScrollTop(ctx, it); scrollTop = it },
+        )
         var related by remember { mutableStateOf(SearchPrefs.showRelated(ctx)) }
         SettingSwitchRow(
             title = "Související u titulu",
