@@ -123,7 +123,8 @@ fun SpokenRelated(
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 SaveWorkChip(w)
                 val shown = w.kidsVisible == true
-                FilterChip(
+                // Pohádky děti vidí vždy (kategorie Pohádky) → přepínač by lhal (revize P2)
+                if (w.kat != SavedWorksStore.KAT_POHADKY) FilterChip(
                     selected = shown,
                     onClick = {
                         viewModel.setKids(w, !shown) { ok ->
