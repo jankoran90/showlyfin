@@ -34,9 +34,10 @@ class SpokenSearchViewModel @Inject constructor(private val repo: PodcastSources
             _state.value = State()
             return
         }
+        // Revize P2: staré výsledky hned pryč, ať se pod novým dotazem neotevře nesouvisející dílo
+        _state.value = State(loading = true)
         job = viewModelScope.launch {
             delay(400)
-            _state.value = State(loading = true)
             val res = try {
                 repo.browseSpokenCategory("vse", query = query, kids = kids).results
             } catch (e: CancellationException) {

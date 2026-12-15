@@ -129,6 +129,8 @@ fun UnifiedSearchScreen(
         if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
+    // Revize P1: změna profilu (dospělý → dítě) = nové hledání s dětským omezením, staré výsledky pryč
+    LaunchedEffect(isKidsProfile) { if (showBrowse) spokenVm.setQuery(query, isKidsProfile) }
 
     val q = query.trim()
     val norm = q.normalizeForSearch()
