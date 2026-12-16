@@ -64,8 +64,10 @@ internal fun SpokenBrowseHome(
     onOpenActor: (String) -> Unit,
     onOpenActors: () -> Unit,
     onRetry: () -> Unit,
+    onFilter: (String) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        item(key = "filters") { SpokenHomeFilterBar(onFilter) }
         if (recent.isNotEmpty()) {
             item(key = "recent-h") {
                 Row(
@@ -165,6 +167,8 @@ internal fun SpokenCategoryContent(
     onRetry: () -> Unit,
     /** Stránka herce / autora: knihy z Audioteky (null = neukazovat). */
     onOpenAudioteka: ((com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook) -> Unit)? = null,
+    autoSheet: String? = null,
+    onAutoSheet: () -> Unit = {},
 ) {
     val columns = browseGridColumns()
     val ctx = LocalContext.current
@@ -181,7 +185,9 @@ internal fun SpokenCategoryContent(
                 Modifier.padding(horizontal = Spacing.s),
             )
         }
-        item(key = "filters") { SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort) }
+        item(key = "filters") {
+            SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort, autoSheet, onAutoSheet)
+        }
         when {
             state.failed && state.results.isEmpty() -> item(key = "failed") {
                 Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {

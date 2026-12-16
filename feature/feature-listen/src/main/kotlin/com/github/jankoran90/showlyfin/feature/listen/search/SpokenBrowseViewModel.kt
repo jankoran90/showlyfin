@@ -205,6 +205,8 @@ class SpokenBrowseViewModel @Inject constructor(
         const val AUTHOR_PREFIX = "autor:"
         /** Pseudo-kategorie: rejstřík herců. */
         const val ACTORS_ID = "herci"
+        /** Všechna díla Procházet (hlavní Hledat, server `vse`). */
+        const val ALL_ID = "vse"
     }
 }
 

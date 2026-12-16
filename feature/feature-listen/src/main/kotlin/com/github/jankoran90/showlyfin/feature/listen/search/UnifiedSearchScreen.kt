@@ -101,6 +101,7 @@ fun UnifiedSearchScreen(
     }
     val browseStack = browsePath.split("\n").filter { it.isNotEmpty() }
     val browseCat = browseStack.lastOrNull()
+    var autoSheet by remember { mutableStateOf<String?>(null) }   // výběr filtru z lišty na hlavní Hledat
     fun pushBrowse(id: String) { keyboard?.hide(); browsePath = (browseStack + id).joinToString("\n") }
     fun popBrowse() { browsePath = browseStack.dropLast(1).joinToString("\n") }
     val inCategory = showBrowse && browseCat != null
@@ -233,6 +234,8 @@ fun UnifiedSearchScreen(
                 onSort = browseVm::setSort,
                 onOpenWork = { keyboard?.hide(); onOpenNewShow(it) },
                 onRetry = browseVm::retry,
+                autoSheet = autoSheet,
+                onAutoSheet = { autoSheet = null },
             )
             showBrowse && q.isEmpty() -> SpokenBrowseHome(
                 home = browseHome,
@@ -246,6 +249,7 @@ fun UnifiedSearchScreen(
                 onOpenActor = { pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + it) },
                 onOpenActors = { pushBrowse(SpokenBrowseViewModel.ACTORS_ID) },
                 onRetry = { browseVm.loadHome(force = true) },
+                onFilter = { autoSheet = it; pushBrowse(SpokenBrowseViewModel.ALL_ID) },
             )
             !active -> RecentSearches(
                 recent = recent,

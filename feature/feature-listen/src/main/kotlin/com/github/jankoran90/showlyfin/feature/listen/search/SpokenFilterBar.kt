@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,14 +54,27 @@ internal fun SpokenFilterBar(
     onDecade: (String?) -> Unit,
     onYears: (Int?, Int?) -> Unit,
     onSort: (BrowseSort) -> Unit,
+    /** Výběr, který se má otevřít sám (klep na lištu na hlavní Hledat, [SpokenHomeFilterBar]), až se načtou volby. */
+    autoSheet: String? = null,
+    onAutoSheet: () -> Unit = {},
 ) {
     var open by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(autoSheet, state.loading) {
+        if (autoSheet != null && !state.loading) { open = autoSheet; onAutoSheet() }
+    }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
             .padding(horizontal = Spacing.l, vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Počet výsledků první (user 2026-12-16 09:58 „počet výsledků je schovaný až úplně vzadu“)
+        if (state.loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
+        else Text(
+            "${state.results.size}",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (state.kinds.isNotEmpty() || state.kind != null) FilterDrop("Kategorie", state.kind) { open = "kat" }
         if (state.genres.isNotEmpty() || state.genre != null) FilterDrop("Žánr", state.genre) { open = "zanr" }
         if (state.topics.isNotEmpty() || state.topic != null) FilterDrop("Téma", state.topic) { open = "tema" }
@@ -69,12 +83,6 @@ internal fun SpokenFilterBar(
         if (state.decades.isNotEmpty() || state.decade != null || years != null)
             FilterDrop("Období", state.decade ?: years) { open = "dekada" }
         FilterDrop(state.sort.label, null, highlight = false) { open = "sort" }
-        if (state.loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
-        else Text(
-            "${state.results.size}",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     when (open) {
         "kat" -> FacetSheet("Kategorie", state.kinds, state.kind, { open = null }, onKind)
@@ -92,6 +100,21 @@ internal fun SpokenFilterBar(
             { l -> BrowseSort.entries.firstOrNull { it.label == l }?.let(onSort) },
             allowAll = false,
         )
+    }
+}
+
+/** Lišta filtrů na hlavní Hledat hned pod vyhledáváním (user 2026-12-16 09:57 „dej filtr lištu tu samou nahoru,
+ *  hned za vyhledávání“): klep otevře všechna díla (Mluvené slovo) rovnou s výběrem dané volby. */
+@Composable
+internal fun SpokenHomeFilterBar(onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
+            "sort" to "Řazení").forEach { (id, label) -> FilterDrop(label, null, highlight = false) { onPick(id) } }
     }
 }
 
