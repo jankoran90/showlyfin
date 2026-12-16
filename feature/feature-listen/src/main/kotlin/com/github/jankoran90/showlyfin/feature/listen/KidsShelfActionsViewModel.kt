@@ -107,6 +107,16 @@ class KidsShelfActionsViewModel @Inject constructor(
     val workSources = _workSources.asStateFlow()
     private var workRequested: Set<String> = emptySet()
     private var workJob: kotlinx.coroutines.Job? = null
+    // Revize P2: kartu uloží i synchronizace na pozadí (KidsOfflineSync) → promítnout hned, i offline.
+    private val workPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+        if (k == com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.PREF)
+            _workSources.value = com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.load(p)
+    }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+
+    override fun onCleared() {
+        prefs.unregisterOnSharedPreferenceChangeListener(workPrefListener)
+        super.onCleared()
+    }
 
     fun requestWorkSources(keys: Set<String>) {
         if (keys.isEmpty() || keys == workRequested) return
@@ -114,14 +124,15 @@ class KidsShelfActionsViewModel @Inject constructor(
         workJob?.cancel()
         // Revize P2: přechodná chyba serveru → zkusit znovu samo (obrazovka se jinak znovu neptá).
         workJob = viewModelScope.launch {
-            for (attempt in 0 until 5) {
+            // Revize P2: zkoušet, dokud server neodpoví (po 5 pokusech už jen 1× za 2 min); nové klíče job zruší.
+            var attempt = 0
+            while (true) {
                 val ok = runCatching {
                     _workSources.value = com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.fetch(prefs, sourcesRepo, keys)
                 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Timber.w(it, "[kids] karty děl") }.isSuccess
                 if (ok) return@launch
-                kotlinx.coroutines.delay(15_000L * (attempt + 1))
+                kotlinx.coroutines.delay(minOf(15_000L * ++attempt, 120_000L))
             }
-            workRequested = emptySet()
         }
     }
 

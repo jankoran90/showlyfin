@@ -11,7 +11,7 @@ import com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef
  * v Poslechu zůstane i offline — plní ji obrazovka Poslechu i synchronizace na pozadí ([KidsOfflineSync]).
  */
 object KidsWorkCache {
-    private const val PREF = "kids_work_sources"
+    const val PREF = "kids_work_sources"
 
     fun load(prefs: SharedPreferences): Map<String, PodcastSource> =
         prefs.getString(PREF, null).orEmpty().lines().mapNotNull { line ->
