@@ -568,9 +568,18 @@ class HomeViewModel @Inject constructor(
             val slug = SeriesResolver.seriesSlug(seriesRules, src.key, src.title, ep.title, ep.seriesTitle)
             return slug != null && slug in kidsSeriesSlugs[src.key].orEmpty()
         }
-        val relevant = sourcesRepo.sources.value
+        val subscribed = sourcesRepo.sources.value
             .filter { it.type in neededTypes }
             .filter { kidsKeys == null || it.key in kidsKeys || it.key in kidsSeriesSlugs || it.key in kidsEpisodeIds }
+        // User 2026-12-16 („kluk nevidí na Domů rozposlouchané ty nové"): díla z Matyho police (Hry a četba,
+        // `youtube:ytkniha:…`) nejsou mezi odebíranými zdroji → Domů je nehledalo. Zdroj z kopie karet (KidsWorkCache).
+        val workSources = if (kidsKeys == null) emptyList() else {
+            val have = subscribed.mapTo(HashSet()) { it.key }
+            com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.load(prefs)
+                .filter { (k, src) -> k in kidsKeys && KidsSourceAccess.isWorkKey(k) && k !in have && src.type in neededTypes }
+                .values.toList()
+        }
+        val relevant = subscribed + workSources
         val byKey = coroutineScope {
             relevant
                 .map { src -> async { src to runCatching { sourcesRepo.loadEpisodes(src) }.getOrDefault(emptyList()) } }

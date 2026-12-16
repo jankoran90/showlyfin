@@ -57,7 +57,8 @@ internal sealed interface LibraryCard {
 
     data class Plain(val source: com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource, val key: String) : LibraryCard {
         override val sortTitle get() = source.title
-        override val itemKey get() = "src:${source.id}"
+        // Díla z Matyho police (KidsWorkCache) mají id "" → 2 díla = stejný klíč → pád LazyGrid (2026-12-16).
+        override val itemKey get() = "src:${source.id.ifBlank { key }}"
         override val hideKeys get() = setOf(key)
     }
 
