@@ -78,6 +78,7 @@ class AudiobookPlayerService : MediaLibraryService() {
     /** AMPHORA F5: záložky (dvojklik sluchátek, tlačítko a karta v Autě) + karty Auta z Nastavení. */
     @Inject lateinit var bookmarkStore: com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarkStore
     @Inject lateinit var autoTabs: AutoTabsPrefs
+    @Inject lateinit var localSwap: LocalSourceSwap   // stažený díl ze souboru i po startu streamem
     /** Revize F8: statistiky poslechu tikají ve spojení appky — služba ho připojí i při startu z Auta. */
     @Inject lateinit var playerConnection: dagger.Lazy<com.github.jankoran90.showlyfin.feature.listen.player.AudiobookPlayerConnection>
 
@@ -189,6 +190,7 @@ class AudiobookPlayerService : MediaLibraryService() {
                 notifyListenWidget()
             }
         })
+        exo.addListener(localSwap.listener(exo))
         player = exo
         session = MediaLibrarySession.Builder(this, exo, librarySessionCallback)
             .apply { contentActivityPendingIntent()?.let { setSessionActivity(it) } }
