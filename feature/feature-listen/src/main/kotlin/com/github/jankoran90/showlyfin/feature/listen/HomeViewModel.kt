@@ -349,6 +349,15 @@ class HomeViewModel @Inject constructor(
      * nerefreshuje na každou drobnou změnu configu (na rozdíl od [ListenViewModel] Domů nesleduje
      * knihovní whitelist/creds, jen KDO je aktivní).
      */
+    private val workCacheListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+        if (k == com.github.jankoran90.showlyfin.feature.listen.kids.KidsWorkCache.PREF) refresh()
+    }
+
+    override fun onCleared() {
+        prefs.unregisterOnSharedPreferenceChangeListener(workCacheListener)
+        super.onCleared()
+    }
+
     init {
         viewModelScope.launch {
             refreshRequests.debounce(300).collect { doRefresh() }
@@ -359,6 +368,9 @@ class HomeViewModel @Inject constructor(
             .distinctUntilChanged()
             .onEach { refresh() }
             .launchIn(viewModelScope)
+
+        // Revize 2026-12-16: karta díla z Matyho police se uloží později (Poslech / KidsOfflineSync) → Domů znovu.
+        prefs.registerOnSharedPreferenceChangeListener(workCacheListener)
 
         /**
          * User (2026-08-16 14:57, „poslouchám podcast Cukrfree, na Domů neskočí okamžitě, musím
@@ -582,7 +594,8 @@ class HomeViewModel @Inject constructor(
         val relevant = subscribed + workSources
         val byKey = coroutineScope {
             relevant
-                .map { src -> async { src to runCatching { sourcesRepo.loadEpisodes(src) }.getOrDefault(emptyList()) } }
+                // Dílo (Hry a četba) celé — rozposlouchaný díl může být za oknem 50 (revize 2026-12-16).
+                .map { src -> async { src to runCatching { sourcesRepo.loadEpisodes(src, limit = if (src in workSources) 500 else 50) }.getOrDefault(emptyList()) } }
                 .awaitAll()
         }.fold(HashMap<String, Pair<SourceEpisode, PodcastSource>>()) { acc, (src, episodes) ->
             episodes.filter { kidsAllowed(src, it) }.forEach { ep -> ep.resumeKey?.let { acc[it] = ep to src } }
