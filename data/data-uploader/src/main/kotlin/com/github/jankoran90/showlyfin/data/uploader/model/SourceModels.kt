@@ -148,7 +148,10 @@ data class SavedWorksCardsResponse(@SerializedName("karty") val cards: List<Sour
 data class BrowseCategoryResponse(
     val title: String = "",
     @SerializedName("zanry") val genres: List<BrowseFacet> = emptyList(),
-    @SerializedName("porady") val shows: List<BrowseFacet> = emptyList(),
+    /** Témata (rodina, válka, Vánoce…) — nahradila „Pořad“ (user 2026-12-16 09:25). */
+    @SerializedName("temata") val topics: List<BrowseFacet> = emptyList(),
+    /** Desetiletí nahrávky „1980–89“ (user 2026-12-16 09:29). */
+    @SerializedName("dekady") val decades: List<BrowseFacet> = emptyList(),
     /** U herce: díla po kategoriích (Rozhlasové hry 12, Četba 3…). */
     @SerializedName("kategorie") val categories: List<BrowseFacet> = emptyList(),
     @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),

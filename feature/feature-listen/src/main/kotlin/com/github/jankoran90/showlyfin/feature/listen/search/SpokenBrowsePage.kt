@@ -64,7 +64,9 @@ fun SpokenBrowsePage(
         SpokenCategoryContent(
             state = state,
             onGenre = viewModel::setGenre,
-            onShow = viewModel::setShow,
+            onTopic = viewModel::setTopic,
+            onDecade = viewModel::setDecade,
+            onYears = viewModel::setYears,
             onActor = viewModel::setActor,
             onKind = viewModel::setKind,
             onSort = viewModel::setSort,

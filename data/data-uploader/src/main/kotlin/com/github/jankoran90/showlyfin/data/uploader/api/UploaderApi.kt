@@ -1200,13 +1200,16 @@ internal class UploaderApi(
     }
 
     override suspend fun browseCategory(
-        baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
-        actor: String?, category: String?, kids: Boolean,
+        baseUrl: String, sessionCookie: String, id: String, genre: String?, topic: String?, query: String?, sort: String,
+        actor: String?, category: String?, kids: Boolean, decade: String?, yearFrom: Int?, yearTo: Int?,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val params = buildList {
             if (!genre.isNullOrBlank()) add("zanr=${enc(genre)}")
-            if (!show.isNullOrBlank()) add("porad=${enc(show)}")
+            if (!topic.isNullOrBlank()) add("tema=${enc(topic)}")
+            if (!decade.isNullOrBlank()) add("dekada=${enc(decade)}")
+            if (yearFrom != null) add("od=$yearFrom")
+            if (yearTo != null) add("do=$yearTo")
             if (!query.isNullOrBlank()) add("q=${enc(query)}")
             if (!actor.isNullOrBlank()) add("herec=${enc(actor)}")
             if (!category.isNullOrBlank()) add("kat=${enc(category)}")

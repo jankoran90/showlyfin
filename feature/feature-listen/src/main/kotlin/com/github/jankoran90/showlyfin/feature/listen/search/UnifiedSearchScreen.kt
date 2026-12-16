@@ -225,7 +225,9 @@ fun UnifiedSearchScreen(
             inCategory -> SpokenCategoryContent(
                 state = browseCatState,
                 onGenre = browseVm::setGenre,
-                onShow = browseVm::setShow,
+                onTopic = browseVm::setTopic,
+                onDecade = browseVm::setDecade,
+                onYears = browseVm::setYears,
                 onActor = browseVm::setActor,
                 onKind = browseVm::setKind,
                 onSort = browseVm::setSort,

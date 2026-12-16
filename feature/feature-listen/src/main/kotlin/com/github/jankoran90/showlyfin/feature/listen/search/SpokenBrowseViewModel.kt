@@ -21,7 +21,7 @@ import javax.inject.Inject
 /**
  * Hledat › Procházet (user 2026-12-14 18:43: „hledání by mohlo být rovnou seznam kategorií … vyhledávací lišta
  * nahoře funguje zároveň jako fulltext té kategorie nebo podkategorie“). Kategorie mluveného slova z Českého
- * rozhlasu (`/api/prochazet`), uvnitř kategorie podsekce žánr / pořad, řazení a hledání jen v ní (server `q`).
+ * rozhlasu (`/api/prochazet`), uvnitř kategorie filtry žánr / téma / herec, řazení a hledání jen v ní (server `q`).
  */
 @HiltViewModel
 class SpokenBrowseViewModel @Inject constructor(
@@ -44,7 +44,13 @@ class SpokenBrowseViewModel @Inject constructor(
         val id: String? = null,
         val title: String = "",
         val genre: String? = null,
-        val show: String? = null,
+        /** Téma (nahradilo „Pořad“, user 2026-12-16). */
+        val topic: String? = null,
+        /** Desetiletí nahrávky „1980–89“. */
+        val decade: String? = null,
+        /** Konkrétní rok (od = do) nebo rozsah let (user 09:30 „konkrétně a rozsah“); vylučuje [decade]. */
+        val yearFrom: Int? = null,
+        val yearTo: Int? = null,
         val actor: String? = null,
         /** U herce: zvolená kategorie (Rozhlasové hry, Četba…). */
         val kind: String? = null,
@@ -53,7 +59,8 @@ class SpokenBrowseViewModel @Inject constructor(
         val loading: Boolean = false,
         val failed: Boolean = false,
         val genres: List<BrowseFacet> = emptyList(),
-        val shows: List<BrowseFacet> = emptyList(),
+        val topics: List<BrowseFacet> = emptyList(),
+        val decades: List<BrowseFacet> = emptyList(),
         val actors: List<BrowseFacet> = emptyList(),
         val kinds: List<BrowseFacet> = emptyList(),
         val results: List<SourceSearchResult> = emptyList(),
@@ -151,7 +158,9 @@ class SpokenBrowseViewModel @Inject constructor(
     }
 
     fun setGenre(g: String?) { _category.update { it.copy(genre = g) }; reload(0) }
-    fun setShow(s: String?) { _category.update { it.copy(show = s) }; reload(0) }
+    fun setTopic(t: String?) { _category.update { it.copy(topic = t) }; reload(0) }
+    fun setDecade(d: String?) { _category.update { it.copy(decade = d, yearFrom = null, yearTo = null) }; reload(0) }
+    fun setYears(from: Int?, to: Int?) { _category.update { it.copy(decade = null, yearFrom = from, yearTo = to) }; reload(0) }
     fun setActor(a: String?) { _category.update { it.copy(actor = a) }; reload(0) }
     fun setKind(k: String?) { _category.update { it.copy(kind = k) }; reload(0) }
     fun setSort(s: BrowseSort) { _category.update { it.copy(sort = s) }; reload(0) }
@@ -166,14 +175,15 @@ class SpokenBrowseViewModel @Inject constructor(
             val c = _category.value
             try {
                 val r = repo.browseSpokenCategory(
-                    id = id, genre = c.genre, show = c.show,
+                    id = id, genre = c.genre, topic = c.topic,
                     query = c.query.trim().takeIf { it.length >= 2 }, sort = c.sort.server,
-                    actor = c.actor, category = c.kind, kids = kids,
+                    actor = c.actor, category = c.kind, kids = kids, decade = c.decade,
+                    yearFrom = c.yearFrom, yearTo = c.yearTo,
                 )
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = r.title.ifBlank { it.title },
-                        genres = r.genres, shows = r.shows, actors = r.actors, kinds = r.categories, results = r.results,
+                        genres = r.genres, topics = r.topics, decades = r.decades, actors = r.actors, kinds = r.categories, results = r.results,
                         audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
                     )
                 }
@@ -200,5 +210,7 @@ class SpokenBrowseViewModel @Inject constructor(
 
 /** Řazení děl v kategorii (server `razeni`). */
 enum class BrowseSort(val label: String, val server: String) {
-    NEW("Nejnovější", "nove"), ABC("A–Z", "abc"), SHORT("Nejkratší", "kratke"),
+    // Pořadí a názvy podle toho, co katalog umí (user 2026-12-16 09:30): přidání, rok nahrávky, název, délka.
+    NEW("Nově přidané", "nove"), YEAR_NEW("Nejnovější nahrávky", "rok_novy"), YEAR_OLD("Nejstarší nahrávky", "rok_stary"),
+    ABC("A–Z", "abc"), SHORT("Nejkratší", "kratke"), LONG("Nejdelší", "dlouhe"),
 }

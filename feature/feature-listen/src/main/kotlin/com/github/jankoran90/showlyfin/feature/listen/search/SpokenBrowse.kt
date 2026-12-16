@@ -150,12 +150,14 @@ internal fun SpokenBrowseHome(
     }
 }
 
-/** Jedna kategorie: podsekce (žánr, pořad), řazení a díla v mřížce po třech. */
+/** Jedna kategorie: lišta filtrů ([SpokenFilterBar]) a díla v mřížce. */
 @Composable
 internal fun SpokenCategoryContent(
     state: SpokenBrowseViewModel.Category,
     onGenre: (String?) -> Unit,
-    onShow: (String?) -> Unit,
+    onTopic: (String?) -> Unit,
+    onDecade: (String?) -> Unit,
+    onYears: (Int?, Int?) -> Unit,
     onActor: (String?) -> Unit,
     onKind: (String?) -> Unit,
     onSort: (BrowseSort) -> Unit,
@@ -179,28 +181,7 @@ internal fun SpokenCategoryContent(
                 Modifier.padding(horizontal = Spacing.s),
             )
         }
-        if (state.kinds.isNotEmpty()) item(key = "kinds") { FacetChips("Kategorie", state.kinds, state.kind, onKind) }
-        if (state.genres.isNotEmpty()) item(key = "genres") { FacetChips("Žánr", state.genres, state.genre, onGenre) }
-        if (state.shows.isNotEmpty()) item(key = "shows") { FacetChips("Pořad", state.shows, state.show, onShow) }
-        if (state.actors.isNotEmpty()) item(key = "actors") { FacetChips("Hrají", state.actors, state.actor, onActor) }
-        item(key = "sort") {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.l, vertical = Spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrowseSort.entries.forEach { s ->
-                    FilterChip(selected = state.sort == s, onClick = { onSort(s) }, label = { Text(s.label) })
-                }
-                if (state.loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
-                else if (state.results.isNotEmpty()) Text(
-                    "${state.results.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        item(key = "filters") { SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort) }
         when {
             state.failed && state.results.isEmpty() -> item(key = "failed") {
                 Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {
@@ -228,26 +209,6 @@ internal fun SpokenCategoryContent(
         modifier = Modifier.align(Alignment.BottomEnd)
             .padding(end = Spacing.l, bottom = Spacing.miniPlayerReserve + Spacing.s),
     ) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Nahoru") }
-    }
-}
-
-/** Řádek podsekcí: „Vše“ + podsekce s počtem; znovu klep na zvolenou ji zruší. */
-@Composable
-private fun FacetChips(label: String, facets: List<BrowseFacet>, selected: String?, onSelect: (String?) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Vše") })
-        facets.forEach { f ->
-            FilterChip(
-                selected = selected == f.title,
-                onClick = { onSelect(if (selected == f.title) null else f.title) },
-                label = { Text("${f.title} ${f.count}") },
-            )
-        }
     }
 }
 

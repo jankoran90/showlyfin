@@ -313,8 +313,9 @@ interface UploaderRemoteDataSource {
     /** Díla kategorie (nebo herce `herec:<jméno>`); [genre]/[show]/[actor]/[category] = podsekce,
      *  [query] = fulltext v kategorii, [sort] = nove|abc|kratke. */
     suspend fun browseCategory(
-        baseUrl: String, sessionCookie: String, id: String, genre: String?, show: String?, query: String?, sort: String,
-        actor: String? = null, category: String? = null, kids: Boolean = false,
+        baseUrl: String, sessionCookie: String, id: String, genre: String?, topic: String?, query: String?, sort: String,
+        actor: String? = null, category: String? = null, kids: Boolean = false, decade: String? = null,
+        yearFrom: Int? = null, yearTo: Int? = null,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
 
