@@ -66,12 +66,17 @@ class SavedWorksViewModel @Inject constructor(
                 .orEmpty().filter { com.github.jankoran90.showlyfin.feature.listen.KidsSourceAccess.isWorkKey(it) }.reversed()
         }
         .distinctUntilChanged()
+    private val matyTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Znovu načíst Matyho polici (otevření záložky; po výpadku sítě — revize P2). */
+    fun refreshMaty() { matyTick.value++ }
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val matyWorks: kotlinx.coroutines.flow.StateFlow<List<SourceSearchResult>> = matyKeys
+    val matyWorks: kotlinx.coroutines.flow.StateFlow<List<SourceSearchResult>> = kotlinx.coroutines.flow.combine(matyKeys, matyTick) { k, _ -> k }
         .mapLatest { keys ->
-            if (keys.isEmpty()) emptyList()
-            else runCatching { sources.browseCards(keys.map { com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef(it.substringAfter(':'), "") }) }
-                .getOrNull().orEmpty().filterNotNull()
+            // Po dávkách 200 jako SavedWorksStore.refreshFromServer (limit serveru, revize P2).
+            keys.chunked(200).flatMap { part ->
+                runCatching { sources.browseCards(part.map { com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef(it.substringAfter(':'), "") }) }
+                    .getOrNull().orEmpty().filterNotNull()
+            }
         }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
@@ -138,7 +143,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val works by vm.works.collectAsStateWithLifecycle()
     val maty by vm.matyWorks.collectAsStateWithLifecycle()
-    LaunchedEffect(vm, works.isNotEmpty()) { vm.refresh() }
+    LaunchedEffect(vm, works.isNotEmpty()) { vm.refresh(); vm.refreshMaty() }
     val toggle = rememberWorkSaver()
     val ctx = LocalContext.current
     val columns = remember { SearchPrefs.browseColumns(ctx) }
@@ -166,6 +171,8 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
         }
         return
     }
+    // Police se vyprázdnila (synchronizace z jiného zařízení) → zpět na Vše (revize P2).
+    LaunchedEffect(maty.isEmpty()) { if (maty.isEmpty() && filter == MATY) filter = null }
     val hasBoth = works.any { it.kat == SavedWorksStore.KAT_HRY } && works.any { it.kat == SavedWorksStore.KAT_HUMOR }
     // „Maty“ = co má Maty na polici (jen k prohlížení a poslechu; odebírá se v Matyho polici, ne tady).
     val shown = when {
