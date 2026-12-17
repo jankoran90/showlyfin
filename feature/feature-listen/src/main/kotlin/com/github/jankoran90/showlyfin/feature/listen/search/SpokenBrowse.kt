@@ -169,6 +169,8 @@ internal fun SpokenCategoryContent(
     onOpenAudioteka: ((com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook) -> Unit)? = null,
     autoSheet: String? = null,
     onAutoSheet: () -> Unit = {},
+    /** Přepínač „Pro děti“ (null = neukazovat, dětský profil). */
+    onForKids: ((Boolean) -> Unit)? = null,
 ) {
     val columns = browseGridColumns()
     val ctx = LocalContext.current
@@ -186,7 +188,7 @@ internal fun SpokenCategoryContent(
             )
         }
         item(key = "filters") {
-            SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort, autoSheet, onAutoSheet)
+            SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort, autoSheet, onAutoSheet, onForKids)
         }
         when {
             state.failed && state.results.isEmpty() -> item(key = "failed") {

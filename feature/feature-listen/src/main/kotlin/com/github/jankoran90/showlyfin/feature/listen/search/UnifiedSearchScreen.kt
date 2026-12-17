@@ -236,6 +236,7 @@ fun UnifiedSearchScreen(
                 onRetry = browseVm::retry,
                 autoSheet = autoSheet,
                 onAutoSheet = { autoSheet = null },
+                onForKids = if (browseVm.kids) null else browseVm::setForKids,
             )
             showBrowse && q.isEmpty() -> SpokenBrowseHome(
                 home = browseHome,

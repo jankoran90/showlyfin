@@ -73,6 +73,7 @@ fun SpokenBrowsePage(
             onOpenWork = onOpenWork,
             onRetry = viewModel::retry,
             onOpenAudioteka = if (kids) null else onOpenAudioteka,
+            onForKids = if (kids) null else viewModel::setForKids,
         )
     }
 }

@@ -57,10 +57,15 @@ internal fun SpokenFilterBar(
     /** Výběr, který se má otevřít sám (klep na lištu na hlavní Hledat, [SpokenHomeFilterBar]), až se načtou volby. */
     autoSheet: String? = null,
     onAutoSheet: () -> Unit = {},
+    /** Přepínač „Pro děti“ (user 2026-12-17); null = neukazovat (dětský profil). */
+    onForKids: ((Boolean) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(autoSheet, state.loading) {
-        if (autoSheet != null && !state.loading) { open = autoSheet; onAutoSheet() }
+        if (autoSheet != null && !state.loading) {
+            if (autoSheet == KIDS_PICK) onForKids?.invoke(true) else open = autoSheet
+            onAutoSheet()
+        }
     }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -75,21 +80,28 @@ internal fun SpokenFilterBar(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (state.kinds.isNotEmpty() || state.kind != null) FilterDrop("Kategorie", state.kind) { open = "kat" }
-        if (state.genres.isNotEmpty() || state.genre != null) FilterDrop("Žánr", state.genre) { open = "zanr" }
-        if (state.topics.isNotEmpty() || state.topic != null) FilterDrop("Téma", state.topic) { open = "tema" }
-        if (state.actors.isNotEmpty() || state.actor != null) FilterDrop("Hrají", state.actor) { open = "herec" }
+        // „Pro děti“ jako samostatný přepínač — kombinuje se s žánry (user 17. 12. „nepřijít o kombinaci žánrů“).
+        if (onForKids != null && (state.forKids || state.forKidsCount > 0)) FilterChip(
+            selected = state.forKids,
+            onClick = { onForKids(!state.forKids) },
+            label = { Text(if (state.forKids) "Pro děti" else "Pro děti ${state.forKidsCount}", maxLines = 1) },
+            leadingIcon = kidsCheck(state.forKids),
+        )
+        if (state.kinds.isNotEmpty() || state.kind != null) FilterDrop("Kategorie", multiLabel(state.kind)) { open = "kat" }
+        if (state.genres.isNotEmpty() || state.genre != null) FilterDrop("Žánr", multiLabel(state.genre)) { open = "zanr" }
+        if (state.topics.isNotEmpty() || state.topic != null) FilterDrop("Téma", multiLabel(state.topic)) { open = "tema" }
+        if (state.actors.isNotEmpty() || state.actor != null) FilterDrop("Hrají", multiLabel(state.actor)) { open = "herec" }
         val years = yearsLabel(state.yearFrom, state.yearTo)
         if (state.decades.isNotEmpty() || state.decade != null || years != null)
-            FilterDrop("Období", state.decade ?: years) { open = "dekada" }
+            FilterDrop("Období", multiLabel(state.decade) ?: years) { open = "dekada" }
         FilterDrop(state.sort.label, null, highlight = false) { open = "sort" }
     }
     when (open) {
-        "kat" -> FacetSheet("Kategorie", state.kinds, state.kind, { open = null }, onKind)
-        "zanr" -> FacetSheet("Žánr", state.genres, state.genre, { open = null }, onGenre)
-        "tema" -> FacetSheet("Téma", state.topics, state.topic, { open = null }, onTopic)
-        "herec" -> FacetSheet("Hrají", state.actors, state.actor, { open = null }, onActor)
-        "dekada" -> FacetSheet("Období", state.decades, state.decade, { open = null }, onDecade, footer = { close ->
+        "kat" -> FacetSheet("Kategorie", state.kinds, state.kind, { open = null }, onKind, multi = true)
+        "zanr" -> FacetSheet("Žánr", state.genres, state.genre, { open = null }, onGenre, multi = true)
+        "tema" -> FacetSheet("Téma", state.topics, state.topic, { open = null }, onTopic, multi = true)
+        "herec" -> FacetSheet("Hrají", state.actors, state.actor, { open = null }, onActor, multi = true)
+        "dekada" -> FacetSheet("Období", state.decades, state.decade, { open = null }, onDecade, multi = true, footer = { close ->
             YearRange(state.yearFrom, state.yearTo) { f, t -> onYears(f, t); close() }
         })
         "sort" -> FacetSheet(
@@ -113,7 +125,7 @@ internal fun SpokenHomeFilterBar(onPick: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf("kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
+        listOf(KIDS_PICK to "Pro děti", "kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
             "sort" to "Řazení").forEach { (id, label) -> FilterDrop(label, null, highlight = false) { onPick(id) } }
     }
 }
@@ -129,7 +141,23 @@ private fun FilterDrop(label: String, value: String?, highlight: Boolean = true,
     )
 }
 
-/** Výběr zespodu: „Vše“ + volby s počtem; zvolená má fajfku. */
+private fun kidsCheck(on: Boolean): (@Composable () -> Unit)? =
+    if (on) { { Icon(Icons.Rounded.Check, contentDescription = null) } } else null
+
+/** Klep na „Pro děti“ v liště hlavní Hledat: otevře všechna díla se zapnutým přepínačem (ne výběr). */
+internal const val KIDS_PICK = "deti"
+
+/** Víc hodnot jedné fasety (user 2026-12-17 „multiple values from same filter“): server bere „A|B“ = A nebo B. */
+private const val SEP = "|"
+
+private fun splitMulti(v: String?): List<String> = v?.split(SEP)?.filter { it.isNotBlank() }.orEmpty()
+
+/** „Krimi“, „Krimi + 2“; null = nic nevybráno. */
+private fun multiLabel(v: String?): String? = splitMulti(v).let { l ->
+    when (l.size) { 0 -> null; 1 -> l[0]; else -> "${l[0]} + ${l.size - 1}" }
+}
+
+/** Výběr zespodu: „Vše“ + volby s počtem; zvolená má fajfku. [multi] = klep přidá / odebere a výběr zůstane otevřený. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FacetSheet(
@@ -139,8 +167,10 @@ private fun FacetSheet(
     onDismiss: () -> Unit,
     onSelect: (String?) -> Unit,
     allowAll: Boolean = true,
+    multi: Boolean = false,
     footer: (@Composable (close: () -> Unit) -> Unit)? = null,
 ) {
+    val chosen = if (multi) splitMulti(selected) else listOfNotNull(selected)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = facets.size < 12)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Text(
@@ -149,12 +179,18 @@ private fun FacetSheet(
             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
         )
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xl)) {
-            if (allowAll) item(key = "all") { FacetRow("Vše", null, selected == null) { onSelect(null); onDismiss() } }
-            // Zvolená hodnota, která s ostatními filtry už nic nemá, zůstane vidět (ať jde zrušit).
-            val list = if (selected != null && allowAll && facets.none { it.title == selected })
-                listOf(BrowseFacet(selected, 0)) + facets else facets
+            if (allowAll) item(key = "all") { FacetRow("Vše", null, chosen.isEmpty()) { onSelect(null); onDismiss() } }
+            // Zvolené hodnoty, které s ostatními filtry už nic nemají, zůstanou vidět (ať jdou zrušit).
+            val missing = if (allowAll) chosen.filter { c -> facets.none { it.title == c } } else emptyList()
+            val list = missing.map { BrowseFacet(it, 0) } + facets
             items(list, key = { "f" + it.title }) { f ->
-                FacetRow(f.title, f.count.takeIf { it > 0 }, selected == f.title) { onSelect(f.title); onDismiss() }
+                val on = f.title in chosen
+                FacetRow(f.title, f.count.takeIf { it > 0 }, on) {
+                    if (multi) {
+                        val next = if (on) chosen - f.title else chosen + f.title
+                        onSelect(next.joinToString(SEP).ifEmpty { null })
+                    } else { onSelect(f.title); onDismiss() }
+                }
             }
             if (footer != null) item(key = "footer") { footer(onDismiss) }
         }

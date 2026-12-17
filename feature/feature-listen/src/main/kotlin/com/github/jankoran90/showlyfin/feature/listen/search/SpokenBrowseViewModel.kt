@@ -54,6 +54,9 @@ class SpokenBrowseViewModel @Inject constructor(
         val actor: String? = null,
         /** U herce: zvolená kategorie (Rozhlasové hry, Četba…). */
         val kind: String? = null,
+        /** Přepínač „Pro děti“ (user 2026-12-17) — kombinuje se s žánry; [forKidsCount] = kolik děl by ukázal. */
+        val forKids: Boolean = false,
+        val forKidsCount: Int = 0,
         val query: String = "",
         val sort: BrowseSort = BrowseSort.NEW,
         val loading: Boolean = false,
@@ -163,6 +166,7 @@ class SpokenBrowseViewModel @Inject constructor(
     fun setYears(from: Int?, to: Int?) { _category.update { it.copy(decade = null, yearFrom = from, yearTo = to) }; reload(0) }
     fun setActor(a: String?) { _category.update { it.copy(actor = a) }; reload(0) }
     fun setKind(k: String?) { _category.update { it.copy(kind = k) }; reload(0) }
+    fun setForKids(v: Boolean) { _category.update { it.copy(forKids = v) }; reload(0) }
     fun setSort(s: BrowseSort) { _category.update { it.copy(sort = s) }; reload(0) }
     fun retry() = reload(0)
 
@@ -178,12 +182,13 @@ class SpokenBrowseViewModel @Inject constructor(
                     id = id, genre = c.genre, topic = c.topic,
                     query = c.query.trim().takeIf { it.length >= 2 }, sort = c.sort.server,
                     actor = c.actor, category = c.kind, kids = kids, decade = c.decade,
-                    yearFrom = c.yearFrom, yearTo = c.yearTo,
+                    yearFrom = c.yearFrom, yearTo = c.yearTo, forKids = c.forKids && !kids,
                 )
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = r.title.ifBlank { it.title },
                         genres = r.genres, topics = r.topics, decades = r.decades, actors = r.actors, kinds = r.categories, results = r.results,
+                        forKidsCount = r.forKidsCount,
                         audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
                     )
                 }

@@ -315,7 +315,7 @@ interface UploaderRemoteDataSource {
     suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, topic: String?, query: String?, sort: String,
         actor: String? = null, category: String? = null, kids: Boolean = false, decade: String? = null,
-        yearFrom: Int? = null, yearTo: Int? = null,
+        yearFrom: Int? = null, yearTo: Int? = null, forKids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse
 
 

@@ -1201,7 +1201,7 @@ internal class UploaderApi(
 
     override suspend fun browseCategory(
         baseUrl: String, sessionCookie: String, id: String, genre: String?, topic: String?, query: String?, sort: String,
-        actor: String?, category: String?, kids: Boolean, decade: String?, yearFrom: Int?, yearTo: Int?,
+        actor: String?, category: String?, kids: Boolean, decade: String?, yearFrom: Int?, yearTo: Int?, forKids: Boolean,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val params = buildList {
@@ -1214,6 +1214,7 @@ internal class UploaderApi(
             if (!actor.isNullOrBlank()) add("herec=${enc(actor)}")
             if (!category.isNullOrBlank()) add("kat=${enc(category)}")
             if (kids) add("deti=true")
+            if (forKids) add("prodeti=true")
             add("razeni=${enc(sort)}")
         }.joinToString("&")
         // Jméno herce v cestě: mezera jako %20 (URLEncoder dává „+", které by server nechal jako plus).

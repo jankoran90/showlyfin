@@ -153,9 +153,9 @@ class PodcastSourcesRepository @Inject constructor(
     suspend fun browseSpokenCategory(
         id: String, genre: String? = null, topic: String? = null, query: String? = null, sort: String = "nove",
         actor: String? = null, category: String? = null, kids: Boolean = false, decade: String? = null,
-        yearFrom: Int? = null, yearTo: Int? = null,
+        yearFrom: Int? = null, yearTo: Int? = null, forKids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategoryResponse =
-        remote.browseCategory(baseUrl, cookie, id, genre, topic, query, sort, actor, category, kids, decade, yearFrom, yearTo).let { r ->
+        remote.browseCategory(baseUrl, cookie, id, genre, topic, query, sort, actor, category, kids, decade, yearFrom, yearTo, forKids).let { r ->
             r.copy(results = r.results.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) })
         }
 

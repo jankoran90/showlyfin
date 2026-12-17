@@ -155,6 +155,8 @@ data class BrowseCategoryResponse(
     /** U herce: díla po kategoriích (Rozhlasové hry 12, Četba 3…). */
     @SerializedName("kategorie") val categories: List<BrowseFacet> = emptyList(),
     @SerializedName("herci") val actors: List<BrowseFacet> = emptyList(),
+    /** Počet děl „Pro děti“ při ostatních filtrech (user 2026-12-17). */
+    @SerializedName("pro_deti") val forKidsCount: Int = 0,
     val results: List<SourceSearchResult> = emptyList(),
     /** Stránka herce / autora: jeho knihy v Audiotéce (napojení Audioteky na katalog, user 2026-12-14 18:58). */
     @SerializedName("audioteka") val audioteka: List<BrowseAtBook> = emptyList(),
