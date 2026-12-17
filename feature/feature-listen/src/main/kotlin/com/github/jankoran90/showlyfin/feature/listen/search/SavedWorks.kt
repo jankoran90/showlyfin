@@ -36,6 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.jankoran90.showlyfin.core.ui.CoverCard
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
@@ -45,8 +50,30 @@ import javax.inject.Inject
 
 /** Přístup k [SavedWorksStore] z obrazovek (karty Procházet, detail díla, záložka Hry a humor). */
 @HiltViewModel
-class SavedWorksViewModel @Inject constructor(private val store: SavedWorksStore) : ViewModel() {
+class SavedWorksViewModel @Inject constructor(
+    private val store: SavedWorksStore,
+    profiles: com.github.jankoran90.showlyfin.core.data.ProfileRepository,
+    private val sources: com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository,
+) : ViewModel() {
     val works = store.works
+
+    /** Díla z Matyho police (Hry a četba, klíče `typ:ytkniha:…` / `typ:cro:…` v configu dětského profilu),
+     *  naposled přidané první — user 2026-12-17 „já ani Nela nevidíme Matyho pohádky, hry přidané přes Matyho polici“. */
+    private val matyKeys = profiles.observeAll()
+        .map { all ->
+            all.firstOrNull { !it.isAdmin }
+                ?.let { com.github.jankoran90.showlyfin.core.domain.ProfileConfig.fromJson(it.configJson).visibleForKidsSourceKeys }
+                .orEmpty().filter { com.github.jankoran90.showlyfin.feature.listen.KidsSourceAccess.isWorkKey(it) }.reversed()
+        }
+        .distinctUntilChanged()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val matyWorks: kotlinx.coroutines.flow.StateFlow<List<SourceSearchResult>> = matyKeys
+        .mapLatest { keys ->
+            if (keys.isEmpty()) emptyList()
+            else runCatching { sources.browseCards(keys.map { com.github.jankoran90.showlyfin.data.uploader.model.SavedWorkRef(it.substringAfter(':'), "") }) }
+                .getOrNull().orEmpty().filterNotNull()
+        }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
     val kids get() = store.kids
     fun refresh() = store.refreshFromServer()
@@ -104,10 +131,13 @@ fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
  * Záložka Domů › Hry a humor: uložené rozhlasové hry a humor v mřížce, nahoře Vše · Hry · Humor.
  * Ťuk = detail díla, podržení = odebrat z knihovny (s potvrzením). Počet sloupců jako Procházet (Nastavení › Hledání).
  */
+private const val MATY = "maty"
+
 @Composable
 fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifier = Modifier) {
     val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val works by vm.works.collectAsStateWithLifecycle()
+    val maty by vm.matyWorks.collectAsStateWithLifecycle()
     LaunchedEffect(vm, works.isNotEmpty()) { vm.refresh() }
     val toggle = rememberWorkSaver()
     val ctx = LocalContext.current
@@ -124,7 +154,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Ponechat") } },
         )
     }
-    if (works.isEmpty()) {
+    if (works.isEmpty() && maty.isEmpty()) {
         Box(modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
             Text(
                 "Zatím tu nic není. Rozhlasovou hru nebo humor uložíš v Hledat › Procházet podržením karty, " +
@@ -137,14 +167,25 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
         return
     }
     val hasBoth = works.any { it.kat == SavedWorksStore.KAT_HRY } && works.any { it.kat == SavedWorksStore.KAT_HUMOR }
-    val shown = if (filter == null || !hasBoth) works else works.filter { it.kat == filter }
+    // „Maty“ = co má Maty na polici (jen k prohlížení a poslechu; odebírá se v Matyho polici, ne tady).
+    val shown = when {
+        filter == MATY -> maty
+        filter == null && works.isEmpty() -> maty
+        filter == null || !hasBoth -> works
+        else -> works.filter { it.kat == filter }
+    }
+    val chips = buildList {
+        add(null to "Vše")
+        if (hasBoth) { add(SavedWorksStore.KAT_HRY to "Hry"); add(SavedWorksStore.KAT_HUMOR to "Humor") }
+        if (maty.isNotEmpty()) add(MATY to "Maty ${maty.size}")
+    }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
-        if (hasBoth) item(key = "filter") {
+        if (chips.size > 1) item(key = "filter") {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
-                listOf(null to "Vše", SavedWorksStore.KAT_HRY to "Hry", SavedWorksStore.KAT_HUMOR to "Humor").forEach { (k, label) ->
+                chips.forEach { (k, label) ->
                     FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
                 }
             }
@@ -156,7 +197,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
                         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
                         imageUrl = w.thumbnail,
                         onClick = { onOpenWork(w) },
-                        onLongClick = { if (toggle != null) removing = w },
+                        onLongClick = { if (toggle != null && filter != MATY && works.isNotEmpty()) removing = w },
                         modifier = m,
                         placeholder = Icons.Rounded.TheaterComedy,
                         titleLines = if (columns == 2) 3 else 2,
