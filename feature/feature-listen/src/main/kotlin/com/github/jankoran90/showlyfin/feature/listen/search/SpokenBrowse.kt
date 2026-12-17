@@ -65,9 +65,11 @@ internal fun SpokenBrowseHome(
     onOpenActors: () -> Unit,
     onRetry: () -> Unit,
     onFilter: (String) -> Unit,
+    /** „Pro děti“ v liště jen mimo dětský profil (revize 2026-12-17). */
+    showForKids: Boolean = true,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
-        item(key = "filters") { SpokenHomeFilterBar(onFilter) }
+        item(key = "filters") { SpokenHomeFilterBar(onFilter, showForKids) }
         if (recent.isNotEmpty()) {
             item(key = "recent-h") {
                 Row(

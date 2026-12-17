@@ -251,6 +251,7 @@ fun UnifiedSearchScreen(
                 onOpenActors = { pushBrowse(SpokenBrowseViewModel.ACTORS_ID) },
                 onRetry = { browseVm.loadHome(force = true) },
                 onFilter = { autoSheet = it; pushBrowse(SpokenBrowseViewModel.ALL_ID) },
+                showForKids = !browseVm.kids,
             )
             !active -> RecentSearches(
                 recent = recent,

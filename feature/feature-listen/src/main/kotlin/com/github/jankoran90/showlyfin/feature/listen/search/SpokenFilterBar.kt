@@ -118,15 +118,15 @@ internal fun SpokenFilterBar(
 /** Lišta filtrů na hlavní Hledat hned pod vyhledáváním (user 2026-12-16 09:57 „dej filtr lištu tu samou nahoru,
  *  hned za vyhledávání“): klep otevře všechna díla (Mluvené slovo) rovnou s výběrem dané volby. */
 @Composable
-internal fun SpokenHomeFilterBar(onPick: (String) -> Unit) {
+internal fun SpokenHomeFilterBar(onPick: (String) -> Unit, showForKids: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
             .padding(horizontal = Spacing.l, vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(KIDS_PICK to "Pro děti", "kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
-            "sort" to "Řazení").forEach { (id, label) -> FilterDrop(label, null, highlight = false) { onPick(id) } }
+        (if (showForKids) listOf(KIDS_PICK to "Pro děti") else emptyList()).plus(listOf("kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
+            "sort" to "Řazení")).forEach { (id, label) -> FilterDrop(label, null, highlight = false) { onPick(id) } }
     }
 }
 
