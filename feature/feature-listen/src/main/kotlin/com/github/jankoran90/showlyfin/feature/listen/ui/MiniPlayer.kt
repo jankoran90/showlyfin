@@ -1,5 +1,8 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,6 +48,8 @@ fun MiniPlayer(
     viewModel: AudiobookPlayerViewModel = hiltViewModel(),
     /** AMPHORA F4 / PR3: plovoucí karta nad obsahem (Nastavení › Přehrávač), jinak lišta přes celou šířku. */
     floating: Boolean = viewModel.playerPrefs.floatingMini,
+    /** FOLIANT F2 (FS1): ikona fronty s počtem (fronta už není v liště); null = bez ikony. */
+    onOpenQueue: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
@@ -127,6 +132,17 @@ fun MiniPlayer(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (onOpenQueue != null) IconButton(onClick = onOpenQueue) {
+                    BadgedBox(badge = {
+                        if (queue.isNotEmpty()) Badge { Text(if (queue.size > 99) "99+" else queue.size.toString()) }
+                    }) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = "Fronta",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

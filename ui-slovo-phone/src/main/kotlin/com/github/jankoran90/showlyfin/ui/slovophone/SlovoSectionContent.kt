@@ -47,8 +47,6 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.DownloadsScreen
 import com.github.jankoran90.showlyfin.feature.listen.ui.FollowingContent
 import com.github.jankoran90.showlyfin.feature.listen.ui.HomeRow
 import com.github.jankoran90.showlyfin.feature.listen.ui.HomeScreen
-import com.github.jankoran90.showlyfin.feature.listen.ui.LibraryPrefs
-import com.github.jankoran90.showlyfin.feature.listen.ui.LibraryTab
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import com.github.jankoran90.showlyfin.feature.listen.ui.ListenScreen
@@ -100,79 +98,62 @@ internal fun SlovoSectionContent(
     when (section) {
         // Dítě: Domů beze změny. Dospělý (user 2026-11-23 „vše v jednom… přejmenuj knihovnu na domov“): Domů =
         // záložky Přehled · Knihy · Pořady · Nové díly · Stažené, pořadí a skrytí per profil (Nastavení › Knihovna).
-        SlovoSection.DOMU, SlovoSection.KNIHOVNA, SlovoSection.PORADY -> if (isKidsProfile) {
+        // FOLIANT F2 (KO1): Domů = jen Pokračovat a krátké řady (bez záložek); Knihy a Podcasty vlastní místa.
+        SlovoSection.DOMU -> if (isKidsProfile) {
             SlovoSectionScaffold("Slovo", onMenu) {
                 HomeScreen(onOpenBook = onOpenBook, onOpenSourceEpisode = onOpenSourceEpisode, modifier = Modifier.fillMaxSize())
             }
-        } else {
-            val ctx = LocalContext.current
-            val profile by listenVm.activeProfile.collectAsStateWithLifecycle()
-            val baseTabs = remember(profile?.id, LibraryPrefs.tabsVersion) { LibraryPrefs.visibleTabs(ctx) }
-            // Revize 2026-11-23: cíl skoku ve skryté záložce se dočasně připojí na konec (jinak by odkaz nikam nevedl).
-            var extraTab by remember(baseTabs) { mutableStateOf<LibraryTab?>(null) }
-            val tabs = if (extraTab != null && extraTab !in baseTabs) baseTabs + extraTab!! else baseTabs
-            val pager = key(baseTabs) { rememberPagerState(initialPage = 0) { tabs.size } }
-            val scope = rememberCoroutineScope()
-            var pendingTab by remember { mutableStateOf<LibraryTab?>(null) }
-            val goTo: (LibraryTab) -> Unit = { t -> if (t !in baseTabs) extraTab = t; pendingTab = t }
-            LaunchedEffect(pendingTab, tabs) {
-                val t = pendingTab ?: return@LaunchedEffect
-                val idx = tabs.indexOf(t)
-                if (idx >= 0) { pendingTab = null; pager.animateScrollToPage(idx) }
+        } else SlovoSectionScaffold("Slovo", onMenu) {
+            HomeScreen(
+                onOpenBook = onOpenBook,
+                onOpenSourceEpisode = onOpenSourceEpisode,
+                onPlayVideo = playExternalVideo,
+                onPlayJfVideo = playJfVideo,
+                modifier = Modifier.fillMaxSize(),
+                showRows = true,
+                // Celý seznam řady: díly → Podcasty, knihy → Knihy.
+                onShowAllRow = { row ->
+                    onSelectSection(if (row == HomeRow.NEW_EPISODES || row == HomeRow.SHORT) SlovoSection.PORADY else SlovoSection.KNIHOVNA)
+                },
+            )
+        }
+        // Dočasně (do F3 KNIHY): Audioknihy | Hry a humor.
+        SlovoSection.KNIHOVNA -> SectionPager(section.label, onMenu, listOf("Audioknihy", "Hry a humor")) { page ->
+            when {
+                page == 1 -> com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksContent(
+                    onOpenWork = { onPush(workEntry(it, kids = false)) },
+                )
+                !listenState.isConfigured -> NotConfigured()
+                else -> BooksContent(
+                    state = listenState,
+                    viewModel = listenVm,
+                    onOpenBook = onOpenBook,
+                    onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
+                )
             }
-            // Skok na záložku zvenku (Přehled › Zobrazit vše, offline díl z přehrávače).
-            val request = HomeTabRequest.tab
-            LaunchedEffect(request) { request?.let { goTo(it); HomeTabRequest.tab = null } }
-            SlovoSectionScaffold(
-                onMenu = onMenu,
-                titleContent = { PagerTabs(pager, tabs.map { it.label }) { page -> scope.launch { pager.animateScrollToPage(page) } } },
-            ) {
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
-                    val tab = tabs[page]
-                    when {
-                        tab == LibraryTab.OVERVIEW -> HomeScreen(
-                            onOpenBook = onOpenBook,
-                            onOpenSourceEpisode = onOpenSourceEpisode,
-                            onPlayVideo = playExternalVideo,
-                            onPlayJfVideo = playJfVideo,
-                            modifier = Modifier.fillMaxSize(),
-                            showRows = true,
-                            // Celý seznam řady: díly → Nové díly, knihy → Knihy.
-                            onShowAllRow = { row ->
-                                goTo(if (row == HomeRow.NEW_EPISODES || row == HomeRow.SHORT) LibraryTab.NEW else LibraryTab.BOOKS)
-                            },
-                        )
-                        tab == LibraryTab.DOWNLOADS -> DownloadsScreen(onOpenAudioPlayer = expandMiniPlayer, onOpenBook = onOpenBook, modifier = Modifier.fillMaxSize())
-                        tab == LibraryTab.WORKS -> com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksContent(
-                            onOpenWork = { onPush(workEntry(it, kids = false)) },
-                        )
-                        !listenState.isConfigured -> NotConfigured()
-                        tab == LibraryTab.BOOKS -> BooksContent(
-                            state = listenState,
-                            viewModel = listenVm,
-                            onOpenBook = onOpenBook,
-                            onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
-                        )
-                        tab == LibraryTab.SHOWS -> FollowingContent(
-                            state = listenState,
-                            viewModel = listenVm,
-                            onOpenPodcast = { onPush(SlovoDetailEntry.PodcastDetail(it)) },
-                            onOpenSource = { src -> onPush(sourceDetail(src)) },
-                            onOpenMerged = { gid, gTitle -> onPush(SlovoDetailEntry.MergedPodcast(gid, gTitle)) },
-                            downloadCount = podcastDownloads.size,
-                            sourceType = "all",
-                            withToolbar = true,
-                        )
-                        else -> TimelinePage(
-                            state = listenState,
-                            viewModel = listenVm,
-                            podcastDownloads = podcastDownloads,
-                            onOpenSourceEpisode = onOpenSourceEpisode,
-                            onGoToObjevit = { onSelectSection(SlovoSection.OBJEVIT) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
+        }
+        // Dočasně (do F6 PODCASTY): Nové díly | Sledované.
+        SlovoSection.PORADY -> SectionPager(section.label, onMenu, listOf("Nové díly", "Sledované")) { page ->
+            when {
+                page == 0 -> TimelinePage(
+                    state = listenState,
+                    viewModel = listenVm,
+                    podcastDownloads = podcastDownloads,
+                    onOpenSourceEpisode = onOpenSourceEpisode,
+                    onGoToObjevit = { onSelectSection(SlovoSection.OBJEVIT) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                !listenState.isConfigured -> NotConfigured()
+                else -> FollowingContent(
+                    state = listenState,
+                    viewModel = listenVm,
+                    onOpenPodcast = { onPush(SlovoDetailEntry.PodcastDetail(it)) },
+                    onOpenSource = { src -> onPush(sourceDetail(src)) },
+                    onOpenMerged = { gid, gTitle -> onPush(SlovoDetailEntry.MergedPodcast(gid, gTitle)) },
+                    downloadCount = podcastDownloads.size,
+                    sourceType = "all",
+                    withToolbar = true,
+                )
             }
         }
         // Dětský sloučený poslech (schválené pořady a knihy) — beze změny, jen vlastní místo v liště.
@@ -291,6 +272,19 @@ private fun SlovoSectionScaffold(
     }
 }
 
+/** Místo lišty se záložkami nahoře (Knihy, Podcasty) — přejetím i ťukem. */
+@Composable
+private fun SectionPager(title: String, onMenu: () -> Unit, labels: List<String>, page: @Composable (Int) -> Unit) {
+    val pager = rememberPagerState(initialPage = 0) { labels.size }
+    val scope = rememberCoroutineScope()
+    SlovoSectionScaffold(
+        onMenu = onMenu,
+        titleContent = { PagerTabs(pager, labels) { p -> scope.launch { pager.animateScrollToPage(p) } } },
+    ) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 0) { p -> page(p) }
+    }
+}
+
 /**
  * Strany pageru viditelné v liště zároveň — aktivní svítí, neaktivní ztlumené, přechod sleduje prst
  * (user 2026-08-16 17:38). Ťuk na název = přeskok na stranu.
@@ -347,7 +341,3 @@ private fun sourceSeriesDetail(src: PodcastSource, slug: String, seriesTitle: St
         else -> SlovoDetailEntry.RssPodcast(src.ref, seriesTitle, seriesFilter = slug)
     }
 
-/** Požadavek na přepnutí záložky Domů zvenku (shell: offline díl → Pořady; staré cíle Knihovna/Pořady). */
-internal object HomeTabRequest {
-    var tab by androidx.compose.runtime.mutableStateOf<LibraryTab?>(null)
-}

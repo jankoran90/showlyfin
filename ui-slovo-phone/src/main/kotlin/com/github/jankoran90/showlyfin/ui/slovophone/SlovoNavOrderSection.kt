@@ -39,7 +39,15 @@ fun SlovoNavOrderSection() {
     var reselect by remember { mutableStateOf(SlovoShellPrefs.reselectToTop(ctx)) }
 
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Hint("Spodní lišta — Domů je vždy první. Šipky mění pořadí, oko místo skryje (pak je v nabídce Víc).")
+        var start by remember { mutableStateOf(SlovoShellPrefs.startSection(ctx)) }
+        SettingChips(
+            label = "Po spuštění otevřít",
+            options = SlovoShellPrefs.startChoices,
+            selected = start,
+            labelOf = { it.label },
+            onSelect = { SlovoShellPrefs.setStartSection(ctx, it); start = it },
+        )
+        Hint("Spodní lišta — Domů je vždy první. Šipky mění pořadí, oko místo skryje (pak je v nabídce Víc). Fronta je v mini přehrávači, oko ji vrátí do lišty.")
         OrderList(
             rows = bar,
             onToggle = { section, visible ->

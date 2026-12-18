@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 enum class SlovoSection(val label: String, val icon: ImageVector) {
     DOMU("Domů", Icons.Rounded.Home),
     /** AMPHORA F1 (KO1) — místa spodní lišty: Knihovna (audioknihy), Pořady (Sledované + Nové), Hledat, Fronta. */
-    KNIHOVNA("Knihovna", Icons.Rounded.LibraryBooks),
-    PORADY("Pořady", Icons.Rounded.Podcasts),
+    KNIHOVNA("Knihy", Icons.Rounded.LibraryBooks),
+    PORADY("Podcasty", Icons.Rounded.Podcasts),
     HLEDAT("Hledat", Icons.Rounded.Search),
     FRONTA("Fronta", Icons.AutoMirrored.Rounded.QueueMusic),
     /**
@@ -40,9 +40,9 @@ enum class SlovoSection(val label: String, val icon: ImageVector) {
      */
     POSLECH("Poslech", Icons.Rounded.Headphones),
     OBJEVIT("Objevit", Icons.Rounded.Explore),
-    ZDROJE("Zdroje", Icons.Rounded.RssFeed),
+    ZDROJE("Zdroje a účty", Icons.Rounded.RssFeed),
     /** User 2026-10-13 — „sekce stahování v sidebaru: fronta, staženo, stahování, rychlost a ETA". */
-    STAHOVANI("Stahování", Icons.Rounded.Download),
+    STAHOVANI("Stažené", Icons.Rounded.Download),
     /** User 2026-11-03 — „napojit Audioteku do Slova jako katalog… samostatné hledání jako v páteři". */
     KATALOG("Katalog", Icons.Rounded.Storefront),
     /** AMPHORA F5 / PR2 — záložky s poznámkou ze všech knih a dílů. */
@@ -62,8 +62,10 @@ object SlovoShellPrefs {
     // Klíče zůstaly z doby draweru (pořadí Objevit/Zdroje/…) — dnes je to nabídka Víc pod avatarem.
     private const val KEY_DRAWER_ORDER = "drawer_order"
     private const val KEY_DRAWER_HIDDEN = "drawer_hidden"
-    private const val KEY_BAR_ORDER = "bar_order"
-    private const val KEY_BAR_HIDDEN = "bar_hidden"
+    // FOLIANT F2: nová kostra → nové klíče (staré pořadí Hledat · Fronta by schovalo Knihy a Podcasty).
+    private const val KEY_BAR_ORDER = "bar_order_v2"
+    private const val KEY_BAR_HIDDEN = "bar_hidden_v2"
+    private const val KEY_START = "start_section"
     private const val KEY_RESELECT_TOP = "bar_reselect_top"
     private const val KEY_TRANSITIONS = "transitions"
     private const val KEY_HERO_BACKDROP = "hero_backdrop"
@@ -72,14 +74,20 @@ object SlovoShellPrefs {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Výchozí sekce při otevření appky — Domů (user 2026-08-15: „home obrazovka, co se vždy otevře"). */
-    fun startSection(@Suppress("UNUSED_PARAMETER") ctx: Context): SlovoSection = SlovoSection.DOMU
+    /** FOLIANT F2 (KO1): kam se appka otevře — Domů / Knihy / Podcasty (Nastavení › Spodní lišta). */
+    val startChoices = listOf(SlovoSection.DOMU, SlovoSection.KNIHOVNA, SlovoSection.PORADY)
+    fun startSection(ctx: Context): SlovoSection =
+        startChoices.firstOrNull { it.name == prefs(ctx).getString(KEY_START, null) } ?: SlovoSection.DOMU
+    fun setStartSection(ctx: Context, s: SlovoSection) { prefs(ctx).edit().putString(KEY_START, s.name).apply() }
 
     // ── Spodní lišta (AMPHORA F1, KO1) ── Domů je vždy první a nejde skrýt; zbytek pořadí + viditelnost.
-    // User 2026-11-23: Knihovna a Pořady jsou záložky Domů (Nastavení › Knihovna), v liště už nejsou.
-    val barSections = listOf(SlovoSection.HLEDAT, SlovoSection.FRONTA)
+    // FOLIANT F2 (KO1, user 2026-12-18 „Knihy hlavní kategorie a vedle Podcasty“): Domů · Knihy · Podcasty · Hledat;
+    // Fronta je v mini přehrávači, do lišty jde zapnout (FS1 „Fronta v liště“).
+    val barSections = listOf(SlovoSection.KNIHOVNA, SlovoSection.PORADY, SlovoSection.HLEDAT, SlovoSection.FRONTA)
 
     private fun savedBarOrder(ctx: Context): List<SlovoSection> = mergedOrder(prefs(ctx).getString(KEY_BAR_ORDER, null), barSections)
-    private fun hiddenBar(ctx: Context): Set<SlovoSection> = hiddenOf(prefs(ctx).getStringSet(KEY_BAR_HIDDEN, emptySet()), barSections)
+    private fun hiddenBar(ctx: Context): Set<SlovoSection> =
+        hiddenOf(prefs(ctx).getStringSet(KEY_BAR_HIDDEN, setOf(SlovoSection.FRONTA.name)), barSections)
 
     /** Místa v liště dospělého profilu (Domů + viditelná ve zvoleném pořadí). */
     fun barOrder(ctx: Context): List<SlovoSection> {
@@ -128,7 +136,8 @@ object SlovoShellPrefs {
     fun setHeroTint(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean(KEY_HERO_TINT, on).apply() }
 
     // ── Nabídka Víc pod avatarem (dřív drawer): Objevit, Zdroje, Stahování, Katalog ──
-    private val reorderableSections = listOf(SlovoSection.OBJEVIT, SlovoSection.ZDROJE, SlovoSection.STAHOVANI, SlovoSection.KATALOG, SlovoSection.ZALOZKY, SlovoSection.STATISTIKY)
+    // FOLIANT F2 (FS1): Stažené · Záložky · Statistiky · Zdroje a účty, pak Objevit a Katalog.
+    private val reorderableSections = listOf(SlovoSection.STAHOVANI, SlovoSection.ZALOZKY, SlovoSection.STATISTIKY, SlovoSection.ZDROJE, SlovoSection.OBJEVIT, SlovoSection.KATALOG)
 
     private fun savedOrder(ctx: Context): List<SlovoSection> = mergedOrder(prefs(ctx).getString(KEY_DRAWER_ORDER, null), reorderableSections)
     private fun hiddenSections(ctx: Context): Set<SlovoSection> = hiddenOf(prefs(ctx).getStringSet(KEY_DRAWER_HIDDEN, emptySet()), reorderableSections)

@@ -118,10 +118,6 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
 
     // ── Domů a vzhled
     SlovoSettingEntry(
-        "Záložky na Domů", Icons.Rounded.Tab, SlovoSettingsCategory.HOME,
-        "záložky domů přehled knihy pořady nové díly stažené pořadí skrýt skrytá první otevřít",
-    ) { SlovoHomeTabsSection() },
-    SlovoSettingEntry(
         "Vzhled", Icons.Rounded.Palette, SlovoSettingsCategory.HOME,
         "barva akcent pozadí tónování světlost kontrast sytost písmo patkové newsreader velikost textu motiv amoled",
         adultOnly = false,
@@ -143,7 +139,7 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
     ) { SlovoHomeRowsSection() },
     SlovoSettingEntry(
         "Spodní lišta a nabídka Víc", Icons.Rounded.Menu, SlovoSettingsCategory.HOME,
-        "lišta navigace záložky víc avatar pořadí ťuk na začátek nahoru",
+        "lišta navigace knihy podcasty fronta víc avatar pořadí ťuk na začátek nahoru otevřít spuštění výchozí",
     ) { SlovoNavOrderSection() },
     SlovoSettingEntry(
         "Hledání", Icons.Rounded.Search, SlovoSettingsCategory.HOME,

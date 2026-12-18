@@ -1,6 +1,5 @@
 package com.github.jankoran90.showlyfin.ui.slovophone
 
-import com.github.jankoran90.showlyfin.feature.listen.ui.LibraryTab
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -169,20 +168,13 @@ private fun SlovoShellContent() {
             resetTicks[section] = old + 1
         }
         detailStack = emptyList()
-        // Knihovna a Pořady jsou od 1.0.117 záložky Domů (user 2026-11-23) → staré cíle přesměrovat na záložku.
-        current = when (section) {
-            SlovoSection.KNIHOVNA -> { HomeTabRequest.tab = LibraryTab.BOOKS; SlovoSection.DOMU }
-            SlovoSection.PORADY -> { HomeTabRequest.tab = LibraryTab.NEW; SlovoSection.DOMU }
-            else -> section
-        }
+        // FOLIANT F2: Knihy a Podcasty jsou zase samostatná místa (Domů bez záložek).
+        current = section
     }
     // Offline epizoda z přehrávače → seznam stažených (dítě Poslech, dospělý Pořady › Sledované).
     val onGoToPoslech: () -> Unit = {
         detailStack = emptyList()
-        current = if (isKidsProfile) SlovoSection.POSLECH else {
-            HomeTabRequest.tab = LibraryTab.SHOWS
-            SlovoSection.DOMU
-        }
+        current = if (isKidsProfile) SlovoSection.POSLECH else SlovoSection.PORADY
     }
     val expandMiniPlayer: () -> Unit = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) }
 
@@ -276,6 +268,8 @@ private fun SlovoShellContent() {
                         onExpand = expandMiniPlayer,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         isListenSection = detailEntry == null && current == SlovoSection.DOMU,
+                        // FOLIANT F2 (FS1): fronta z mini přehrávače; dítě frontu nemá.
+                        onOpenQueue = if (isKidsProfile) null else ({ selectSection(SlovoSection.FRONTA) }),
                     )
                 }
             }
