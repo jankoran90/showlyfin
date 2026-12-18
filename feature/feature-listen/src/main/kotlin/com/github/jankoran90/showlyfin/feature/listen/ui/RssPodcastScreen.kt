@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
@@ -349,12 +348,6 @@ fun RssPodcastScreen(
                             )
                         }
                     }
-                    // FOCUS (2026-09-03) — hledání scoped na tenhle feed.
-                    if (seriesFilter == null) {
-                        IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Hledat v tomto podcastu")
-                        }
-                    }
                 },
             )
         },
@@ -390,6 +383,10 @@ fun RssPodcastScreen(
                     )
                 }
                 item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
+                // Tester 2.0.2: filtr bez výsledku = hláška; lupa je jen v liště, hledání v celém archivu odsud.
+                if (filteredEpisodes.isEmpty() && state.episodes.isNotEmpty()) item(key = "show_filter_empty") {
+                    ShowFilterEmpty(onSearchArchive = if (seriesFilter == null && showBar.query.isNotBlank()) ({ showSearch = true }) else null)
+                }
                 if (shelfItems == null) {
                     // Dětská cesta (seriesFilter) NEBO fallback — plochý seznam, žádné seskupení.
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }

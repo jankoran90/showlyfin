@@ -117,6 +117,7 @@ fun PodcastTimelineSection(
                     TimelineRow(
                         item = item,
                         display = state.display,
+                        groupLabel = bucket.label,
                         isPlaying = player.isActive && player.currentEpisodeId == thisKey,
                         offlineStatus = offlineStatus,
                         onOpenSource = { onOpenSource(item) },
@@ -139,6 +140,8 @@ fun PodcastTimelineSection(
 private fun TimelineRow(
     item: PodcastTimelineViewModel.TimelineItem,
     display: PodcastTimelineViewModel.DisplayPrefs,
+    /** Nadpis skupiny nad řádkem; datum shodné s ním („Dnes“, „Včera“) se v řádku neopakuje (tester 2.0.2). */
+    groupLabel: String?,
     isPlaying: Boolean,
     offlineStatus: OfflineStatus,
     onOpenSource: () -> Unit,
@@ -152,7 +155,9 @@ private fun TimelineRow(
 ) {
     val ep = item.episode
     var showMenu by remember { mutableStateOf(false) }
-    val dateLabel = remember(ep.date) { if (display.showDate) formatEpisodeDate(item.timestampMs) else null }
+    val dateLabel = remember(ep.date, groupLabel) {
+        if (display.showDate) formatEpisodeDate(item.timestampMs).takeIf { it != groupLabel } else null
+    }
 
     Column(
         Modifier

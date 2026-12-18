@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
@@ -306,12 +305,6 @@ fun YoutubeChannelScreen(
                             )
                         }
                     }
-                    // FOCUS (2026-09-03) — hledání scoped na tenhle kanál, nahrazuje starý textový filtr.
-                    if (seriesFilter == null) {
-                        IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Hledat v tomto kanálu")
-                        }
-                    }
                     // Kiosek (dětský telefon): sdílení otevírá jiné appky → skryté.
                     if (!rememberKioskActive()) IconButton(onClick = {
                         ShareLinks.share(context, chTitle, ShareLinks.youtube(channel, chTitle))
@@ -422,6 +415,10 @@ fun YoutubeChannelScreen(
                     )
                 }
                 item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
+                // Tester 2.0.2: filtr bez výsledku = hláška; lupa je jen v liště, hledání v celém archivu odsud.
+                if (filteredEpisodes.isEmpty() && state.episodes.isNotEmpty()) item(key = "show_filter_empty") {
+                    ShowFilterEmpty(onSearchArchive = if (seriesFilter == null && showBar.query.isNotBlank()) ({ showSearch = true }) else null)
+                }
                 if (shelfItems == null) {
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }
                 } else if (seriesOnly) {

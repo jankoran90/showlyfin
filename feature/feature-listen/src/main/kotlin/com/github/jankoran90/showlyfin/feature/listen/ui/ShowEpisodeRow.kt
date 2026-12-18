@@ -129,8 +129,11 @@ internal fun ShowEpisodeRow(
             }
         }
         if (!description.isNullOrBlank()) {
+            // Tester 2.0.2: zkrácený popis s prázdnými řádky končil samotným „…“ na novém řádku →
+            // sbalený popis bez zalomení (souvislý text), rozbalený v původní podobě.
+            val collapsed = remember(description) { description.trim().replace(WHITESPACE_RUN, " ") }
             Text(
-                description,
+                if (expanded) description.trim() else collapsed,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (expanded) Int.MAX_VALUE else 3,
@@ -172,6 +175,8 @@ internal fun ShowEpisodeRow(
         }
     }
 }
+
+private val WHITESPACE_RUN = Regex("\\s+")
 
 @Composable
 private fun StatusIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {

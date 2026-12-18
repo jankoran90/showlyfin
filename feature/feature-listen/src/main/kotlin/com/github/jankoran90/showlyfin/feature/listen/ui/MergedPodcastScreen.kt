@@ -199,6 +199,7 @@ fun MergedPodcastScreen(
                     )
                 }
                 item(key = "show_filter") { ShowFilterBar(showBar, count = shownEpisodes.size) }
+                if (shownEpisodes.isEmpty() && state.episodes.isNotEmpty()) item(key = "show_filter_empty") { ShowFilterEmpty() }
                 items(shownEpisodes, key = { it.key }) { item ->
                     val key = item.key
                     val isCurrent = playerState.currentEpisodeId == key && playerState.isActive

@@ -8,6 +8,8 @@ import com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarkOpeners
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarksScreen
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,7 +148,24 @@ internal fun SlovoSectionContent(
             var allNew by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             if (allNew) {
                 androidx.activity.compose.BackHandler { allNew = false }
-                SlovoSectionScaffold("Nové díly", onMenu) {
+                // Tester 2.0.2: podstránka má v hlavičce šipku Zpět (jako Nastavení › kategorie).
+                SlovoSectionScaffold(onMenu = onMenu, titleContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.IconButton(onClick = { allNew = false }) {
+                            androidx.compose.material3.Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Zpět na Podcasty",
+                            )
+                        }
+                        Text(
+                            "Nové díly",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }) {
                     TimelinePage(
                         state = listenState,
                         viewModel = listenVm,

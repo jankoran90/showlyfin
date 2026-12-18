@@ -275,6 +275,7 @@ private fun DetailContent(
             }
         }
         item { ShowFilterBar(showBar, count = episodes.size, modifier = Modifier.padding(top = 8.dp)) }
+        if (episodes.isEmpty() && detail.episodes.isNotEmpty()) item { ShowFilterEmpty() }
         items(episodes, key = { it.id }) { ep ->
             EpisodeRow(
                 ep,

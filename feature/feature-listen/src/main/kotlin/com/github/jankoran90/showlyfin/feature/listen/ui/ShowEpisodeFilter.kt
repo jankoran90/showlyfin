@@ -1,7 +1,15 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.feature.listen.kit.FilterBarState
 import com.github.jankoran90.showlyfin.feature.listen.kit.FilterChipSpec
 import com.github.jankoran90.showlyfin.feature.listen.kit.SlovoFilterBar
@@ -44,6 +52,28 @@ internal fun ShowFilterBar(state: FilterBarState, count: Int, modifier: Modifier
         searchHint = "Hledat v dílech",
         count = count,
     )
+}
+
+/**
+ * Tester 2.0.2: filtr (V telefonu, Nepřehrané, hledání) bez výsledku = hláška místo prázdné plochy,
+ * jednotně ve všech detailech pořadu. [onSearchArchive] = hledání v celém archivu zdroje (dřív lupa
+ * v hlavičce; ta zmizela, aby lupa nebyla dvakrát) — ukáže se jen při zadaném textu.
+ */
+@Composable
+internal fun ShowFilterEmpty(onSearchArchive: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Nic neodpovídá filtru",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (onSearchArchive != null) {
+            TextButton(onClick = onSearchArchive) { Text("Hledat v celém archivu") }
+        }
+    }
 }
 
 /**
