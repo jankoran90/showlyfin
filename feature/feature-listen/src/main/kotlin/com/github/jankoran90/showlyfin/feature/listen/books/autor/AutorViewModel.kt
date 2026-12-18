@@ -81,7 +81,8 @@ class AutorViewModel @Inject constructor(
             catalog.await()?.filter { authorMatches(name, it.autor()) }
                 ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
             wf.await()?.filter { authorMatches(name, it.author) }?.forEach { r ->
-                recs += Rec(r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO, r.cover, KnihaSeed.of(r), 2)
+                recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
+                    r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
             }
             val i = info.await()
             _state.value = State(info = i, books = group(recs, i), loading = false)
@@ -94,13 +95,20 @@ class AutorViewModel @Inject constructor(
     private fun group(recs: List<Rec>, info: AutorInfo?): List<AutorKniha> {
         val groups = mutableListOf<MutableList<Rec>>()
         recs.sortedBy { it.rank }.forEach { r ->
-            groups.firstOrNull { g -> titleMatches(g.first().title, r.title) }?.add(r) ?: groups.add(mutableListOf(r))
+            val id = r.seed.knihaId
+            groups.firstOrNull { g ->
+                val gid = g.firstNotNullOfOrNull { it.seed.knihaId }
+                if (id != null && gid != null) id == gid else titleMatches(g.first().title, r.title)
+            }?.add(r) ?: groups.add(mutableListOf(r))
         }
         val dk = info?.books.orEmpty()
         val usedDk = mutableSetOf<Int>()
         val available = groups.map { g ->
             val best = g.first()
-            val idx = dk.indexOfFirst { titleMatches(it.title, best.title) }.takeIf { it >= 0 }
+            val gid = g.firstNotNullOfOrNull { it.seed.knihaId }
+            // ID knihy ze serveru má přednost před shodou názvu (FOLIANT F5)
+            val idx = (gid?.let { id -> dk.indexOfFirst { it.id == id } }?.takeIf { it >= 0 })
+                ?: dk.indexOfFirst { titleMatches(it.title, best.title) }.takeIf { it >= 0 }
             idx?.let(usedDk::add)
             val b = idx?.let { dk[it] }
             AutorKniha(
@@ -109,11 +117,12 @@ class AutorViewModel @Inject constructor(
                 cover = b?.cover ?: g.firstNotNullOfOrNull { it.cover },
                 audio = g.count { it.druh != KnihaDruh.DRAMA },
                 drama = g.count { it.druh == KnihaDruh.DRAMA },
-                seed = best.seed.copy(cover = best.seed.cover ?: b?.cover, year = best.seed.year ?: b?.year),
+                seed = best.seed.copy(cover = best.seed.cover ?: b?.cover, year = best.seed.year ?: b?.year,
+                    knihaId = gid ?: b?.id),
             )
         }
         val missing = dk.filterIndexed { i, _ -> i !in usedDk }.map { b ->
-            AutorKniha(b.title, b.year, b.cover, 0, 0, KnihaSeed(b.title, info?.name, cover = b.cover, year = b.year))
+            AutorKniha(b.title, b.year, b.cover, 0, 0, KnihaSeed(b.title, info?.name, cover = b.cover, year = b.year, knihaId = b.id))
         }
         return available + missing
     }

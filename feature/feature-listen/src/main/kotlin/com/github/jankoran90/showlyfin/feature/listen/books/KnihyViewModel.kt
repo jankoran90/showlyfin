@@ -6,7 +6,10 @@ import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
 import com.github.jankoran90.showlyfin.data.abs.AbsRepository
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.kniha.KnihyDbRepository
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +27,7 @@ import javax.inject.Inject
 class KnihyViewModel @Inject constructor(
     private val repo: AbsRepository,
     private val profiles: ProfileRepository,
+    private val knihyDb: KnihyDbRepository,
 ) : ViewModel() {
     private val _matyBooks = MutableStateFlow<List<Audiobook>>(emptyList())
     val matyBooks: StateFlow<List<Audiobook>> = _matyBooks.asStateFlow()
@@ -54,5 +58,15 @@ class KnihyViewModel @Inject constructor(
                 _matyLoading.value = false
             }
         }
+    }
+
+    // ── FOLIANT F5: čip Vše dostupné = i knihy, které nemám, ale server je spároval na fóru ─────────────
+    private val _available = MutableStateFlow<List<SourceSearchResult>>(emptyList())
+    val available: StateFlow<List<SourceSearchResult>> = _available.asStateFlow()
+    private var availableJob: Job? = null
+
+    fun loadAvailable() {
+        if (availableJob?.isActive == true) return
+        availableJob = viewModelScope.launch { knihyDb.available()?.let { _available.value = it } }
     }
 }

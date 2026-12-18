@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.ui.slovophone
 
+import com.github.jankoran90.showlyfin.feature.listen.books.parovani.KPotvrzeniRow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
@@ -200,12 +201,16 @@ internal fun SlovoSectionContent(
             PodcastDiscoveryScreen(modifier = Modifier.fillMaxSize(), showTitle = false)
         }
         SlovoSection.ZDROJE -> SlovoSectionScaffold(section.label, onMenu) {
-            SourceManagerScreen(
-                modifier = Modifier.fillMaxSize(),
-                onUploadAudiobook = { onPush(SlovoDetailEntry.UploadAudiobook) },
-                showTitle = false,
-                onOpenSource = { src -> onPush(sourceDetail(src)) },
-            )
+            Column(Modifier.fillMaxSize()) {
+                // FOLIANT F5: nejisté párování nahrávek z fóra ke knihám (jen když něco čeká)
+                if (!isKidsProfile) KPotvrzeniRow()
+                SourceManagerScreen(
+                    modifier = Modifier.weight(1f),
+                    onUploadAudiobook = { onPush(SlovoDetailEntry.UploadAudiobook) },
+                    showTitle = false,
+                    onOpenSource = { src -> onPush(sourceDetail(src)) },
+                )
+            }
         }
         SlovoSection.STAHOVANI -> SlovoSectionScaffold(if (isKidsProfile) "Stažené" else section.label, onMenu) {
             DownloadsScreen(onOpenAudioPlayer = expandMiniPlayer, onOpenBook = onOpenBook, modifier = Modifier.fillMaxSize())

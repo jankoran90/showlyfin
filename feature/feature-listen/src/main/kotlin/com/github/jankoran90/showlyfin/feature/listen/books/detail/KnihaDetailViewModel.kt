@@ -117,7 +117,13 @@ class KnihaDetailViewModel @Inject constructor(
         // Fórum: téma = autor → hledá se příjmením (vrátí všechny jeho nahrávky), bez autora názvem.
         val surname = seed.author?.split(",")?.first()?.trim()?.split(Regex("\\s+"))?.lastOrNull()?.takeIf { it.length >= 3 }
         val recs = safe("fórum") { forum.search(surname ?: seed.title) } ?: return
-        recs.filter { it.id == seed.forum?.id || seed.matches(it.title, it.author) }.forEach { add(it.toVerze(seed)) }
+        // Se známým ID knihy rozhoduje ID (server páruje jen jisté shody); bez něj název + autor jako dřív.
+        recs.filter { r ->
+            r.id == seed.forum?.id || when {
+                seed.knihaId != null && r.kniha != null -> r.kniha == seed.knihaId
+                else -> seed.matches(r.title, r.author)
+            }
+        }.forEach { add(it.toVerze(seed)) }
         publish()
     }
 

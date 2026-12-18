@@ -133,8 +133,14 @@ internal fun audiotekaEntry(b: AtBook): SlovoDetailEntry = when {
  * FOLIANT F4 / C2: kniha (hra, četba, pohádka, audiokniha z YouTube) se dospělému otevře jako DETAIL KNIHY,
  * ne jako YouTube kanál / RSS / pořad ČT; humor a ostatní pořady jako dřív.
  */
-internal fun workEntry(r: SourceSearchResult, kids: Boolean): SlovoDetailEntry =
-    if (!kids && r.isBookWork()) SlovoDetailEntry.Kniha(KnihaSeed.of(r)) else workSourceEntry(r, kids)
+internal fun workEntry(r: SourceSearchResult, kids: Boolean): SlovoDetailEntry = when {
+    // FOLIANT F5: kniha z Vše dostupné (ID z Databáze knih) = jen kniha, verze si detail najde sám (fórum podle ID)
+    r.ref.startsWith("dk-kniha:") -> SlovoDetailEntry.Kniha(
+        KnihaSeed(r.title, r.author, cover = r.thumbnail, year = r.year?.take(4)?.toIntOrNull(), knihaId = r.ref),
+    )
+    !kids && r.isBookWork() -> SlovoDetailEntry.Kniha(KnihaSeed.of(r))
+    else -> workSourceEntry(r, kids)
+}
 
 internal fun SourceSearchResult.isBookWork(): Boolean =
     ref.startsWith("ytkniha:") || kat in setOf(SavedWorksStore.KAT_HRY, SavedWorksStore.KAT_POHADKY, "cetba")

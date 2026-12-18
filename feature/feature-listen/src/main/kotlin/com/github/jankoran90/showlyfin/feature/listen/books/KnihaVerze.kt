@@ -29,6 +29,8 @@ data class KnihaSeed(
     val forum: WfRecording? = null,
     val cover: String? = null,
     val year: Int? = null,
+    /** FOLIANT F5: stálé ID knihy z Databáze knih (`dk-kniha:…`) — verze se stejným ID patří k ní bez hádání. */
+    val knihaId: String? = null,
 ) {
     /** Druh, který user otevřel (dramatizace z Procházet → nejdřív dramatizace); null = neví se. */
     val druh: KnihaDruh?
@@ -41,7 +43,8 @@ data class KnihaSeed(
     companion object {
         fun of(b: Audiobook) = KnihaSeed(b.title, b.author, bookId = b.id, cover = b.coverUrl)
         fun of(w: SourceSearchResult) = KnihaSeed(w.title, w.autor(), work = w, cover = w.thumbnail)
-        fun of(r: WfRecording) = KnihaSeed(r.title, r.author, forum = r, cover = r.cover, year = r.year?.take(4)?.toIntOrNull())
+        fun of(r: WfRecording) = KnihaSeed(r.bookTitle ?: r.title, r.author, forum = r, cover = r.bookCover ?: r.cover,
+            year = r.year?.take(4)?.toIntOrNull(), knihaId = r.kniha)
     }
 }
 

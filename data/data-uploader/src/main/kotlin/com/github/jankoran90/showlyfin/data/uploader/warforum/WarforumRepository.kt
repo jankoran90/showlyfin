@@ -94,6 +94,10 @@ class WarforumRepository @Inject constructor(
             kind = o.str("kind") ?: "audiokniha",
             cover = o.str("cover"),
             description = o.str("description"),
+            kniha = o.str("kniha"),
+            autorId = o.str("autor_id"),
+            bookTitle = o.str("kniha_nazev"),
+            bookCover = o.str("kniha_obal")?.replace("http://", "https://"),
         )
     }
 
@@ -117,6 +121,12 @@ data class WfRecording(
     val kind: String,
     val cover: String?,
     val description: String?,
+    /** FOLIANT F5: stálé ID knihy `dk-kniha:…` (jen jisté párování na serveru), autora `dk-autor:…`. */
+    val kniha: String? = null,
+    val autorId: String? = null,
+    /** Název a obal knihy z Databáze knih (hezčí než náhled z příspěvku). */
+    val bookTitle: String? = null,
+    val bookCover: String? = null,
 )
 
 /** [state]: nic | stahuji | rozbaluji | hotovo | chyba; [libraryState]: ceka | ukladam | hotovo | chyba. */

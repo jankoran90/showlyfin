@@ -39,6 +39,7 @@ object KnihyKeys {
     const val ZANR = "zanr"
     const val STAV = "stav"
     const val MATY = "maty"
+    const val DOSTUPNE = "dostupne"
     const val KNIHOVNA = "knihovna"
     const val GROUP = "seskupit"
     const val DRUH_AUDIO = "audio"

@@ -57,7 +57,8 @@ class AutorRepository @Inject constructor(
         val books = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             arr?.optJSONObject(i)?.let { b ->
                 val title = b.str("title") ?: return@let null
-                AutorBook(title = title, year = b.str("year")?.toIntOrNull(), cover = b.str("cover")?.replace("http://", "https://"))
+                AutorBook(title = title, year = b.str("year")?.toIntOrNull(), cover = b.str("cover")?.replace("http://", "https://"),
+                    id = b.str("dk")?.let { "dk-kniha:$it" })
             }
         }
         return AutorInfo(
@@ -68,6 +69,12 @@ class AutorRepository @Inject constructor(
             years = o.str("years"),
             bio = o.str("bio"),
             books = books,
+            id = o.str("id"),
+            recordings = o.optJSONObject("nahravky")?.let { n ->
+                n.keys().asSequence().associateWith { k ->
+                    n.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } }.orEmpty()
+                }
+            }.orEmpty(),
         )
     }
 
@@ -84,7 +91,11 @@ data class AutorInfo(
     val years: String?,
     val bio: String?,
     val books: List<AutorBook>,
+    /** `dk-autor:…`; null = Databáze knih autora nezná. */
+    val id: String? = null,
+    /** FOLIANT F5: ID knihy → ID nahrávek z fóra, které k ní server jistě spároval. */
+    val recordings: Map<String, List<String>> = emptyMap(),
 )
 
 /** Kniha z bibliografie; [year] = rok prvního vydání originálu. */
-data class AutorBook(val title: String, val year: Int?, val cover: String?)
+data class AutorBook(val title: String, val year: Int?, val cover: String?, val id: String? = null)

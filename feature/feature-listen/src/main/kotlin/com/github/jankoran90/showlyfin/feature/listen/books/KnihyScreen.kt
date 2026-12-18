@@ -116,7 +116,20 @@ fun KnihyScreen(
     }
 
     val books = if (maty) matyBooks else state.books.filter { it.libraryId !in kidsLibs }
-    val shownWorks = if (maty) matyWorks else works
+    // FOLIANT F5 (KN1): Vše dostupné = i knihy, které nemám, ale jsou spárované na fóru (obal z Databáze knih).
+    val dostupne = !maty && bar.value(KnihyKeys.DOSTUPNE) == TOGGLE_ON
+    LaunchedEffect(dostupne) { if (dostupne) knihyVm.loadAvailable() }
+    val available by knihyVm.available.collectAsStateWithLifecycle()
+    val shownWorks = when {
+        maty -> matyWorks
+        dostupne -> remember(works, books, available) {
+            works + available.filter { a ->
+                books.none { titleMatches(it.title, a.title) && authorMatches(it.author, a.author) } &&
+                    works.none { titleMatches(it.title, a.title) && authorMatches(it.autor(), a.author) }
+            }
+        }
+        else -> works
+    }
     val ownRefs = remember(works, maty) { if (maty) emptySet() else works.mapTo(HashSet()) { it.ref } }
     val filter = KnihyFilter(
         druh = bar.value(KnihyKeys.DRUH),
@@ -132,6 +145,7 @@ fun KnihyScreen(
     val chips = buildList {
         // Zapamatovaný zapnutý čip musí jít vypnout, i když Matyho police zrovna není (revize P2).
         if (maty || kidsLibs.isNotEmpty() || matyWorks.isNotEmpty()) add(FilterChipSpec(KnihyKeys.MATY, "Maty", toggle = true))
+        if (!maty) add(FilterChipSpec(KnihyKeys.DOSTUPNE, "Vše dostupné", toggle = true))
         add(FilterChipSpec(KnihyKeys.AUTOR, "Autor", shelf.autorFacets))
         add(FilterChipSpec(KnihyKeys.ZANR, "Žánr", shelf.zanrFacets))
         add(FilterChipSpec(KnihyKeys.STAV, "Stav", BookFilter.entries.drop(1).map { BrowseFacet(it.label) }, multi = false))
