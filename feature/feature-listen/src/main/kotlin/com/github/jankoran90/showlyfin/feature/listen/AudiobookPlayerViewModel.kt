@@ -30,6 +30,8 @@ import com.github.jankoran90.showlyfin.feature.listen.player.setSkipSilence
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -64,6 +66,31 @@ class AudiobookPlayerViewModel @Inject constructor(
 
     // Tester 2026-11-19: odebraný díl Dětí z fronty / mini-přehrávače (hlídač je singleton, start jen jednou).
     init { kidsQueueGuard.start() }
+
+    /**
+     * 2026-12-18 (user: díl „Pod cylindrem" → ťuk na obal = „Nepodařilo se načíst epizody kanálu"):
+     * starší položky fronty z nesledovaného kanálu nesou místo ref jeho NÁZEV a [sourceRef] ho nepřeloží.
+     * Kanál dílu dohledáme předem z `yt:<id>` (`/yt_video_info` → channel_id, repo cache), ať je
+     * ťuk okamžitý. Klíč = epizoda, hodnota = ref kanálu.
+     */
+    private val ytChannelRefs = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    init {
+        viewModelScope.launch {
+            connection.state
+                .map { it.currentEpisodeId to it.currentItemId }
+                .distinctUntilChanged()
+                .collect { (epId, itemId) -> resolveYtChannel(epId, itemId) }
+        }
+    }
+
+    private suspend fun resolveYtChannel(epId: String?, itemId: String?) {
+        if (epId == null || !epId.startsWith("yt:") || itemId.isNullOrBlank() || epId in ytChannelRefs) return
+        if (YT_REF_LIKE.matches(itemId) || sourceRef("youtube", itemId) != itemId) return
+        val ref = runCatching { sourcesRepo.resolveYoutubeEpisode(epId.removePrefix("yt:")) }.getOrNull()
+            ?.sourceKey?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: return
+        ytChannelRefs[epId] = ref
+    }
 
     val state = connection.state
     val chapters = connection.chapters
@@ -104,7 +131,8 @@ class AudiobookPlayerViewModel @Inject constructor(
             // ne ABS/online (to by bez sítě hlásilo „nepodařilo se načíst epizody"). title = pořad.
             itemId == "offline" -> ListenSourceTarget.Offline(title, episodeKey = epId)
             epId != null && epId.startsWith("rss:") -> ListenSourceTarget.Rss(sourceRef("rss", itemId), title, episodeKey = epId)
-            epId != null && epId.startsWith("yt:") -> ListenSourceTarget.Youtube(sourceRef("youtube", itemId), title, episodeKey = epId)
+            epId != null && epId.startsWith("yt:") ->
+                ListenSourceTarget.Youtube(ytChannelRefs[epId] ?: sourceRef("youtube", itemId), title, episodeKey = epId)
             // Dřív ČT díl spadl do větve Podcast (ABS) → u dětí pojistka nic neotevřela.
             epId != null && epId.startsWith("ctv:") -> ListenSourceTarget.Ctv(sourceRef("ctv", itemId), title, episodeKey = epId)
             s.isPodcastEpisode -> ListenSourceTarget.Podcast(itemId)
@@ -342,3 +370,6 @@ class AudiobookPlayerViewModel @Inject constructor(
 
 /** Kolik nejvýš čekat na odeslání offline poslechu před startem stažené knihy (bez sítě selže hned). */
 private const val OFFLINE_PUSH_TIMEOUT_MS = 4_000L
+
+/** Ref YouTube zdroje (ID kanálu `UC…`, `@handle`, `typ:…` jako `ytkniha:`/`serie:`, playlist) — ne název kanálu. */
+private val YT_REF_LIKE = Regex("^(UC[A-Za-z0-9_-]{10,}|@\\S+|[a-z]+:\\S.*|(PL|OL|UU)[A-Za-z0-9_-]{10,})$")

@@ -618,7 +618,8 @@ class HomeViewModel @Inject constructor(
         return keys.mapNotNull { key ->
             val ep = byKey[key]?.first ?: resolvedExtra[key] ?: return@mapNotNull null
             val sourceType = byKey[key]?.second?.type ?: "youtube"
-            val sourceRef = byKey[key]?.second?.ref ?: ""
+            // 2026-12-18: díl z nesledovaného kanálu (Pod cylindrem) — ref = ID kanálu z `/yt_video_info`.
+            val sourceRef = byKey[key]?.second?.ref ?: ep.sourceKey?.substringAfter(':') ?: ""
             val sourceTitle = byKey[key]?.second?.title ?: ep.subtitle ?: "YouTube"
             val vm = videoMarks[key]
             val am = audioMarks[key]

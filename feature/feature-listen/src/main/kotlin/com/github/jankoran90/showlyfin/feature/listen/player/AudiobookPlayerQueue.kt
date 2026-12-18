@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.player
 
 import com.github.jankoran90.showlyfin.data.abs.AbsPreferences
+import com.github.jankoran90.showlyfin.data.uploader.model.ytSafeThumbnail
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,7 +30,8 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                 itemId = o.getString("itemId"),
                 episodeId = o.getString("episodeId"),
                 title = o.optString("title"),
-                coverUrl = if (o.isNull("coverUrl")) null else o.optString("coverUrl").takeIf { it.isNotBlank() },
+                // 2026-12-18: YouTube díl bez obalu / s mrtvým maxres náhledem (404) → hqdefault z `yt:<id>`.
+                coverUrl = queuedCover(o.getString("episodeId"), if (o.isNull("coverUrl")) null else o.optString("coverUrl").takeIf { it.isNotBlank() }),
                 guest = if (o.isNull("guest")) null else o.optString("guest").takeIf { it.isNotBlank() },
                 description = if (o.isNull("description")) null else o.optString("description").takeIf { it.isNotBlank() },
                 podcastTitle = if (o.isNull("podcastTitle")) null else o.optString("podcastTitle").takeIf { it.isNotBlank() },
@@ -44,6 +46,37 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
         }
     }.getOrElse { emptyList() }
 }
+
+/** Obal položky fronty: u YouTube dílu (`yt:<id>`) spolehlivý náhled odvozený z ID videa, jinak beze změny. */
+internal fun queuedCover(episodeId: String, coverUrl: String?): String? =
+    if (episodeId.startsWith("yt:")) ytSafeThumbnail(episodeId.removePrefix("yt:"), coverUrl) else coverUrl
+
+/**
+ * 2026-12-18: díl spuštěný znovu (Domů › Pokračovat) už ve frontě je → dřív zůstala stará položka
+ * (název kanálu místo ref, bez obalu). Teď se obnoví čerstvými daty; prázdné hodnoty nového zápisu
+ * nepřepíšou známé staré. Nová položka jde na začátek jako dřív.
+ */
+internal fun AudiobookPlayerConnection.queueOrRefresh(episode: QueuedEpisode) {
+    val q = _queue.value
+    val idx = q.indexOfFirst { it.episodeId == episode.episodeId }
+    if (idx < 0) { setQueue(listOf(episode) + q); return }
+    val old = q[idx]
+    val merged = episode.copy(
+        // Slabší identita (prázdná / „offline" / název s mezerou) nepřepíše starý skutečný ref zdroje.
+        itemId = if (weakItemId(episode.itemId) && !weakItemId(old.itemId)) old.itemId else episode.itemId,
+        title = episode.title.ifBlank { old.title },
+        coverUrl = episode.coverUrl ?: old.coverUrl,
+        guest = episode.guest ?: old.guest,
+        description = episode.description ?: old.description,
+        podcastTitle = episode.podcastTitle ?: old.podcastTitle,
+        // Síťová adresa má přednost před lokálním souborem (stažený díl) — origin pro záložky, start bez souboru.
+        direct = if (old.direct?.url?.startsWith("http") == true && episode.direct?.url?.startsWith("http") != true) old.direct
+        else episode.direct ?: old.direct,
+    )
+    if (merged != old) setQueue(q.toMutableList().also { it[idx] = merged })
+}
+
+private fun weakItemId(id: String) = id.isBlank() || id == "offline" || id.any(Char::isWhitespace)
 
 internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: List<QueuedEpisode>) {
     if (!prefs.persistQueue) { prefs.setQueueJsonFor(profileUuid, ""); return }

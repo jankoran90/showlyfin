@@ -327,9 +327,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = episode
         // Podcast epizoda zůstává ve frontě (highlight „hraje") — manuální přeskok ji NEodebírá,
         // odejde až přirozeným dohráním. Když ve frontě ještě není (spuštěná z detailu), přidej ji nahoru.
-        if (episode != null && _queue.value.none { it.episodeId == episode.episodeId }) {
-            setQueue(listOf(episode) + _queue.value)
-        }
+        if (episode != null) queueOrRefresh(episode)
         _chapters.value = pb.chapters
         bookTitle = pb.title
         bookAuthor = pb.author
@@ -421,9 +419,7 @@ class AudiobookPlayerConnection @Inject constructor(
         // chování (jednorázové přehrání bez fronty/auto-advance).
         currentEpisode = episode
         advancing = false
-        if (episode != null && _queue.value.none { it.episodeId == episode.episodeId }) {
-            setQueue(listOf(episode) + _queue.value)
-        }
+        if (episode != null) queueOrRefresh(episode)
         _chapters.value = emptyList()
         bookTitle = title
         bookAuthor = author
