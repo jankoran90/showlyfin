@@ -123,12 +123,11 @@ internal fun ytFormatDuration(sec: Double): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** "YYYY-MM-DD" → "D. M. YYYY" (null/neúplné → null). */
+/**
+ * Datum nahrání → "D. M. YYYY" (null/nečitelné → null). Tester 2.0.2: YouTube (yt-dlp) posílá
+ * `upload_date` jako "YYYYMMDD" bez pomlček → dřív se nezobrazilo; teď sdílený [parseEpisodeDateMs].
+ */
 private fun formatDate(d: String?): String? {
-    if (d.isNullOrBlank()) return null
-    val p = d.take(10).split("-")
-    if (p.size != 3) return null
-    val day = p[2].toIntOrNull() ?: return null
-    val mon = p[1].toIntOrNull() ?: return null
-    return "$day. $mon. ${p[0]}"
+    val ms = com.github.jankoran90.showlyfin.feature.listen.parseEpisodeDateMs(d) ?: return null
+    return java.text.SimpleDateFormat("d. M. yyyy", java.util.Locale("cs")).format(java.util.Date(ms))
 }

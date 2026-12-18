@@ -203,13 +203,14 @@ fun FollowingContent(
                             }
                         },
                         onActions = { actionCard = it },
-                        header = topContent?.let { { FollowingHeader(it, libraryCards.size) } },
+                        // Tester 2.0.2: v seznamu stejný levý okraj novinek a nadpisu jako v mřížce (její contentPadding).
+                        header = topContent?.let { { FollowingHeader(it, libraryCards.size, Modifier.padding(horizontal = GRID_PADDING)) } },
                     )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 150.dp),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(8.dp),
+                        contentPadding = PaddingValues(GRID_PADDING),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -330,8 +331,8 @@ fun FollowingContent(
 
 /** F6 / PO1: novinky nahoře a pod nimi nadpis sledovaných pořadů s počtem. */
 @Composable
-private fun FollowingHeader(top: @Composable () -> Unit, count: Int) {
-    androidx.compose.foundation.layout.Column {
+private fun FollowingHeader(top: @Composable () -> Unit, count: Int, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Column(modifier) {
         top()
         Text(
             "Sledované · $count",
@@ -341,3 +342,6 @@ private fun FollowingHeader(top: @Composable () -> Unit, count: Int) {
         )
     }
 }
+
+/** Okraj mřížky sledovaných; v seznamu ho dostane hlavička (novinky + nadpis), aby okraje seděly. */
+private val GRID_PADDING = com.github.jankoran90.showlyfin.core.ui.tokens.Spacing.s

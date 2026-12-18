@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Visibility
@@ -145,9 +144,15 @@ fun CtvProgramScreen(
     }
     // DP1 + FL1: lišta filtrů dílů (Nepřehrané, V telefonu, řazení, hledání v dílech).
     val showBar = rememberShowFilter()
-    val filteredEpisodes = remember(state.episodes, seriesFilter, seriesTitleOf, onlyDownloaded, offlineStates, showBar.snapshot, resumeMarks, videoResumeMarks) {
-        val inSeries = if (seriesFilter == null) state.episodes
-        else state.episodes.filter {
+    // Tester 2.0.2: ČT neposílá díly striktně od nejnovějšího (řady po sobě, připojené díly z hledání
+    // vepředu) → „Nejnovější“ nechal díl z 2020 nad řadami z 2023. Lišta i série čekají vstup od
+    // nejnovějšího, tak ho tu podle data seřadíme (stabilně; díl bez data na konec).
+    val episodesByDate = remember(state.episodes) {
+        state.episodes.sortedByDescending { com.github.jankoran90.showlyfin.feature.listen.parseEpisodeDateMs(it.date) ?: Long.MIN_VALUE }
+    }
+    val filteredEpisodes = remember(episodesByDate, seriesFilter, seriesTitleOf, onlyDownloaded, offlineStates, showBar.snapshot, resumeMarks, videoResumeMarks) {
+        val inSeries = if (seriesFilter == null) episodesByDate
+        else episodesByDate.filter {
             seriesTitleOf(it)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter
         }
         val isOffline = { e: CtvEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == com.github.jankoran90.showlyfin.data.offline.OfflineStatus.DOWNLOADED }
@@ -263,12 +268,6 @@ fun CtvProgramScreen(
                             )
                         }
                     }
-                    // FOCUS (2026-09-03) — hledání scoped na tenhle pořad.
-                    if (seriesFilter == null) {
-                        IconButton(onClick = { showSearch = true }) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Hledat v tomto pořadu")
-                        }
-                    }
                 },
             )
         },
@@ -370,6 +369,10 @@ fun CtvProgramScreen(
                     )
                 }
                 item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
+                // Tester 2.0.2: filtr bez výsledku = hláška; lupa je jen v liště, hledání v celém archivu odsud.
+                if (filteredEpisodes.isEmpty() && state.episodes.isNotEmpty()) item(key = "show_filter_empty") {
+                    ShowFilterEmpty(onSearchArchive = if (seriesFilter == null && showBar.query.isNotBlank()) ({ showSearch = true }) else null)
+                }
                 if (shelfItems == null) {
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }
                 } else if (seriesOnly) {

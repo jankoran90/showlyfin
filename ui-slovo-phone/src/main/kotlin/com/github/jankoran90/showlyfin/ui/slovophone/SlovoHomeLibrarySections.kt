@@ -120,7 +120,7 @@ fun SlovoPodcastyNewSection() {
             onSelect = { PodcastyPrefs.setRows(ctx, it); rows = it },
         )
         SettingChips(
-            label = "Za jak dlouho",
+            label = "Za jaké období",
             options = PodcastyPrefs.DAY_CHOICES,
             selected = days,
             labelOf = { if (it == 7) "Týden" else "$it dny" },
