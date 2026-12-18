@@ -142,7 +142,10 @@ class VideoResumeStoreImpl @Inject constructor(
 
     private fun syncNow(key: String?) {
         val k = key ?: return
-        scope.launch {
+        // Přes zapisovač: sync začne až po zápisech zadaných před ním (poslední pozice při odchodu z přehrávače
+        // odejde hned), zápisy přitom na síť nečekají — zámek zápisů se jen projde, nedrží se.
+        scope.launch(writer) {
+            writeMutex.withLock { }
             val base = baseUrl()
             if (base.isBlank()) return@launch
             syncMutex.withLock {

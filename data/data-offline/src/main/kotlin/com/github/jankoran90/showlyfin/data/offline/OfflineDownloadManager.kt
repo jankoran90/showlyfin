@@ -405,9 +405,15 @@ class OfflineDownloadManager @Inject constructor(
         val hash = digest.take(6).joinToString("") { "%02x".format(it) }
         return plain.take(100) + "_" + hash
     }
-    /** `.part` podle pojmenování před 19. 12. (bez otisku), jen když se od nového liší. */
-    private fun legacyPartFile(key: String): File? =
-        key.replace(Regex("[^A-Za-z0-9_-]"), "_").takeIf { it != safe(key) }?.let { File(videoDir, "$it.part") }
+    /**
+     * `.part` podle pojmenování před 19. 12. (bez otisku), jen když se od nového liší. Starý název (`ep_1` z `ep.1`)
+     * může být zároveň současným názvem jiného klíče (`ep_1`) → když takový klíč právě stahuje, nevracet nic.
+     */
+    private fun legacyPartFile(key: String): File? {
+        val legacy = key.replace(Regex("[^A-Za-z0-9_-]"), "_").takeIf { it != safe(key) } ?: return null
+        if (requests.keys.any { it != key && safe(it) == legacy }) return null
+        return File(videoDir, "$legacy.part")
+    }
     private fun videoFile(key: String) = File(videoDir, "${safe(key)}.video")
     private fun partFile(key: String) = File(videoDir, "${safe(key)}.part")
     private fun subFile(key: String) = File(subDir, "${safe(key)}.srt")
