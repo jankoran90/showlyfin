@@ -552,8 +552,9 @@ class ListenViewModel @Inject constructor(
                     loadBooks(selected)
                 }
                 .onFailure { e ->
-                    // Síť/server selhaly i přes „online" stav → degraduj na stažené knihy místo prázdna.
                     Timber.w(e, "[Listen] knihovny selhaly")
+                    if (keepLoadedAndRetry()) return@onFailure
+                    // Síť/server selhaly i přes „online" stav → degraduj na stažené knihy místo prázdna.
                     val books = downloadedBooks(kidsLibraryIdsNow())
                     _uiState.update {
                         it.copy(
@@ -697,16 +698,39 @@ class ListenViewModel @Inject constructor(
         return books.filter { it.libraryId in kidsIds || audiobookOwnership.isVisible(it.id, active.profileUuid, shared) }
     }
 
+    private var retryJob: kotlinx.coroutines.Job? = null
+    private var retries = 0
+
+    /**
+     * Tester HP (18. 12.): krátký výpadek sítě (UnknownHost) při obnově nahradil načtenou knihovnu staženými
+     * knihami (Knihy 1 kniha, Hledat bez Moje knihovna) a vrátila se až po restartu appky. Už načtený seznam
+     * zůstane a obnova se za chvíli zkusí znovu. True = seznam byl načtený a nechali jsme ho.
+     */
+    private val MAX_RETRIES = 6
+
+    private fun keepLoadedAndRetry(): Boolean {
+        val st = _uiState.value
+        if (st.libraries.isEmpty() || st.books.isEmpty() || st.isOffline) return false
+        _uiState.update { it.copy(isLoading = false) }
+        if (retries++ < MAX_RETRIES && retryJob?.isActive != true) retryJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(15_000)
+            refresh()
+        }
+        return true
+    }
+
     private suspend fun loadBooks(libraryId: String) {
         _uiState.update { it.copy(isLoading = true, error = null) }
         runCatching { repo.getAudiobooks(libraryId) }
             .onSuccess { books ->
                 val visible = filterVisibleBooks(books)
+                retries = 0
                 // Knihy přepnou knihovnu hned po startu → starší načtení nesmí přepsat novější (revize P2).
                 _uiState.update { if (it.selectedLibraryId == libraryId) it.copy(isLoading = false, books = visible) else it }
             }
             .onFailure { e ->
                 Timber.w(e, "[Listen] knihy selhaly")
+                if (_uiState.value.selectedLibraryId == libraryId && keepLoadedAndRetry()) return@onFailure
                 val offline = downloadedBooks(kidsLibraryIdsNow())
                 _uiState.update {
                     if (it.selectedLibraryId != libraryId) return@update it

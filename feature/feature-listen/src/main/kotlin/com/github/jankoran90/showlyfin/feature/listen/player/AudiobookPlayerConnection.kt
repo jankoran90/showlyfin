@@ -78,6 +78,7 @@ class AudiobookPlayerConnection @Inject constructor(
     private var connecting = false
     private var pollJob: Job? = null
     /** AMPHORA F4: minutový spánek se ztišením, otřesem a „usnul jsi v…“. */
+    private var lastFailedItem: String? = null
     private val sleep = SleepTimerEngine(context, scope, listenPrefs, sleepHost())
 
     internal val _state = MutableStateFlow(PlayerState())
@@ -258,6 +259,16 @@ class AudiobookPlayerConnection @Inject constructor(
                 wakeOffer = wakeOffer(pos),
             )
         }
+
+        // Tester HP (18. 12.): verze z YouTube, kterou zdroj nevydá (502), stála na 0:00 bez hlášky.
+        val failedItem = c.currentMediaItem?.mediaId.takeIf { c.playerError != null }
+        if (failedItem != null && failedItem != lastFailedItem) {
+            android.widget.Toast.makeText(
+                context, "Tuhle nahrávku se nepodařilo pustit, zdroj teď nejde. Zkus jinou verzi v detailu knihy.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+        lastFailedItem = failedItem
 
         listenStats.tick(listenItemNow(), c.isPlaying, c.playbackParameters.speed)
         forumAutoSave.tick(currentEpisode?.episodeId, c.isPlaying)

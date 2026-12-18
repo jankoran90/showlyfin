@@ -72,7 +72,8 @@ fun SourceSearchResult.zanry(): List<String> = buildList {
 
 /** Autor díla = první část podtitulku (u her bez autora první dva herci — tak to skládá server). */
 fun SourceSearchResult.autor(): String? =
-    if (author != null || cast != null || reader != null) author?.trim()?.takeIf { it.isNotEmpty() }
+    // Tester HP: YouTube kniha bez autora má podtitul „Audiokniha · 1 díl · 10 h“ → „autor Audiokniha“ a žádná shoda.
+    if (author != null || cast != null || reader != null || ref.startsWith("ytkniha:")) author?.trim()?.takeIf { it.isNotEmpty() }
     // Starší karty bez polí (uložené dřív): první část podtitulku (u her bez autora to jsou herci).
     else subtitle?.substringBefore(" · ")?.trim()?.takeIf { it.isNotEmpty() }
 
