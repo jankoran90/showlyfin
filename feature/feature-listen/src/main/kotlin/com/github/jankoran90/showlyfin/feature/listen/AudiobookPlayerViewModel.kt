@@ -85,7 +85,7 @@ class AudiobookPlayerViewModel @Inject constructor(
     }
 
     private suspend fun resolveYtChannel(epId: String?, itemId: String?) {
-        if (epId == null || !epId.startsWith("yt:") || itemId.isNullOrBlank() || epId in ytChannelRefs) return
+        if (epId == null || !epId.startsWith("yt:") || itemId.isNullOrBlank() || ytChannelRefs.containsKey(epId)) return
         if (YT_REF_LIKE.matches(itemId) || sourceRef("youtube", itemId) != itemId) return
         val ref = runCatching { sourcesRepo.resolveYoutubeEpisode(epId.removePrefix("yt:")) }.getOrNull()
             ?.sourceKey?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: return
