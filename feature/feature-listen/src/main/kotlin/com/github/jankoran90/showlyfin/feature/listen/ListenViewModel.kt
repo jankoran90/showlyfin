@@ -553,7 +553,7 @@ class ListenViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     Timber.w(e, "[Listen] knihovny selhaly")
-                    if (keepLoadedAndRetry()) return@onFailure
+                    if (keepLoadedAndRetry(_uiState.value.selectedLibraryId)) return@onFailure
                     // Síť/server selhaly i přes „online" stav → degraduj na stažené knihy místo prázdna.
                     val books = downloadedBooks(kidsLibraryIdsNow())
                     _uiState.update {
@@ -700,6 +700,8 @@ class ListenViewModel @Inject constructor(
 
     private var retryJob: kotlinx.coroutines.Job? = null
     private var retries = 0
+    /** Komu a z které knihovny patří načtený seznam (profil, knihovna) — jen ten se smí při výpadku ponechat. */
+    private var loadedFor: Pair<String?, String>? = null
 
     /**
      * Tester HP (18. 12.): krátký výpadek sítě (UnknownHost) při obnově nahradil načtenou knihovnu staženými
@@ -708,11 +710,16 @@ class ListenViewModel @Inject constructor(
      */
     private val MAX_RETRIES = 6
 
-    private fun keepLoadedAndRetry(): Boolean {
+    private fun keepLoadedAndRetry(libraryId: String?): Boolean {
         val st = _uiState.value
         if (st.libraries.isEmpty() || st.books.isEmpty() || st.isOffline) return false
+        // Revize: jiný profil (dětský whitelist) nebo jiná knihovna → cizí seznam neponechat.
+        if (libraryId == null || loadedFor != (activeProfile.value?.profileUuid to libraryId)) return false
+        // Po vyčerpání pokusů jako dřív: stažené knihy a offline režim (návrat sítě obnoví) — revize P2.
+        if (retries >= MAX_RETRIES) { retries = 0; return false }
+        retries++
         _uiState.update { it.copy(isLoading = false) }
-        if (retries++ < MAX_RETRIES && retryJob?.isActive != true) retryJob = viewModelScope.launch {
+        if (retryJob?.isActive != true) retryJob = viewModelScope.launch {
             kotlinx.coroutines.delay(15_000)
             refresh()
         }
@@ -725,12 +732,13 @@ class ListenViewModel @Inject constructor(
             .onSuccess { books ->
                 val visible = filterVisibleBooks(books)
                 retries = 0
+                if (_uiState.value.selectedLibraryId == libraryId) loadedFor = activeProfile.value?.profileUuid to libraryId
                 // Knihy přepnou knihovnu hned po startu → starší načtení nesmí přepsat novější (revize P2).
                 _uiState.update { if (it.selectedLibraryId == libraryId) it.copy(isLoading = false, books = visible) else it }
             }
             .onFailure { e ->
                 Timber.w(e, "[Listen] knihy selhaly")
-                if (_uiState.value.selectedLibraryId == libraryId && keepLoadedAndRetry()) return@onFailure
+                if (_uiState.value.selectedLibraryId == libraryId && keepLoadedAndRetry(libraryId)) return@onFailure
                 val offline = downloadedBooks(kidsLibraryIdsNow())
                 _uiState.update {
                     if (it.selectedLibraryId != libraryId) return@update it
