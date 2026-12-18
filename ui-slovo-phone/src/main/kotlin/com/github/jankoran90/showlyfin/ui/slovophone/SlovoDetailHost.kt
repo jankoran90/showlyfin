@@ -389,6 +389,10 @@ internal fun SlovoDetail(
             audioOnly = audioOnly,
             onPlayVideo = playYoutubeVideo,
             onOpenPerson = openBrowse,
+            // „Verze ›“ → karta knihy s Jinými verzemi (jako ze série); dětský profil kartu knihy nemá.
+            onOpenVersions = { t: String, a: String?, id: String, cover: String? ->
+                onPush(SlovoDetailEntry.Kniha(KnihaSeed(t, a, bookId = id, cover = cover)))
+            }.takeIf { !audioOnly },
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.YoutubeChannel -> YoutubeChannelScreen(

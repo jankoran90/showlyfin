@@ -85,6 +85,8 @@ fun AudiobookPlayerScreen(
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit = { _, _, _ -> },
     /** FOLIANT C1: klik na autora knihy → stránka člověka (cid `autor:…`, jméno). */
     onOpenPerson: ((String, String) -> Unit)? = null,
+    /** „Verze ›“ u knihy z knihovny → karta knihy s Jinými verzemi (název, autor, ABS itemId, obal); null = štítek bez prokliku. */
+    onOpenVersions: ((title: String, author: String?, itemId: String, cover: String?) -> Unit)? = null,
     viewModel: AudiobookPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -173,7 +175,7 @@ fun AudiobookPlayerScreen(
                 Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Rounded.DragHandle,
-                    contentDescription = "Stáhnout přehrávač",
+                    contentDescription = "Sbalit přehrávač",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp),
                 )
@@ -268,9 +270,10 @@ fun AudiobookPlayerScreen(
             }
             PlayerBookCredits(
                 state, onOpenPerson,
-                onOpenVersions = viewModel.currentSourceTarget()
-                    ?.takeIf { it is com.github.jankoran90.showlyfin.feature.listen.ListenSourceTarget.Audiobook }
-                    ?.let { t -> { onOpenSource(t) } },
+                onOpenVersions = onOpenVersions?.let { open ->
+                    (viewModel.currentSourceTarget() as? com.github.jankoran90.showlyfin.feature.listen.ListenSourceTarget.Audiobook)
+                        ?.let { t -> { open(state.title, state.author, t.itemId, state.coverUrl) } }
+                },
             )
             state.currentChapterTitle?.let {
                 Text(
@@ -340,11 +343,17 @@ fun AudiobookPlayerScreen(
                     }
                 }
 
-                IconButton(onClick = { if (state.isPodcastEpisode) viewModel.playPrevInQueue() else viewModel.prevChapter() }, modifier = Modifier.size(44.dp)) {
+                // Kniha bez kapitol: Předchozí/Další kapitola nemají kam skočit → neaktivní (tester P3).
+                val canSkipPrev = state.isPodcastEpisode || chapters.isNotEmpty()
+                IconButton(
+                    onClick = { if (state.isPodcastEpisode) viewModel.playPrevInQueue() else viewModel.prevChapter() },
+                    enabled = canSkipPrev,
+                    modifier = Modifier.size(44.dp),
+                ) {
                     Icon(
                         Icons.Rounded.SkipPrevious,
                         contentDescription = if (state.isPodcastEpisode) "Předchozí epizoda z fronty" else "Předchozí kapitola",
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipPrev) 1f else 0.3f),
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -366,7 +375,7 @@ fun AudiobookPlayerScreen(
 
                 SeekButton(seconds = state.skipSeconds, forward = true) { viewModel.seekBy(state.skipSeconds * 1000L) }
 
-                val canSkipNext = if (state.isPodcastEpisode) queue.isNotEmpty() else true
+                val canSkipNext = if (state.isPodcastEpisode) queue.isNotEmpty() else chapters.isNotEmpty()
                 IconButton(
                     onClick = { if (state.isPodcastEpisode) viewModel.playNextInQueue() else viewModel.nextChapter() },
                     enabled = canSkipNext,

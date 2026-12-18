@@ -227,7 +227,11 @@ internal fun SpokenCategoryContent(
             }
             !state.loading && state.results.isEmpty() -> item(key = "empty") {
                 Text(
-                    if (state.query.isNotBlank()) "V kategorii nic pro „${state.query.trim()}“." else "Tady teď nic není.",
+                    when {
+                        state.searchFallback && state.query.trim() == state.title.trim() -> "„${state.title}“ v katalogu nemá vlastní stránku a hledání jména nic nenašlo."
+                        state.query.isNotBlank() -> "V kategorii nic pro „${state.query.trim()}“."
+                        else -> "Tady teď nic není."
+                    },
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
