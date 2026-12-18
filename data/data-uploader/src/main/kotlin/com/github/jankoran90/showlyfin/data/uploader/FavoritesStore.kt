@@ -67,8 +67,9 @@ private data class FavoritesEnvelope(val favorites: List<FavoriteItem> = emptyLi
  * Dřív jen lokální [SharedPreferences] `compass_favorites` (per-ZAŘÍZENÍ, bez syncu) → na jiném
  * zařízení pod stejným profilem prázdno. Teď **per-profil na serveru** (klíč = `jellyfin_user_id`),
  * lokální prefs slouží jako **offline cache** + instant render. Server je zdroj pravdy:
- *  - [refresh]/init dotáhne seznam profilu ze serveru a nahradí lokál (i při přepnutí profilu).
- *  - [add]/[remove] zapíšou lokálně hned (reaktivní UI) a pushnou celý snapshot na server.
+ *  - [refresh]/init dotáhne seznam profilu ze serveru a sjednotí ho s lokálem (po přepnutí profilu
+ *    se lokál nejdřív vyprázdní — pravidla v [ProfileListGuard]).
+ *  - [add]/[remove] zapíšou lokálně hned (reaktivní UI) a pak sync s vynuceným PUT sjednoceného seznamu.
  *  - **Jednorázová migrace:** při prvním běhu nové verze se stávající lokální oblíbené nahrají na
  *    aktuální profil (flag [KEY_MIGRATED]), ať o ně user nepřijde.
  *
