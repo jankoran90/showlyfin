@@ -127,9 +127,10 @@ class SlovoSettingsViewModel @Inject constructor(
         // nezapíše do dospělého profilu — jinak by ho převzala i ostatní zařízení dospělého.
         val kidsOwnUser = profileRepository.getAll().firstOrNull { !it.isAdmin && it.id != active.id }
             ?.let { ProfileConfig.fromJson(it.configJson).credentials.abs?.username }
-        // Jen výměna JINÉHO uloženého účtu dospělého za účet Dětí (první přihlášení / zděděný účet projde).
-        if (active.isAdmin && kidsOwnUser != null && previousUser != null &&
-            kidsOwnUser.equals(creds.username, ignoreCase = true) && !previousUser.equals(creds.username, ignoreCase = true)
+        // Příčina 18. 12. 13:37: tester na emulátoru se v dospělém profilu přihlásil jako maty a appka to
+        // poslala na server. Účet Dětí smí dospělý profil mít jen, když ho už měl (zděděný stejný účet).
+        if (active.isAdmin && kidsOwnUser != null &&
+            kidsOwnUser.equals(creds.username, ignoreCase = true) && !kidsOwnUser.equals(previousUser, ignoreCase = true)
         ) {
             Timber.w("[SLOVO] persistAbsCreds: účet Dětí %s se do dospělého profilu nezapisuje", creds.username)
             return
