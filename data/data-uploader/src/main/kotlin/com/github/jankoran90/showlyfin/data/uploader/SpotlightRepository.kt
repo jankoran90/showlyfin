@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.data.uploader
 
+import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.PREF_ACTIVE_PROFILE_IS_CHILD
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
@@ -27,6 +28,9 @@ class SpotlightRepository @Inject constructor(
     private val profileRepository: ProfileRepository,
     @param:Named("traktPreferences") private val prefs: SharedPreferences,
 ) {
+    /** S automatickým přihlášením při 401 (vypršelá session / cookie smazaná při přepnutí profilu), jako slovní repozitáře. */
+    private val client by lazy { baseClient.newBuilder().addInterceptor(UploaderAuthInterceptor(prefs)).build() }
+
 
     /** Jeden nový titul od sledovaného tvůrce. */
     data class NewTitle(
@@ -104,7 +108,7 @@ class SpotlightRepository @Inject constructor(
     }
 
     companion object {
-        private val client = OkHttpClient.Builder()
+        private val baseClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)   // první dotaz v týdnu server počítá (TMDB per tvůrce)
             .build()

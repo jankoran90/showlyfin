@@ -197,7 +197,7 @@ class PodcastSourcesRepository @Inject constructor(
     // [resolveYoutubeEpisode] — drahá plná extrakce (~1-2s+), volá se jen pro pár konkrétních
     // rozposlouchaných video_id mimo normálně načtené okno, ale KAŽDÝ Domů refresh by jinak zaplatil
     // znovu. `Singleton` repo → cache přežije mezi obrazovkami/refreshi, jen ne restart appky.
-    private val ytVideoInfoCache = java.util.concurrent.ConcurrentHashMap<String, SourceEpisode?>()
+    private val ytVideoInfoCache = java.util.concurrent.ConcurrentHashMap<String, SourceEpisode>()
 
     /** Metadata + přehratelný [SourceEpisode] JEDNOHO YouTube videa MIMO normálně načtené okno kanálu
      *  (rozposlouchaná/rozkoukaná epizoda starší než `getYtFeed`/`searchYtFeed` limit) — viz
@@ -226,7 +226,9 @@ class PodcastSourcesRepository @Inject constructor(
                     sourceKey = ep.channelId?.takeIf { it.isNotBlank() }?.let { "youtube:$it" },
                 )
             }
-        ytVideoInfoCache[videoId] = result
+        // ConcurrentHashMap nebere null (NPE by shodila celou řadu Pokračovat) a dočasnou chybu
+        // si stejně nechceme pamatovat do restartu → kešuj jen úspěch.
+        if (result != null) ytVideoInfoCache[videoId] = result
         return result
     }
 

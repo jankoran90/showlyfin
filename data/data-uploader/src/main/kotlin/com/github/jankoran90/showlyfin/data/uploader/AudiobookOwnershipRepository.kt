@@ -40,7 +40,9 @@ class AudiobookOwnershipRepository @Inject constructor(
     }
 
     private val baseUrl get() = prefs.getString("uploader_base_url", "") ?: ""
-    private val cookie get() = prefs.getString("uploader_session_cookie", "") ?: ""
+    /** Hlavička Cookie (`session=<hodnota>`) — prefs drží jen hodnotu; bez prefixu server vrátí 401. */
+    private val cookie get() = prefs.getString("uploader_session_cookie", "").orEmpty()
+        .let { if (it.isNotBlank()) "session=$it" else "" }
 
     suspend fun refresh() {
         if (baseUrl.isBlank()) return // bez uploaderu drž poslední známou mapu (ne „všechno legacy")

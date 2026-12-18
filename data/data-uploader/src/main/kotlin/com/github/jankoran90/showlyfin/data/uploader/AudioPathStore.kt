@@ -2,10 +2,17 @@ package com.github.jankoran90.showlyfin.data.uploader
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Named
@@ -31,6 +38,7 @@ import javax.inject.Singleton
 class AudioPathStore @Inject constructor(
     @ApplicationContext context: Context,
     @param:Named("traktPreferences") private val appPrefs: SharedPreferences,
+    profileRepository: ProfileRepository,
 ) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("audio_path_prefs", Context.MODE_PRIVATE)
@@ -50,6 +58,18 @@ class AudioPathStore @Inject constructor(
         "CZ" -> Choice.CZ
         "ORIGINAL" -> Choice.ORIGINAL
         else -> null
+    }
+
+    init {
+        // Prohlídka 2026-12-19: [refresh] nikdo nevolal → po přepnutí z dospělého na dítě zůstala volba
+        // dospělého („originál") místo výchozího CZ dabingu. Store se přenačte sám; klíč profilu
+        // (`jellyfin_user_id`) ProfileRepository zapisuje PŘED emisí aktivního profilu.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            profileRepository.activeProfile
+                .map { it?.id }
+                .distinctUntilChanged()
+                .collect { refresh() }
+        }
     }
 
     /** Přenačti po přepnutí profilu (klíč se mění s profilem). */

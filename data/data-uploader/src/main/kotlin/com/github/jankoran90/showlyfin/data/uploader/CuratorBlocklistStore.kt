@@ -5,9 +5,15 @@ import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -61,7 +67,18 @@ class CuratorBlocklistStore @Inject constructor(
         _items.value = list
     }
 
-    /** Znovu načti seznam aktivního profilu (volá se po přepnutí profilu). */
+    init {
+        // Prohlídka 2026-12-19: [reload] nikdo nevolal → seznam zůstal u profilu z doby vzniku singletonu
+        // (často „anon") a `block()` pak uložil cizí seznam pod klíč nového profilu. Store si ho přenačte sám.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            profileRepository.activeProfile
+                .map { it?.profileUuid }
+                .distinctUntilChanged()
+                .collect { reload() }
+        }
+    }
+
+    /** Znovu načti seznam aktivního profilu (po přepnutí profilu). */
     fun reload() { _items.value = load() }
 
     fun isBlocked(tmdbId: Long?): Boolean =

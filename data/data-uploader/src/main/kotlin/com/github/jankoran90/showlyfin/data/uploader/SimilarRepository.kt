@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.data.uploader
 
+import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,6 +29,9 @@ import javax.inject.Singleton
 class SimilarRepository @Inject constructor(
     @param:Named("traktPreferences") private val prefs: SharedPreferences,
 ) {
+    /** S automatickým přihlášením při 401 (vypršelá session / cookie smazaná při přepnutí profilu), jako slovní repozitáře. */
+    private val client by lazy { baseClient.newBuilder().addInterceptor(UploaderAuthInterceptor(prefs)).build() }
+
 
     data class Title(
         val tmdbId: Long,
@@ -78,7 +82,7 @@ class SimilarRepository @Inject constructor(
         }
 
     companion object {
-        private val client = OkHttpClient.Builder()
+        private val baseClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()

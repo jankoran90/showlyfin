@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.data.uploader
 
+import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,9 @@ class MuzaRepository @Inject constructor(
     private val profileRepository: ProfileRepository,
     @param:Named("traktPreferences") private val prefs: SharedPreferences,
 ) {
+    /** S automatickým přihlášením při 401 (vypršelá session / cookie smazaná při přepnutí profilu), jako slovní repozitáře. */
+    private val client by lazy { baseClient.newBuilder().addInterceptor(UploaderAuthInterceptor(prefs)).build() }
+
     data class TopicSummary(
         val id: String, val query: String, val createdAt: Double, val status: String, val count: Int,
     )
@@ -145,7 +149,7 @@ class MuzaRepository @Inject constructor(
         // Hledání tématu běží přes minutu (brainstorm + N× kurátor na pozadí na serveru) — appka na
         // POST /search čeká jen chvilku (server odpoví hned, práce běží dál), ale GET topicDetail se
         // polluje opakovaně, proto stačí kratší timeout na jednotlivý dotaz.
-        private val client = OkHttpClient.Builder()
+        private val baseClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()

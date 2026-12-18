@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Named
@@ -59,9 +60,8 @@ class UserRatingStore @Inject constructor(
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<UserRating>> = _items.asStateFlow()
 
-    private var lastSyncedProfile: String?
-        get() = appPrefs.getString(KEY_LAST_PROFILE, null)
-        set(v) { appPrefs.edit().putString(KEY_LAST_PROFILE, v).apply() }
+    /** Zámek, poslední synchronizovaný profil (persistovaný) a čekající smazání — viz [ProfileListGuard]. */
+    private val guard = ProfileListGuard(appPrefs, KEY_LAST_PROFILE)
 
     init {
         // 🔴 2026-08-26 — stejný vzor jako WorkingSourceStore (viz jeho komentář u initu): jednorázový
@@ -109,6 +109,7 @@ class UserRatingStore @Inject constructor(
         if (rating.stars !in 1..10) return
         val k = keyOf(rating.copy(ratedAtMs = 0))
         val without = _items.value.filterNot { keyOf(it) == k }
+        guard.markAdded(k)
         persist(listOf(rating.copy(ratedAtMs = System.currentTimeMillis())) + without)
         pushToServer()
     }
@@ -116,26 +117,33 @@ class UserRatingStore @Inject constructor(
     /** Zruš hodnocení titulu. */
     fun clear(tmdbId: Long?, imdbId: String?) {
         val k = ratingKey(tmdbId, imdbId) ?: return
+        _items.value.filter { ratingKey(it.tmdbId, it.imdbId) == k }.forEach { guard.markRemoved(keyOf(it)) }
         persist(_items.value.filterNot { ratingKey(it.tmdbId, it.imdbId) == k })
         pushToServer()
     }
 
-    private suspend fun syncFromServer() {
+    /**
+     * BEZPEČNÝ sync (vzor [FavoritesStore], pravidla [ProfileListGuard]): přepnutý profil → lokál hned
+     * pryč; jinak UNION dle klíče (lokál = novější zápisy má přednost) bez lokálně smazaných.
+     */
+    private suspend fun syncFromServer(forcePush: Boolean = false): Unit = guard.mutex.withLock {
         val key = profileKey(); val base = baseUrl(); val cookie = cookie()
-        if (key.isBlank() || base.isBlank()) return
+        if (key.isBlank() || base.isBlank()) return@withLock
+        if (guard.isSwitched(key)) {
+            persist(emptyList())
+            guard.onProfileSwitched()
+        }
         runCatching {
-            val server = parseServer(uploaderDs.getProfileRatings(base, cookie, key)) ?: return
-            val prev = lastSyncedProfile
-            if (prev != null && prev != key) {
-                persist(server)
-            } else {
-                // UNION dle klíče, lokál (novější zápisy) má přednost při shodě.
-                val seen = HashSet<String>()
-                val merged = (_items.value + server).filter { seen.add(keyOf(it)) }
-                persist(merged)
-                if (merged.size != server.size) pushNow(key, base, cookie, merged)
+            val server = parseServer(uploaderDs.getProfileRatings(base, cookie, key)) ?: return@withLock
+            if (profileKey() != key) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+            val removed = guard.removedSnapshot()
+            val seen = HashSet<String>()
+            val merged = (_items.value + server.filterNot { keyOf(it) in removed }).filter { seen.add(keyOf(it)) }
+            persist(merged)
+            guard.lastSyncedProfile = key
+            if (forcePush || merged.size != server.size) {
+                if (pushNow(key, base, cookie, merged)) guard.confirmPushed(removed)
             }
-            lastSyncedProfile = key
         }.onFailure { Timber.w(it, "[BESPOKE] sync hodnocení selhal") }
     }
 
@@ -145,17 +153,19 @@ class UserRatingStore @Inject constructor(
             .onFailure { Timber.w(it, "[BESPOKE] parse server ratings") }.getOrNull()
     }
 
-    private suspend fun pushNow(key: String, base: String, cookie: String, list: List<UserRating>) {
+    /** @return true = server PUT přijal. */
+    private suspend fun pushNow(key: String, base: String, cookie: String, list: List<UserRating>): Boolean =
         runCatching {
             uploaderDs.putProfileRatings(base, cookie, key, gson.toJson(RatingsEnvelope(list)))
-        }.onFailure { Timber.w(it, "[BESPOKE] push hodnocení selhal") }
-    }
+        }.onFailure { Timber.w(it, "[BESPOKE] push hodnocení selhal") }.isSuccess
 
+    /**
+     * PUT nahradí na serveru CELÝ seznam → po lokální změně jde stejnou cestou jako sync (GET, sjednocení,
+     * PUT pod zámkem). Dřív slepý PUT: na novém/offline zařízení jedno hodnocení smazalo zbytek, hodnocení
+     * dospělého se po neúspěšném syncu zapsala Matymu a pozdější starší PUT přepsal novější.
+     */
     private fun pushToServer() {
-        val key = profileKey(); val base = baseUrl(); val cookie = cookie()
-        if (key.isBlank() || base.isBlank()) return
-        val snapshot = _items.value
-        scope.launch { pushNow(key, base, cookie, snapshot) }
+        scope.launch { syncFromServer(forcePush = true) }
     }
 
     private companion object {

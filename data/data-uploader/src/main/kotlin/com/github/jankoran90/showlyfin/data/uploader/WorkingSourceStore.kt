@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Named
@@ -131,6 +132,13 @@ class WorkingSourceStore @Inject constructor(
     private val profileRepository: com.github.jankoran90.showlyfin.core.data.ProfileRepository,
 ) {
     private val prefs = context.getSharedPreferences("sieve_working_sources", Context.MODE_PRIVATE)
+
+    // Před `init` — jeho sběrač profilu spouští sync na Dispatchers.IO, který může běžet dřív, než konstruktor doběhne.
+    /** Náhrobky smazaných zdrojů a blokace titulů — per profil, viz [WorkingSourceTombstones]. */
+    private val tombstones = WorkingSourceTombstones(prefs, ::profileKey)
+
+    /** Řadí sync a push: pozdě doběhlý sync/push profilu A nesmí po přepnutí zapsat lokál ani server profilu B. */
+    private val syncMutex = kotlinx.coroutines.sync.Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -239,76 +247,9 @@ class WorkingSourceStore @Inject constructor(
         }
     }
 
-    // ── NÁHROBKY smazaných zdrojů (FOYER SHW-107, user 2026-07-26) ────────────────
-    //
-    // BUG (prokázáno z kódu + dat backendu): „odeber zdroj" NIKDY nedržel. `clear()` smazal lokální záznam
-    // a zavolal push, jenže `pushMerged`/`syncFromServer` dělají SJEDNOCENÍ lokálu se serverem — smazaná
-    // položka na serveru pořád je, takže se merge vrátila zpátky (a `replaceLocal` ji zapsala i do lokálu).
-    // Mazání tak bylo konstrukčně nemožné: čím víc syncu, tím jistější návrat (user: Červená želva).
-    // Řešení = náhrobek: identita + čas smazání. Merge náhrobek respektuje (zahodí serverový záznam, který
-    // není NOVĚJŠÍ než smazání) a PUT pak pošle seznam bez něj → zmizí i na serveru. Nové ULOŽENÍ téhož
-    // filmu náhrobek ruší (user si zdroj vědomě vrátil). Náhrobky starší [TOMB_TTL_MS] se zahazují.
-    private fun tombKey(identity: String) = "sieve_tomb_$identity"
-
-    /** Jak dlouho náhrobek platí (90 dní) — pak se uklidí, ať prefs nerostou donekonečna. */
-    private val TOMB_TTL_MS = 90L * 24 * 60 * 60 * 1000
-
-    private fun tombstones(): Map<String, Long> {
-        val now = System.currentTimeMillis()
-        val out = HashMap<String, Long>()
-        val stale = ArrayList<String>()
-        for ((k, v) in prefs.all) {
-            if (!k.startsWith("sieve_tomb_")) continue
-            val at = (v as? Long) ?: continue
-            if (now - at > TOMB_TTL_MS) stale += k else out[k.removePrefix("sieve_tomb_")] = at
-        }
-        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach { remove(it) } }.apply()
-        return out
-    }
-
-    private fun addTombstones(imdb: String?, tmdb: Long?, epKey: String? = null) {
-        val now = System.currentTimeMillis()
-        val suffix = epKey?.let { ":$it" }.orEmpty()
-        prefs.edit().apply {
-            if (tmdb != null && tmdb > 0L) putLong(tombKey("tmdb:$tmdb$suffix"), now)
-            if (!imdb.isNullOrBlank()) putLong(tombKey("imdb:$imdb$suffix"), now)
-        }.apply()
-    }
-
-    private fun clearTombstones(imdb: String?, tmdb: Long?, epKey: String? = null) {
-        val suffix = epKey?.let { ":$it" }.orEmpty()
-        prefs.edit().apply {
-            if (tmdb != null && tmdb > 0L) remove(tombKey("tmdb:$tmdb$suffix"))
-            if (!imdb.isNullOrBlank()) remove(tombKey("imdb:$imdb$suffix"))
-            // Vědomé uložení/vrácení JAKÉHOKOLI zdroje titulu ruší i blokaci CELÉHO titulu — divák
-            // říká „chci ho zpátky" (týž princip, jako že nové uložení ruší náhrobek řádku).
-            if (tmdb != null && tmdb > 0L) remove(titleTombKey("tmdb:$tmdb"))
-            if (!imdb.isNullOrBlank()) remove(titleTombKey("imdb:$imdb"))
-        }.apply()
-    }
-
-    // ── BLOKACE CELÉHO TITULU (user 2026-08-26, Vetřelec: Země) ──────────────────
-    //
-    // 🔴 DÍRA, kterou tohle zavírá: „Odebrat z Filmotéky" tombstonovalo jen řádky, které v tu chvíli
-    // EXISTOVALY ([clearShow] jede přes `getEpisodes`). Backend ale umí zapsat řádek s NOVOU identitou
-    // i potom — u Vetřelce to byl sezónní recept `157239:s1`, kdežto náhrobky byly na dílech
-    // `157239:s1e1`…`s1e7`. Jiná identita = jiný klíč = náhrobek se ho netýkal → titul se „vrátil".
-    // DŮKAZ (log serveru): `POST /gems/cache-season?…tmdb=157239…` → `written: True` 12 minut po
-    // odebrání. Odebrat TITUL proto musí blokovat i BUDOUCÍ zápisy pro ten titul, ne jen ty stávající.
-    private fun titleTombKey(identity: String) = "sieve_tombtitle_$identity"
-
-    private fun titleTombstones(): Map<String, Long> {
-        val now = System.currentTimeMillis()
-        val out = HashMap<String, Long>()
-        val stale = ArrayList<String>()
-        for ((k, v) in prefs.all) {
-            if (!k.startsWith("sieve_tombtitle_")) continue
-            val at = (v as? Long) ?: continue
-            if (now - at > TOMB_TTL_MS) stale += k else out[k.removePrefix("sieve_tombtitle_")] = at
-        }
-        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach { remove(it) } }.apply()
-        return out
-    }
+    private fun addTombstones(imdb: String?, tmdb: Long?, epKey: String? = null) = tombstones.add(imdb, tmdb, epKey)
+    private fun clearTombstones(imdb: String?, tmdb: Long?, epKey: String? = null) = tombstones.clear(imdb, tmdb, epKey)
+    private fun applyTombstones(list: List<WorkingSource>): List<WorkingSource> = tombstones.apply(list)
 
     /**
      * Zablokuj CELÝ titul: zahoď jeho zdroje bez ohledu na to, jakou identitu (sezóna/díl/film) ponesou
@@ -316,40 +257,7 @@ class WorkingSourceStore @Inject constructor(
      * je žádost o JINÝ zdroj, ne o žádný (user 2026-08-02).
      * Ruší se vědomým vrácením titulu (uložení zdroje / přidání do „Chci vidět" → [clearTombstoneFor]).
      */
-    fun blockTitle(imdb: String?, tmdb: Long?) {
-        val now = System.currentTimeMillis()
-        prefs.edit().apply {
-            if (tmdb != null && tmdb > 0L) putLong(titleTombKey("tmdb:$tmdb"), now)
-            if (!imdb.isNullOrBlank()) putLong(titleTombKey("imdb:$imdb"), now)
-        }.apply()
-        Timber.i("[SIEVE] blokace titulu tmdb=%s imdb=%s (odebráno z Filmotéky)", tmdb, imdb)
-    }
-
-    /** Vyhoď záznamy, které uživatel smazal a od té doby je nikdo nepřepsal novějším uložením. */
-    private fun applyTombstones(list: List<WorkingSource>): List<WorkingSource> {
-        val tombs = tombstones()
-        val titleTombs = titleTombstones()
-        if (tombs.isEmpty() && titleTombs.isEmpty()) return list
-        return list.filterNot { r ->
-            val suffix = r.epKey?.let { ":$it" }.orEmpty()
-            val byTmdb = if (r.tmdb > 0L) tombs["tmdb:${r.tmdb}$suffix"] else null
-            val byImdb = if (r.imdb.isNotBlank()) tombs["imdb:${r.imdb}$suffix"] else null
-            // Blokace celého titulu platí na KAŽDOU jeho identitu (film, sezóna, díl) — i na tu, co
-            // v době odebrání ještě neexistovala. Právě tudy se vracel Vetřelec (sezónní recept).
-            val byTitleTmdb = if (r.tmdb > 0L) titleTombs["tmdb:${r.tmdb}"] else null
-            val byTitleImdb = if (r.imdb.isNotBlank()) titleTombs["imdb:${r.imdb}"] else null
-            val deletedAt = maxOf(
-                maxOf(byTmdb ?: 0L, byImdb ?: 0L),
-                maxOf(byTitleTmdb ?: 0L, byTitleImdb ?: 0L),
-            )
-            if (deletedAt <= 0L) return@filterNot false
-            // Smazané uživatelem: AUTO záznam (backend cache-one/backfill ho po čase klidně vyrobí znovu)
-            // zůstane odklizený po celou dobu platnosti náhrobku — jinak by se film vrátil sám od sebe a
-            // mazání by zase nedávalo smysl. Ručně uložený zdroj (auto=false) respektuje čas: novější
-            // uložení než smazání = uživatel si ho vědomě vrátil na jiném zařízení → nech ho být.
-            r.auto || r.savedAtMs <= deletedAt
-        }
-    }
+    fun blockTitle(imdb: String?, tmdb: Long?) = tombstones.blockTitle(imdb, tmdb)
 
     /** Přepíše lokální paměť daným seznamem (smaže staré sieve_ klíče, zapíše nové pod tmdb+imdb). */
     private fun replaceLocal(list: List<WorkingSource>) {
@@ -405,7 +313,12 @@ class WorkingSourceStore @Inject constructor(
      * PŘED PUT. Bez tohoto by slepý PUT full-snapshotu přemazal auto-WorkingSource, který mezitím zapsal
      * backend (cache-one na watchlist/favorite add). Zpevňuje i souběh dvou zařízení (TV↔telefon).
      */
-    private suspend fun pushMerged(key: String, base: String, cookie: String) {
+    private suspend fun pushMerged(key: String, base: String, cookie: String): Unit = syncMutex.withLock {
+        // Po přepnutí profilu (nebo než sync nového profilu doběhl) lokál nepatří profilu [key] → nic neposílat.
+        if (key != profileKey() || lastSyncedProfile != key || wipedAwaitingFetch) {
+            Timber.w("[SIEVE] push zdrojů zahozen — profil se mezitím přepnul")
+            return@withLock
+        }
         // SEZONA: merge i push MUSÍ jít přes [allRecords] (filmy + díly). Přes getAll() (filmy) by se
         // díly z lokálu ztratily a PUT by je smazal i na serveru.
         val local = allRecords()
@@ -414,8 +327,9 @@ class WorkingSourceStore @Inject constructor(
         // lokální změna zůstává v prefs a odejde s příštím úspěšným merge.
         val server = parseServer(uploaderDs.getProfileWorkingSources(base, cookie, key)) ?: run {
             Timber.w("[SIEVE] push zdrojů odložen — server nevrátil seznam")
-            return
+            return@withLock
         }
+        if (key != profileKey()) return@withLock  // přepnuto během GET
         val byId = LinkedHashMap<String, WorkingSource>()
         for (r in local + server) {
             val id = identity(r)
@@ -546,7 +460,7 @@ class WorkingSourceStore @Inject constructor(
      *  - přepnutí profilu → adoptuj server 1:1 (izolace).
      *  - offline / 404 → nesahat na lokál.
      */
-    private suspend fun syncFromServer() {
+    private suspend fun syncFromServer(): Unit = syncMutex.withLock {
         val key = profileKey(); val base = serverBase(); val cookie = serverCookie()
         // IZOLACE dospělý↔děti (content safety, user 07-19): profil se změnil → OKAMŽITĚ vyčisti lokál,
         // JEŠTĚ PŘED serverovým fetchem a i offline / bez uploaderu. Jinak zdroje jednoho profilu prosáknou
@@ -567,9 +481,11 @@ class WorkingSourceStore @Inject constructor(
             // a Yellowstone chyběly celé TTL. „Vyčištěno" ≠ „naplněno".
             wipedAwaitingFetch = true
         }
-        if (key.isBlank() || base.isBlank()) return
+        if (key.isBlank() || base.isBlank()) return@withLock
         runCatching {
-            val server = parseServer(uploaderDs.getProfileWorkingSources(base, cookie, key)) ?: return
+            val server = parseServer(uploaderDs.getProfileWorkingSources(base, cookie, key)) ?: return@withLock
+            // Přepnuto během GET → odpověď patří starému profilu; nový profil si sync spustí sám.
+            if (key != profileKey()) return@withLock
             // Profil už izolován výše (po switchi je lokál prázdný → merge = server 1:1). Stejný profil = merge.
             // SEZONA: [allRecords] (ne getAll) — jinak by merge zahodila lokální zdroje dílů.
             val byId = LinkedHashMap<String, WorkingSource>()
@@ -638,6 +554,7 @@ class WorkingSourceStore @Inject constructor(
      * SEZONA: se [season]+[episode] vrací zdroj TOHO DÍLU (nikdy ne zdroj jiného dílu téhož seriálu).
      */
     fun get(imdb: String?, tmdb: Long?, season: Int? = null, episode: Int? = null): WorkingSource? {
+        if (!ownsLocal()) return null  // lokál ještě drží předchozí profil (viz [allRecords])
         val ep = epKeyOf(season, episode)
         if (tmdb != null && tmdb > 0L) {
             parse(prefs.getString(tmdbKey(tmdb, ep), null), "tmdb=$tmdb ep=$ep")?.let { return it }
@@ -820,6 +737,7 @@ class WorkingSourceStore @Inject constructor(
 
     /** SEZONA fáze 2 — receptura zdroje pro danou sezónu (null = pro sezónu nic uloženo). */
     fun getSeason(imdb: String?, tmdb: Long?, season: Int): WorkingSource? {
+        if (!ownsLocal()) return null
         val ep = seasonKeyOf(season) ?: return null
         if (tmdb != null && tmdb > 0L) {
             parse(prefs.getString(tmdbKey(tmdb, ep), null), "tmdb=$tmdb $ep")?.let { return it }
@@ -870,12 +788,23 @@ class WorkingSourceStore @Inject constructor(
         return records.size
     }
 
-    fun getEpisodes(imdb: String? = null, tmdb: Long? = null): List<WorkingSource> =
-        allRecords().filter { r ->
-            r.epKey != null &&
-                (tmdb == null || tmdb <= 0L || r.tmdb == tmdb) &&
-                (imdb.isNullOrBlank() || r.imdb == imdb)
+    /**
+     * Záznamy dílů a sezón seriálu. Shoda na KTERÉKOLI zadané id — záznam uložený jen s tmdb (web, prázdné
+     * imdb) dřív při zadání obou id vypadl a „Zapomenout zdroje seriálu" ho nesmazal. Bez id = všechny.
+     */
+    fun getEpisodes(imdb: String? = null, tmdb: Long? = null): List<WorkingSource> {
+        val byTmdb = tmdb?.takeIf { it > 0L }
+        val byImdb = imdb?.takeIf { it.isNotBlank() }
+        return allRecords().filter { r ->
+            r.epKey != null && when {
+                byTmdb == null && byImdb == null -> true
+                else -> (byTmdb != null && r.tmdb == byTmdb) || (byImdb != null && r.imdb == byImdb)
+            }
         }
+    }
+
+    /** Patří lokální paměť aktivnímu profilu? (jinak je to zbytek předchozího profilu před vyčištěním). */
+    private fun ownsLocal(): Boolean = lastSyncedProfile.let { it == null || it == profileKey() }
 
     /** Syrový obsah paměti (filmy i díly), dedup podle identity — záznam je uložen pod tmdb i imdb klíčem. */
     private fun allRecords(): List<WorkingSource> {
@@ -892,9 +821,7 @@ class WorkingSourceStore @Inject constructor(
         // savedKeys/…), ne v jednotlivých čtenářích — jinak by ho příští čtenář zase obešel.
         // Bezpečnost > pohodlí: radši chvíli prázdno než cizí (týž princip, jaký drží
         // [syncFromServer] u izolace dospělý↔děti).
-        val key = profileKey()
-        val synced = lastSyncedProfile
-        if (synced != null && synced != key) return emptyList()
+        if (!ownsLocal()) return emptyList()
 
         val seen = HashSet<String>()
         val out = ArrayList<WorkingSource>()

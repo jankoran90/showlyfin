@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Named
@@ -58,9 +59,7 @@ class RecommendationsStore @Inject constructor(
     val items: StateFlow<List<MediaItem>> = _items.asStateFlow()
 
     /** Persistovaný poslední synchronizovaný profil (detekce přepnutí vs. shoda; vzor FavoritesStore). */
-    private var lastSyncedProfile: String?
-        get() = appPrefs.getString(KEY_LAST_PROFILE, null)
-        set(v) { appPrefs.edit().putString(KEY_LAST_PROFILE, v).apply() }
+    private val guard = ProfileListGuard(appPrefs, KEY_LAST_PROFILE)
 
     init {
         // 🔴 2026-08-26 — stejný vzor jako WorkingSourceStore (viz jeho komentář u initu): jednorázový
@@ -115,7 +114,7 @@ class RecommendationsStore @Inject constructor(
         existing.forEach { seen.add(keyOf(it)) }
         var added = false
         for (item in fresh) {
-            if (seen.add(keyOf(item))) { result.add(item); added = true }
+            if (seen.add(keyOf(item))) { result.add(item); added = true; guard.markAdded(keyOf(item)) }
         }
         val capped = if (result.size > CAP) result.takeLast(CAP) else result
         if (added || capped.size != existing.size) {
@@ -137,35 +136,39 @@ class RecommendationsStore @Inject constructor(
     fun pruneKnown(knownTmdbIds: Set<Long>): List<MediaItem> {
         val existing = _items.value
         if (knownTmdbIds.isEmpty() || existing.isEmpty()) return existing
-        val kept = existing.filterNot { it.tmdbId != null && it.tmdbId in knownTmdbIds }
-        if (kept.size == existing.size) return existing
+        val (gone, kept) = existing.partition { it.tmdbId != null && it.tmdbId in knownTmdbIds }
+        if (gone.isEmpty()) return existing
+        gone.forEach { guard.markRemoved(keyOf(it)) }  // jinak by je sjednocení se serverem vrátilo
         persist(kept)
         pushToServer()
         return kept
     }
 
     /**
-     * BEZPEČNÝ sync (vzor FavoritesStore, „oprava ztráty dat"):
-     *  - **Stejný profil / první běh:** UNION(lokál, server) → nikdy neztratíme lokál kvůli (dočasně) prázdnému
-     *    serveru; lokál první = přednost pořadí při shodě klíče. Když jsme lokálně napřed → dorovnej server.
-     *  - **Přepnutí profilu** (persistovaný [lastSyncedProfile] ≠ aktuální): adoptuj server 1:1 (izolace).
-     *  - Offline / 404 → nesahat na lokál.
+     * BEZPEČNÝ sync (vzor [FavoritesStore], pravidla [ProfileListGuard]):
+     *  - **Přepnutí profilu:** lokál patří jinému profilu → hned pryč (i offline), pak sjednoť se serverem.
+     *  - **Stejný profil / první běh:** UNION(lokál, server) bez lokálně odklizených; lokál první = přednost
+     *    pořadí při shodě klíče. Liší-li se od serveru (nebo [forcePush] po lokální změně) → PUT.
+     *  - Offline / 404 → nesahat na lokál; odpověď pro už neaktivní profil se zahodí.
      */
-    private suspend fun syncFromServer() {
+    private suspend fun syncFromServer(forcePush: Boolean = false): Unit = guard.mutex.withLock {
         val key = profileKey(); val base = baseUrl(); val cookie = cookie()
-        if (key.isBlank() || base.isBlank()) return
+        if (key.isBlank() || base.isBlank()) return@withLock
+        if (guard.isSwitched(key)) {
+            persist(emptyList())
+            guard.onProfileSwitched()
+        }
         runCatching {
-            val server = parseServer(uploaderDs.getProfileRecommendations(base, cookie, key)) ?: return
-            val prev = lastSyncedProfile
-            if (prev != null && prev != key) {
-                persist(server)
-            } else {
-                val merged = (_items.value + server).distinctBy { keyOf(it) }
-                val capped = if (merged.size > CAP) merged.takeLast(CAP) else merged
-                persist(capped)
-                if (capped.size != server.size) pushNow(key, base, cookie, capped)
+            val server = parseServer(uploaderDs.getProfileRecommendations(base, cookie, key)) ?: return@withLock
+            if (profileKey() != key) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+            val removed = guard.removedSnapshot()
+            val merged = (_items.value + server.filterNot { keyOf(it) in removed }).distinctBy { keyOf(it) }
+            val capped = if (merged.size > CAP) merged.takeLast(CAP) else merged
+            persist(capped)
+            guard.lastSyncedProfile = key
+            if (forcePush || capped.size != server.size) {
+                if (pushNow(key, base, cookie, capped)) guard.confirmPushed(removed)
             }
-            lastSyncedProfile = key
         }.onFailure { Timber.w(it, "[BESPOKE] sync doporučení selhal") }
     }
 
@@ -175,17 +178,15 @@ class RecommendationsStore @Inject constructor(
             .onFailure { Timber.w(it, "[BESPOKE] parse server recommendations") }.getOrNull()
     }
 
-    private suspend fun pushNow(key: String, base: String, cookie: String, list: List<MediaItem>) {
+    /** @return true = server PUT přijal. */
+    private suspend fun pushNow(key: String, base: String, cookie: String, list: List<MediaItem>): Boolean =
         runCatching {
             uploaderDs.putProfileRecommendations(base, cookie, key, gson.toJson(RecommendationsEnvelope(list)))
-        }.onFailure { Timber.w(it, "[BESPOKE] push doporučení selhal") }
-    }
+        }.onFailure { Timber.w(it, "[BESPOKE] push doporučení selhal") }.isSuccess
 
+    /** Po lokální změně = sync s vynuceným PUT (zámek, sjednocení, kontrola profilu; dřív slepý souběžný PUT). */
     private fun pushToServer() {
-        val key = profileKey(); val base = baseUrl(); val cookie = cookie()
-        if (key.isBlank() || base.isBlank()) return
-        val snapshot = _items.value
-        scope.launch { pushNow(key, base, cookie, snapshot) }
+        scope.launch { syncFromServer(forcePush = true) }
     }
 
     private companion object {

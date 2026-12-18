@@ -31,11 +31,19 @@ internal class UploaderAuthInterceptor(
             return response
         }
 
-        val newCookie = synchronized(lock) { relogin(base, password) } ?: run {
+        // Domů pošle ~20 požadavků naráz → bez téhle kontroly by se každý 401 přihlašoval znovu, jeden po druhém.
+        val sentCookie = chain.request().header("Cookie")?.substringAfter("session=")?.substringBefore(";")
+        val newCookie = synchronized(lock) {
+            val current = prefs.getString(KEY_COOKIE, "").orEmpty()
+            if (current.isNotBlank() && current != sentCookie) {
+                current  // jiný požadavek se mezitím přihlásil → jen zopakuj s jeho cookie
+            } else {
+                relogin(base, password)?.also { prefs.edit().putString(KEY_COOKIE, it).apply() }
+            }
+        } ?: run {
             Timber.w("[UploaderAuth] auto-relogin selhal")
             return response
         }
-        prefs.edit().putString(KEY_COOKIE, newCookie).apply()
         Timber.i("[UploaderAuth] 401 → auto-relogin OK, opakuji požadavek")
 
         response.close()
