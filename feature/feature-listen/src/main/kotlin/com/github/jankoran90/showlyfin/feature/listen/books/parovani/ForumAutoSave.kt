@@ -41,7 +41,7 @@ class ForumAutoSave @Inject constructor(
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var lastTickAt = 0L
     private var wasPlaying = false
-    private var pendingId: String? = null
+    @Volatile private var pendingId: String? = null
     private var pendingMs = 0L
     private val running = mutableSetOf<String>()
 
@@ -51,7 +51,7 @@ class ForumAutoSave @Inject constructor(
         val delta = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, MAX_GAP_MS)
         lastTickAt = now
         val rid = recordingOf(episodeId)
-        if (rid != pendingId) { flush(); pendingId?.let { mirror(it) } }
+        if (rid != pendingId) { flush(); pendingId?.let { mirror(it, now = true) } }
         val paused = rid != null && rid == pendingId && wasPlaying && !playing
         pendingId = rid
         if (rid != null && playing && wasPlaying) pendingMs += delta
@@ -72,18 +72,24 @@ class ForumAutoSave @Inject constructor(
         if (!itemId.isNullOrBlank()) prefs.edit().putString(ITEM + rid, itemId).apply()
     }
 
-    private val mirroring = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val mirrorJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     /**
      * Tester ZD3 (P2): po přidání do knihovny se dál hraje stream z fóra a knihovní kniha zůstala na pozici
      * z okamžiku přidání. Uložená nahrávka teď pozici průběžně (co 30 s poslechu a při pauze) zrcadlí do
      * knihovní knihy, takže „Pokračovat“ v knihovně naváže tam, kde jsi na fóru skončil.
      */
-    private fun mirror(rid: String) {
-        if (prefs.getString(STATE + rid, null) != SAVED || rid in running || !mirroring.add(rid)) return
-        scope.launch {
+    private fun mirror(rid: String, now: Boolean = false) {
+        if (prefs.getString(STATE + rid, null) != SAVED || rid in running) return
+        // Odchod z nahrávky (now) zruší čekající zápis z pauzy a zapíše hned: značka z posledního tiku je čerstvá
+        // a opožděný zápis by mohl přepsat novější pozici knihovní knihy, která mezitím začala hrát (revize P2).
+        mirrorJobs[rid]?.let { if (!now && it.isActive) return else it.cancel() }
+        mirrorJobs[rid] = scope.launch {
             try {
-                delay(MIRROR_DELAY_MS)   // přehrávač ukládá pozici stopy až po tiku → počkej na čerstvou značku
+                if (!now) {
+                    delay(MIRROR_DELAY_MS)   // pauza: přehrávač ukládá pozici stopy až po tiku → počkej na čerstvou značku
+                    if (pendingId != rid) return@launch   // mezitím odešel jinam → zapsal to odchod
+                }
                 val itemId = prefs.getString(ITEM + rid, null)
                     ?: forum.status(rid, start = false)?.libraryItemId?.also { prefs.edit().putString(ITEM + rid, it).apply() }
                     ?: return@launch   // server knihu ještě ukládá → zkusí se při dalším tiku
@@ -96,8 +102,6 @@ class ForumAutoSave @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "[ZD3] zrcadlení %s", rid)
-            } finally {
-                mirroring -= rid
             }
         }
     }

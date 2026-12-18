@@ -126,7 +126,7 @@ fun KnihaSeed.matches(title: String, author: String?): Boolean {
 }
 
 private val PARTIAL = Regex("úryvek|ukázka|ukázky|výběr z|zkráceno|zkrácená", RegexOption.IGNORE_CASE)
-private val YT_MISSING_PARTS = Regex("\\d+\\s+díl\\w*\\s+z\\s+\\d+")
+private val YT_MISSING_PARTS = Regex("\\d+\\s+díl\\S*\\s+z\\s+\\d+")   // \\S: „dílů“ (\\w nebere ů, revize)
 
 /**
  * Audiokniha z YouTube složená z dílů (`ytkniha:`) je CELÁ: žádný chybějící díl („3 díly z 5“) ani ukázka.
