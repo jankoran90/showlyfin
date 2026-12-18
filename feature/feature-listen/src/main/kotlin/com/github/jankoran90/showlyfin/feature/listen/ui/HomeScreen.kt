@@ -211,6 +211,7 @@ fun HomeScreen(
                             title = rows.title(row),
                             items = data,
                             playingKey = rows.playingKey(playerState),
+                            liveKeys = if (row == HomeRow.MATY) rows.liveKeys else emptySet(),
                             // Oblíbené díly nemají vlastní seznam (celé jsou ve Frontě) → bez „celý seznam“.
                             onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
                             onPlay = { rows.play(it, row) },

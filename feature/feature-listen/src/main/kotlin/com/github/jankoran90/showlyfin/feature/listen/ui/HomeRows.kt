@@ -147,6 +147,8 @@ fun HomeRowStrip(
     title: String,
     items: List<HomeRowItem>,
     playingKey: String?,
+    /** Hraje jinde (Maty na svém telefonu) — stejný symbol jako [playingKey]; user 18. 12. 19:58. */
+    liveKeys: Set<String> = emptySet(),
     onShowAll: (() -> Unit)?,
     onPlay: (HomeRowItem) -> Unit,
     actionsFor: (HomeRowItem) -> List<ListenEpisodeAction>,
@@ -167,15 +169,20 @@ fun HomeRowStrip(
             if (onShowAll != null) Icon(Icons.Rounded.ChevronRight, contentDescription = "Celý seznam", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (asList) items.take(listCount).forEach { item ->
-            HomeRowLine(rowModel(item, playing = item.key == playingKey), (item as? HomeRowItem.Episode)?.item?.timestampMs,
+            HomeRowLine(rowModel(item, playing = item.key == playingKey || item.key in liveKeys), (item as? HomeRowItem.Episode)?.item?.timestampMs,
                 onClick = { onPlay(item) }, onLongClick = { actionItem = item })
         } else LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), contentPadding = PaddingValues(horizontal = Spacing.xs)) {
             items(items, key = { it.key }) { item ->
+                val model = rowModel(item, playing = item.key == playingKey || item.key in liveKeys)
                 SlovoMediaCard(
-                    model = rowModel(item, playing = item.key == playingKey),
+                    model = model,
                     onClick = { onPlay(item) },
                     onLongClick = { actionItem = item },
                     onMore = { actionItem = item },
+                    // Odznak „hraje“ na obalu jako u karet Pokračovat (tady i u Matyho telefonu).
+                    overlay = {
+                        if (model.playing) ContinueCoverControls(loaded = true, playing = true, finished = model.finished, onEndListening = null, onPlayPause = null)
+                    },
                 )
             }
         }
@@ -250,6 +257,8 @@ class HomeRowsState(
     private val playerVm: com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel,
     val newAsList: Boolean = true,
     val listCount: Int = 4,
+    /** Klíče knih, které Maty právě poslouchá na svém telefonu (jen pro polici MATY). */
+    val liveKeys: Set<String> = emptySet(),
 ) {
     /** Neprázdné řady kromě Pokračovat. */
     val extra: List<HomeRow> get() = order.filter { it != HomeRow.CONTINUE && data[it].orEmpty().isNotEmpty() }
@@ -310,6 +319,8 @@ fun rememberHomeRowsState(
     val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
         if (HomeRow.MATY in order) androidx.hilt.navigation.compose.hiltViewModel() else null
     val matyBooks = knihyVm?.matyBooks?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    val matyLiveIds = knihyVm?.matyLiveIds?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    val liveKeys = remember(matyLiveIds) { matyLiveIds.mapTo(HashSet()) { "book:$it" } }
     // F8: knihy jednou za vstup, Matyho živá pozice při návratu na Domů a pak každých 30 s, dokud je Domů vidět.
     androidx.compose.runtime.LaunchedEffect(knihyVm) { knihyVm?.loadMaty() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -354,7 +365,7 @@ fun rememberHomeRowsState(
     }
     val newAsList = remember(enabled) { HomeRowsPrefs.newAsList(ctx) }
     val listCount = remember(enabled) { HomeRowsPrefs.listCount(ctx) }
-    return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount)
+    return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount, liveKeys)
 }
 
 private const val MATY_REFRESH_MS = 30_000L

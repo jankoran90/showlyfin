@@ -52,6 +52,11 @@ class KnihyViewModel @Inject constructor(
     private val _matyBooks = MutableStateFlow<List<Audiobook>>(emptyList())
     val matyBooks: StateFlow<List<Audiobook>> = _matyBooks.asStateFlow()
 
+    // Hraje jinde: Maty právě teď poslouchá na svém telefonu (user 18. 12. 19:58).
+    private val _matyLiveIds = MutableStateFlow<Set<String>>(emptySet())
+    /** Id knih, jejichž Matyho průběh se změnil před méně než [MATY_LIVE_MS] a nejsou dohrané. */
+    val matyLiveIds: StateFlow<Set<String>> = _matyLiveIds.asStateFlow()
+
     private val _matyLoading = MutableStateFlow(false)
     val matyLoading: StateFlow<Boolean> = _matyLoading.asStateFlow()
 
@@ -88,14 +93,16 @@ class KnihyViewModel @Inject constructor(
     fun refreshMatyProgress() {
         if (_matyLoading.value || progressJob?.isActive == true || matyBase.isEmpty()) return
         progressJob = viewModelScope.launch {
-            val fresh = kidAccount.creds()?.let { accountProgress.bookProgress(it) } ?: return@launch
-            if (fresh == matyProgress) return@launch
+            // Beze změny (nebo nečitelné) se „hraje teď“ přepočítá aspoň časem → pulz po pauze zhasne.
+            val fresh = kidAccount.creds()?.let { accountProgress.bookProgress(it) } ?: run { publishLive(); return@launch }
+            if (fresh == matyProgress) { publishLive(); return@launch }
             matyProgress = fresh
             publishMaty()
         }
     }
 
     private fun publishMaty() {
+        publishLive()
         if (!matyOwnAccount) { _matyBooks.value = matyBase; return }
         // Nepřečtený Matyho průběh = knihy bez průběhu (ne průběh dospělého). progressId zůstává
         // dospělého: akce (Ukončit poslech) jdou zatím pod jeho účtem.
@@ -111,6 +118,16 @@ class KnihyViewModel @Inject constructor(
         }
     }
 
+    /** Matyho telefon syncuje průběh během hraní; Domů obnovuje po 30 s → okno 90 s. */
+    private fun publishLive() {
+        val p = matyProgress
+        if (!matyOwnAccount || p == null) { _matyLiveIds.value = emptySet(); return }
+        val since = System.currentTimeMillis() - MATY_LIVE_MS
+        _matyLiveIds.value = p.values
+            .filter { !it.isFinished && (it.lastUpdate ?: 0L) >= since }
+            .mapNotNullTo(HashSet()) { it.libraryItemId }
+    }
+
     // ── FOLIANT F5: čip Vše dostupné = i knihy, které nemám, ale server je spároval na fóru ─────────────
     private val _available = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     val available: StateFlow<List<SourceSearchResult>> = _available.asStateFlow()
@@ -121,3 +138,5 @@ class KnihyViewModel @Inject constructor(
         availableJob = viewModelScope.launch { knihyDb.available()?.let { _available.value = it } }
     }
 }
+
+private const val MATY_LIVE_MS = 90_000L
