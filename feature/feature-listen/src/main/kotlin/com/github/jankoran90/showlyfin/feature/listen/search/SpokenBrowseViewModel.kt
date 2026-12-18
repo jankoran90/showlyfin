@@ -6,6 +6,7 @@ import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
 import com.github.jankoran90.showlyfin.data.uploader.model.BrowseCategory
 import com.github.jankoran90.showlyfin.data.uploader.model.BrowseFacet
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.github.jankoran90.showlyfin.data.uploader.uploaderHttpStatusOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -69,6 +70,8 @@ class SpokenBrowseViewModel @Inject constructor(
         val results: List<SourceSearchResult> = emptyList(),
         /** Stránka herce / autora: jeho knihy v Audiotéce. */
         val audioteka: List<com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook> = emptyList(),
+        /** Herec nemá v katalogu vlastní stránku (server 404) → stránka hledá jeho jméno ve všech dílech. */
+        val searchFallback: Boolean = false,
     )
 
     private val _home = MutableStateFlow(Home())
@@ -186,7 +189,7 @@ class SpokenBrowseViewModel @Inject constructor(
                 )
                 _category.update {
                     if (it.id != id) it else it.copy(
-                        loading = false, title = r.title.ifBlank { it.title },
+                        loading = false, title = if (it.searchFallback) it.title else r.title.ifBlank { it.title },
                         genres = r.genres, topics = r.topics, decades = r.decades, actors = r.actors, kinds = r.categories, results = r.results,
                         forKidsCount = r.forKidsCount,
                         audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
@@ -195,6 +198,18 @@ class SpokenBrowseViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (id.startsWith(ACTOR_PREFIX) && e.uploaderHttpStatusOrNull() == 404) {
+                    // Herec bez vlastní stránky (např. „Namluvil“ z přehrávače u ABS knihy, tester P2): místo
+                    // chyby hledej jeho jméno ve všech dílech Procházet (`vse` + q) — výsledek nebo prázdný stav.
+                    Timber.i("[PROCHAZET] %s nemá stránku → hledám jméno ve všech dílech", id)
+                    _category.update {
+                        if (it.id != id) it else Category(
+                            id = ALL_ID, title = it.title, query = id.removePrefix(ACTOR_PREFIX), searchFallback = true,
+                        )
+                    }
+                    reload(0)
+                    return@launch
+                }
                 Timber.w(e, "[PROCHAZET] kategorie %s selhala", id)
                 // Staré výsledky by neodpovídaly novému filtru → pryč, ukáže se chyba se „Zkusit znovu“ (revize P2).
                 _category.update { if (it.id != id) it else it.copy(loading = false, failed = true, results = emptyList()) }

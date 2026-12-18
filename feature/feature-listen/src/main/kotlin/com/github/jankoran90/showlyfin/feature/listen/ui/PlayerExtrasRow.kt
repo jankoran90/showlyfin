@@ -1,13 +1,13 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -50,6 +50,7 @@ private const val BOOST_LEVEL = 3
  * AMPHORA (SHW-124) F4 / PR1 — pilulky pod ovládáním přehrávače: „Zesílit hlas“ jen pro tento pořad /
  * knihu a „Ticho pryč“ (přeskočení ticha, platí všude). Nad nimi případná nabídka po spánku.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewModel, canBookmark: Boolean = true) {
     var skipSilence by remember { mutableStateOf(viewModel.playerPrefs.skipSilence) }
@@ -79,8 +80,9 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
         }
         // Potvrzení záložky leží PŘES pilulky (ne nad nimi) → po zmizení nic neodskočí (test F8 P2).
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier.fillMaxWidth().alpha(if (saved != null) 0f else 1f).horizontalScroll(rememberScrollState()).padding(vertical = Spacing.xs),
+        // FlowRow: na užším telefonu se pilulky zalomí na další řádek místo uříznutí „Ticho p…“ (tester P3).
+        FlowRow(
+            Modifier.fillMaxWidth().alpha(if (saved != null) 0f else 1f).padding(vertical = Spacing.xs),
             horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally),
         ) {
             if (canBookmark) {
