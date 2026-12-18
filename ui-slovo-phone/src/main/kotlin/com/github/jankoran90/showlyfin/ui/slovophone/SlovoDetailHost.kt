@@ -6,7 +6,6 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewMod
 import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.autor.AutorScreen
-import com.github.jankoran90.showlyfin.feature.listen.books.detail.KnihaDetailScreen
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KolekceScreen
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieScreen
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
@@ -25,7 +24,6 @@ import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaBookScr
 import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaPrefs
 import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaSeriesScreen
 import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaWebScreen
-import com.github.jankoran90.showlyfin.feature.listen.ui.AudiobookDetailScreen
 import com.github.jankoran90.showlyfin.feature.listen.ui.AudiobookEditScreen
 import com.github.jankoran90.showlyfin.feature.listen.ui.AudiobookPlayerScreen
 import com.github.jankoran90.showlyfin.feature.listen.ui.CtvProgramScreen
@@ -43,8 +41,8 @@ import com.github.jankoran90.showlyfin.feature.playback.ui.PlaybackScreen
  * ve [SlovoShellContent]: push = přidej, back = odeber poslední; „rodič" = předchozí prvek stacku.
  */
 sealed interface SlovoDetailEntry {
-    /** [asKid] = otevřeno z Matyho police / čipu Maty → Pustit poběží pod jeho účtem (dozor 21:21, třída záměny účtu). */
-    data class AudiobookDetail(val itemId: String, val asKid: Boolean = false) : SlovoDetailEntry
+    /** Katalog #20 KD1: jednoduchý detail audioknihy už jen pro dětský profil (jinak karta knihy [Kniha]). */
+    data class AudiobookDetail(val itemId: String) : SlovoDetailEntry
     /** DROPSHIP F2c — úprava metadata + cover u stávající audioknihy (long press v seznamu). */
     data class AudiobookEdit(val itemId: String, val title: String, val author: String? = null) : SlovoDetailEntry
     data class PodcastDetail(val itemId: String) : SlovoDetailEntry
@@ -106,8 +104,11 @@ sealed interface SlovoDetailEntry {
     ) : SlovoDetailEntry
     /** DROPSHIP F2 — Nahrát audioknihu z telefonu do ABS knihovny. */
     data object UploadAudiobook : SlovoDetailEntry
-    /** FOLIANT F4 / KD1 — detail knihy s doporučenou verzí a verzemi ze všech zdrojů. */
-    data class Kniha(val seed: KnihaSeed) : SlovoDetailEntry
+    /**
+     * FOLIANT F4 / KD1 — detail knihy s doporučenou verzí a verzemi ze všech zdrojů. [asKid] = otevřeno
+     * z Matyho police / čipu Maty → Pustit poběží pod jeho účtem (dozor 21:21, třída záměny účtu).
+     */
+    data class Kniha(val seed: KnihaSeed, val asKid: Boolean = false) : SlovoDetailEntry
     /** FOLIANT F4 / AU1 — stránka autora s bibliografií. */
     data class Autor(val name: String) : SlovoDetailEntry
     /** Karta série (díly v pořadí, úpravy userem) — user 2026-12-18 14:30–15:06. */
@@ -129,9 +130,12 @@ sealed interface SlovoDetailEntry {
     ) : SlovoDetailEntry
 }
 
-/** Kniha z katalogu → cíl: máme ji = naše kniha, série = seznam dílů, jinak detail v katalogu. */
+/**
+ * Kniha z katalogu → cíl: máme ji = karta naší knihy (katalog #20 KD1; název doplní z ABS), série = seznam dílů,
+ * jinak detail v katalogu. Dětskému profilu hostitel kartu s ID knihy vykreslí jako jednoduchý detail.
+ */
 internal fun audiotekaEntry(b: AtBook): SlovoDetailEntry = when {
-    b.inLibrary != null -> SlovoDetailEntry.AudiobookDetail(b.inLibrary!!)
+    b.inLibrary != null -> SlovoDetailEntry.Kniha(KnihaSeed(title = "", author = null, bookId = b.inLibrary!!))
     b.isSeries -> SlovoDetailEntry.AudiotekaSeries(b.id, b.title)
     else -> SlovoDetailEntry.AudiotekaBook(b.id, b.title)
 }
@@ -254,6 +258,16 @@ internal fun SlovoDetail(
     // vědět, které série jsou dětskému profilu už schválené (toggle stav v action sheetu).
     val kidsVisibleSourceKeys by listenVm.kidsVisibleSourceKeys.collectAsStateWithLifecycle()
 
+    val listenBooks = listenVm.uiState.collectAsStateWithLifecycle().value.books
+    // Tester 2.0.3: Knihy ukazují i dětské knihovny (Harry Potter), ListenViewModel drží jen vybranou knihovnu →
+    // karta knihy / série / autora je doplní, ať najde verzi „Moje knihovna“ (dospělým; dítě má svou vybranou).
+    val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
+        if (audioOnly) null else androidx.hilt.navigation.compose.hiltViewModel()
+    val kidsLibrary = knihyVm?.kidsLibrary?.collectAsStateWithLifecycle()?.value.orEmpty()
+    androidx.compose.runtime.LaunchedEffect(knihyVm, activeProfile?.profileUuid) { knihyVm?.ensureKidsLibrary(activeProfile?.profileUuid) }
+    val library = androidx.compose.runtime.remember(listenBooks, kidsLibrary) {
+        if (kidsLibrary.isEmpty()) listenBooks else (listenBooks + kidsLibrary).distinctBy { it.id }
+    }
     // Přehrávač → klik na cover → seznam dílů rodiče (napříč zdroji); offline → přepni na Poslech.
     val onOpenSource: (ListenSourceTarget) -> Unit = { target ->
         when (target) {
@@ -261,7 +275,7 @@ internal fun SlovoDetail(
                 listenVm.openOfflinePodcast(target.showTitle, target.episodeKey)
                 onGoToPoslech()
             }
-            is ListenSourceTarget.Audiobook -> onPush(SlovoDetailEntry.AudiobookDetail(target.itemId))
+            is ListenSourceTarget.Audiobook -> onPush(knihaEntry(target.itemId, library, audioOnly))
             is ListenSourceTarget.Podcast -> onPush(SlovoDetailEntry.PodcastDetail(target.itemId))
             is ListenSourceTarget.Rss -> onPush(linkedOrPlain(podcastLinkLookup, "rss", target.feedUrl, target.title, target.episodeKey))
             is ListenSourceTarget.Youtube -> onPush(linkedOrPlain(podcastLinkLookup, "youtube", target.handle, target.title, target.episodeKey))
@@ -275,16 +289,6 @@ internal fun SlovoDetail(
         if (!audioOnly && cid.startsWith(SpokenBrowseViewModel.AUTHOR_PREFIX)) onPush(SlovoDetailEntry.Autor(t))
         else onPush(SlovoDetailEntry.Browse(cid, t))
     }
-    val listenBooks = listenVm.uiState.collectAsStateWithLifecycle().value.books
-    // Tester 2.0.3: Knihy ukazují i dětské knihovny (Harry Potter), ListenViewModel drží jen vybranou knihovnu →
-    // karta knihy / série / autora je doplní, ať najde verzi „Moje knihovna“ (dospělým; dítě má svou vybranou).
-    val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
-        if (audioOnly) null else androidx.hilt.navigation.compose.hiltViewModel()
-    val kidsLibrary = knihyVm?.kidsLibrary?.collectAsStateWithLifecycle()?.value.orEmpty()
-    androidx.compose.runtime.LaunchedEffect(knihyVm, activeProfile?.profileUuid) { knihyVm?.ensureKidsLibrary(activeProfile?.profileUuid) }
-    val library = androidx.compose.runtime.remember(listenBooks, kidsLibrary) {
-        if (kidsLibrary.isEmpty()) listenBooks else (listenBooks + kidsLibrary).distinctBy { it.id }
-    }
     val related: @Composable (title: String, author: String?, people: List<String>, ref: String?, free: Boolean) -> Unit =
         { t, a, ppl, ref, free ->
             SpokenRelated(
@@ -296,20 +300,13 @@ internal fun SlovoDetail(
         if (ref.startsWith("cro:") || ref.startsWith("ytkniha:")) ({ related(title, null, emptyList(), ref, false) }) else null
     }
     when (entry) {
-        is SlovoDetailEntry.Kniha -> KnihaDetailScreen(
-            seed = entry.seed,
-            library = library,
-            onBack = onPop,
-            onPlayBook = { id -> onPush(SlovoDetailEntry.AudiobookPlayer(id, fromStart = false)) },
-            onOpenBook = { id -> onPush(SlovoDetailEntry.AudiobookDetail(id)) },
-            onOpenWork = { w, play -> onPush(workSourceEntry(w, audioOnly, asBook = true, autoPlay = play)) },
-            onOpenForum = { r, play -> onPush(SlovoDetailEntry.RssPodcast(r.id, r.title, asBook = true, autoPlay = play)) },
-            onOpenPerson = openBrowse,
-            modifier = Modifier.fillMaxSize(),
-            related = { t, a -> related(t, a, emptyList(), entry.seed.work?.ref, false) },
-            // Série a kolekce jen dospělým (dětský profil = kiosek bez úprav).
-            onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !audioOnly },
-            onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+        // Katalog #20 KD1: dětský profil kartu knihy nemá → kniha z knihovny jako jednoduchý detail (pojistka i pro
+        // cesty, které Kniha s ID pushnou bez ohledu na profil, např. Audioteka v Procházet).
+        is SlovoDetailEntry.Kniha -> if (audioOnly && entry.seed.bookId != null) {
+            SlovoKidAudiobookDetail(entry.seed.bookId!!, onPush, onPop, openBrowse, related)
+        } else SlovoKnihaDetail(
+            entry = entry, library = library, audioOnly = audioOnly, isAdmin = activeProfile?.isAdmin == true,
+            knihyVm = knihyVm, onPush = onPush, onPop = onPop, openBrowse = openBrowse, related = related,
         )
         is SlovoDetailEntry.Serie -> SerieScreen(
             id = entry.id,
@@ -343,19 +340,7 @@ internal fun SlovoDetail(
             kids = audioOnly,
             onOpenAudioteka = { b: AtBook -> onPush(audiotekaEntry(b)) },
         )
-        is SlovoDetailEntry.AudiobookDetail -> AudiobookDetailScreen(
-            itemId = entry.itemId,
-            onBack = onPop,
-            onPlay = { itemId, fromStart, startSec ->
-                onPush(SlovoDetailEntry.AudiobookPlayer(itemId, fromStart, startSec, asKid = entry.asKid))
-            },
-            asKid = entry.asKid,
-            modifier = Modifier.fillMaxSize(),
-            onOpenAudioteka = { b: AtBook -> onPush(audiotekaEntry(b)) }
-                .takeIf { activeProfile?.isAdmin == true && AudiotekaPrefs.suggestionsInBook(ctxHost) },
-            onOpenBrowse = openBrowse,
-            related = { t, a, ppl -> related(t, a, ppl, null, false) },
-        )
+        is SlovoDetailEntry.AudiobookDetail -> SlovoKidAudiobookDetail(entry.itemId, onPush, onPop, openBrowse, related)
         is SlovoDetailEntry.AudiotekaBook -> AudiotekaBookScreen(
             bookId = entry.bookId,
             title = entry.title,

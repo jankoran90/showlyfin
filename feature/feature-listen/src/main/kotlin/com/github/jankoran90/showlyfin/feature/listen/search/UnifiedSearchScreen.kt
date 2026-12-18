@@ -331,18 +331,12 @@ fun UnifiedSearchScreen(
             )
             inCategory -> SpokenCategoryContent(
                 state = browseCatState,
-                onGenre = browseVm::setGenre,
-                onTopic = browseVm::setTopic,
-                onDecade = browseVm::setDecade,
-                onYears = browseVm::setYears,
-                onActor = browseVm::setActor,
-                onKind = browseVm::setKind,
-                onSort = browseVm::setSort,
+                viewModel = browseVm,
+                ownSearch = false,
                 onOpenWork = { keyboard?.hide(); onOpenNewShow(it) },
                 onRetry = browseVm::retry,
                 autoSheet = autoSheet,
                 onAutoSheet = { autoSheet = null },
-                onForKids = if (browseVm.kids) null else browseVm::setForKids,
             )
             showBrowse && q.isEmpty() -> SpokenBrowseHome(
                 home = browseHome,

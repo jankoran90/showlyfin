@@ -68,7 +68,7 @@ internal fun SpokenBrowseHome(
     onOpenActors: () -> Unit,
     onRetry: () -> Unit,
     onFilter: (String) -> Unit,
-    /** „Pro děti“ v liště jen mimo dětský profil (revize 2026-12-17). */
+    /** Čip Maty (dřív „Pro děti“) v liště jen mimo dětský profil (revize 2026-12-17). */
     showForKids: Boolean = true,
     /** F7: nad procházením „Naposledy otevřené“ a „Zkus“ (Hledat všude). */
     header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
@@ -178,25 +178,21 @@ internal fun SpokenBrowseHome(
     }
 }
 
-/** Jedna kategorie: lišta filtrů ([SpokenFilterBar]) a díla v mřížce. */
+/**
+ * Jedna kategorie / herec / autor: jednotná lišta filtrů ([SpokenBrowseBar], katalog #20 FL1) a díla v mřížce.
+ * [ownSearch] = lupa v liště (stránka Procházet); v Hledat hledá horní pole.
+ */
 @Composable
 internal fun SpokenCategoryContent(
     state: SpokenBrowseViewModel.Category,
-    onGenre: (String?) -> Unit,
-    onTopic: (String?) -> Unit,
-    onDecade: (String?) -> Unit,
-    onYears: (Int?, Int?) -> Unit,
-    onActor: (String?) -> Unit,
-    onKind: (String?) -> Unit,
-    onSort: (BrowseSort) -> Unit,
+    viewModel: SpokenBrowseViewModel,
+    ownSearch: Boolean,
     onOpenWork: (SourceSearchResult) -> Unit,
     onRetry: () -> Unit,
     /** Stránka herce / autora: knihy z Audioteky (null = neukazovat). */
     onOpenAudioteka: ((com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook) -> Unit)? = null,
     autoSheet: String? = null,
     onAutoSheet: () -> Unit = {},
-    /** Přepínač „Pro děti“ (null = neukazovat, dětský profil). */
-    onForKids: ((Boolean) -> Unit)? = null,
 ) {
     val columns = browseGridColumns()
     val ctx = LocalContext.current
@@ -214,7 +210,7 @@ internal fun SpokenCategoryContent(
             )
         }
         item(key = "filters") {
-            SpokenFilterBar(state, onKind, onGenre, onTopic, onActor, onDecade, onYears, onSort, autoSheet, onAutoSheet, onForKids)
+            SpokenBrowseBar(state, viewModel, ownSearch, autoSheet, onAutoSheet)
         }
         when {
             state.failed && state.results.isEmpty() -> item(key = "failed") {

@@ -55,7 +55,7 @@ class SpokenBrowseViewModel @Inject constructor(
         val actor: String? = null,
         /** U herce: zvolená kategorie (Rozhlasové hry, Četba…). */
         val kind: String? = null,
-        /** Přepínač „Pro děti“ (user 2026-12-17) — kombinuje se s žánry; [forKidsCount] = kolik děl by ukázal. */
+        /** Přepínač Maty (dřív „Pro děti“, user 2026-12-17, katalog #20 MA2) — kombinuje se s žánry; [forKidsCount] = kolik děl by ukázal. */
         val forKids: Boolean = false,
         val forKidsCount: Int = 0,
         val query: String = "",
@@ -168,15 +168,23 @@ class SpokenBrowseViewModel @Inject constructor(
         reload(DEBOUNCE_MS)
     }
 
-    fun setGenre(g: String?) { _category.update { it.copy(genre = g) }; reload(0) }
-    fun setTopic(t: String?) { _category.update { it.copy(topic = t) }; reload(0) }
-    fun setDecade(d: String?) { _category.update { it.copy(decade = d, yearFrom = null, yearTo = null) }; reload(0) }
-    fun setYears(from: Int?, to: Int?) { _category.update { it.copy(decade = null, yearFrom = from, yearTo = to) }; reload(0) }
-    fun setActor(a: String?) { _category.update { it.copy(actor = a) }; reload(0) }
-    fun setKind(k: String?) { _category.update { it.copy(kind = k) }; reload(0) }
-    fun setForKids(v: Boolean) { _category.update { it.copy(forKids = v) }; reload(0) }
-    fun setSort(s: BrowseSort) { _category.update { it.copy(sort = s) }; reload(0) }
     fun retry() = reload(0)
+
+    /**
+     * Katalog #20 FL1/Z2: jednotná lišta ([SpokenBrowseBar] nad SlovoFilterBar) nastaví všechny filtry naráz
+     * (i ty zapamatované při otevření); beze změny nic nenačítá. [query] null = hledání řídí jiné pole (Hledat).
+     */
+    fun applyFilters(f: BrowseFilters, query: String?) {
+        val cur = _category.value
+        val next = cur.copy(
+            genre = f.genre, topic = f.topic, decade = f.decade, yearFrom = f.yearFrom, yearTo = f.yearTo,
+            actor = f.actor, kind = f.kind, forKids = f.forKids, sort = f.sort, query = query ?: cur.query,
+        )
+        if (next == cur) return
+        _category.value = next
+        // Psaní v hledání s prodlevou, klep na čip hned.
+        reload(if (next.copy(query = cur.query) == cur) DEBOUNCE_MS else 0)
+    }
 
     private fun reload(debounceMs: Long) {
         catJob?.cancel()

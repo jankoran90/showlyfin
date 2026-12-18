@@ -44,7 +44,9 @@ internal fun kidsGuard(
     // Série a kolekce (úpravy, celý rodinný seznam) dětem ne.
     is SlovoDetailEntry.Serie, SlovoDetailEntry.Kolekce -> null
     // Revize P2: detail knihy (verze z fóra, YouTube) a stránka autora jsou jen pro dospělé.
-    is SlovoDetailEntry.Kniha, is SlovoDetailEntry.Autor -> null
+    // Katalog #20 KD1: kniha z knihovny (karta s ID) se dítěti otevře jako jeho jednoduchý detail, jako dřív.
+    is SlovoDetailEntry.Kniha -> entry.seed.bookId?.let { SlovoDetailEntry.AudiobookDetail(it) }
+    is SlovoDetailEntry.Autor -> null
     else -> entry
 }
 

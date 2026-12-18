@@ -15,14 +15,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,14 +44,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.jankoran90.showlyfin.core.ui.ShareLinks
+import com.github.jankoran90.showlyfin.core.ui.rememberKioskActive
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.abs.model.DownloadState
+import com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
+import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaPrefs
+import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaSuggestions
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
@@ -62,13 +73,18 @@ import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import com.github.jankoran90.showlyfin.feature.listen.search.WarforumDialogs
 import com.github.jankoran90.showlyfin.feature.listen.search.WarforumSearchViewModel
+import com.github.jankoran90.showlyfin.feature.listen.ui.AudiobookDownloadRow
 import com.github.jankoran90.showlyfin.feature.listen.ui.ListenExpressiveTheme
 import com.github.jankoran90.showlyfin.feature.listen.ui.SourceHero
+import com.github.jankoran90.showlyfin.feature.listen.ui.cleanAudiobookDescription
 
 /**
  * FOLIANT (SHW-125) F4 / KD1 — jeden detail pro každou knihu (z knihovny, z fóra, z Rozhlasu i z YouTube):
  * obal, název, klikací autor, velké Pustit = doporučená verze bez ptaní (user 13:11 „ať nemusím vybírat, ale
  * jen mohu“), pod tím verze po druzích Audioknihy | Dramatizace, anotace a související police.
+ * Katalog #20 KD1/JD1: jediný detail knihy i pro knihy z knihovny — převzal ze starého detailu audioknihy
+ * kapitoly (ťuk = pustit odtud), záložky, stažení celé knihy, Od začátku, sdílení, úpravu, police Audioteky
+ * a Matyho režim ([asKid]: Pustit pod jeho účtem a s jeho průběhem).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,9 +92,9 @@ fun KnihaDetailScreen(
     seed: KnihaSeed,
     library: List<Audiobook>,
     onBack: () -> Unit,
-    /** Kniha z knihovny: přehrát od uložené pozice. */
-    onPlayBook: (itemId: String) -> Unit,
-    /** Kniha z knihovny: kapitoly, stažení, záložky (dosavadní detail audioknihy). */
+    /** Kniha z knihovny: přehrát od uložené pozice ([fromStart]) nebo od [startSec] (kapitola, záložka). */
+    onPlayBook: (itemId: String, fromStart: Boolean, startSec: Double?) -> Unit,
+    /** Jiná kniha z knihovny (verze z jiné položky) → její karta. */
     onOpenBook: (itemId: String) -> Unit,
     /** Dílo z katalogu jako kniha s kapitolami; [autoPlay] = rovnou pustit. */
     onOpenWork: (work: SourceSearchResult, autoPlay: Boolean) -> Unit,
@@ -86,35 +102,70 @@ fun KnihaDetailScreen(
     onOpenForum: (rec: WfRecording, autoPlay: Boolean) -> Unit,
     onOpenPerson: (cid: String, name: String) -> Unit,
     modifier: Modifier = Modifier,
-    /** Související police (Další od autora, herci, kategorie) pod anotací. */
-    related: (@Composable (title: String, author: String?) -> Unit)? = null,
+    /** Související police (Další od autora, herci, kategorie) pod anotací; [people] = čtenáři knihy z knihovny. */
+    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)? = null,
     /** Série knihy (karta série); null = bez série a bez ⋮ kolekcí (dětský profil). */
     onOpenSerie: ((id: String, nazev: String) -> Unit)? = null,
     /** Jiný díl série → jeho detail. */
     onOpenKniha: (KnihaSeed) -> Unit = {},
+    /** Matyho režim (police Pokračovat děti, čip Maty): Pustit / kapitola / záložka pod jeho účtem. */
+    asKid: Boolean = false,
+    /** Matyho knihy s JEHO průběhem; null = Děti nemají vlastní účet (průběh sdílený, bez štítku). */
+    kidBooks: List<Audiobook>? = null,
+    /** Police Audioteky u knihy z knihovny; null = neukazovat (děti, vypnuto v Nastavení). */
+    onOpenAudioteka: ((AtBook) -> Unit)? = null,
+    /** Úprava metadat a obalu knihy z knihovny; null = bez tlačítka. */
+    onEditBook: ((id: String, title: String, author: String?) -> Unit)? = null,
     viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: "${seed.title}|${seed.author}"}"),
     forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.title}"),
     serieVm: KnihaSerieViewModel = hiltViewModel(key = "kniha-serie-${seed.bookId ?: "${seed.title}|${seed.author}"}"),
+    knihovnaVm: KnihaKnihovnaViewModel = hiltViewModel(),
 ) {
     BackHandler(onBack = onBack)
     LaunchedEffect(seed, library) { viewModel.load(seed, library) }
-    // Název série z knihovny („Harry Potter #2“) pomůže serveru najít sérii i bez Wikidat podle názvu knihy.
-    val seriesHint = remember(seed, library) { library.firstOrNull { it.id == seed.bookId }?.seriesName }
-    if (onOpenSerie != null) LaunchedEffect(seed, seriesHint) { serieVm.load(seed.title, seed.author, seriesHint) }
-    val serieSt by serieVm.state.collectAsStateWithLifecycle()
     val st by viewModel.state.collectAsStateWithLifecycle()
+    val bookId = seed.bookId
+    val detail = st.book?.takeIf { it.book.id == bookId }
+    // Název série z knihovny („Harry Potter #2“) pomůže serveru najít sérii i bez Wikidat podle názvu knihy.
+    val seriesHint = remember(seed, library, detail) { library.firstOrNull { it.id == bookId }?.seriesName ?: detail?.book?.seriesName }
+    // Katalog #20 KD1: kniha otevřená jen s ID má název až z detailu → série až pak.
+    if (onOpenSerie != null) LaunchedEffect(st.title, st.author, seriesHint) {
+        if (st.title.isNotBlank()) serieVm.load(st.title, st.author, seriesHint)
+    }
+    val serieSt by serieVm.state.collectAsStateWithLifecycle()
     var forumLibraryFor by remember { mutableStateOf<WfRecording?>(null) }
     WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
 
+    // Revize Matyho režimu (P1): v Matyho režimu karta ukazuje JEHO průběh (pozice, Dohráno), ne dospělého.
+    val kb = kidBooks.takeIf { asKid }
+    val versions = remember(st.versions, kb) {
+        if (kb == null) st.versions
+        else st.versions.map { v -> v.book?.let { b -> matyhoPrubeh(b, kb).let { k -> v.copy(progress = k.progress, finished = k.isFinished, book = k) } } ?: v }
+    }
+    var potvrzeni by remember { mutableStateOf<MatyPotvrzeni?>(null) }
+    potvrzeni?.let { p -> MatyPotvrzeniDialog(p) { potvrzeni = null } }
+    // Pustit / kapitola / záložka: Matymu dohranou knihu ani „od začátku“ nikdy bez dotazu (vzor KnihyScreen.playForMaty).
+    val playBook: (String, Boolean, Double?) -> Unit = { id, fromStart, sec ->
+        val go = { onPlayBook(id, fromStart, sec) }
+        when {
+            kb != null && versions.firstOrNull { it.book?.id == id }?.finished == true -> potvrzeni = MatyPotvrzeni(true, go)
+            asKid && fromStart -> potvrzeni = MatyPotvrzeni(false, go)
+            else -> go()
+        }
+    }
+
     val open: (KnihaVerze, Boolean) -> Unit = { v, play ->
         when {
-            v.book != null -> if (play) onPlayBook(v.book.id) else onOpenBook(v.book.id)
+            v.book != null -> if (play) playBook(v.book.id, false, null) else onOpenBook(v.book.id)
             v.work != null -> onOpenWork(v.work, play)
             v.forum != null -> forumVm.open(v.forum) { onOpenForum(it, play) }
         }
     }
 
-    val best = st.versions.firstOrNull()
+    // Matyho režim pouští jen knihu z knihovny (pod jeho účtem), ne jinou verzi pod účtem dospělého.
+    val best = if (asKid && bookId != null) versions.firstOrNull { it.book?.id == bookId } else versions.firstOrNull()
+    val libBook = versions.firstOrNull { it.book?.id == bookId }?.book ?: detail?.book?.let { b -> kb?.let { matyhoPrubeh(b, it) } ?: b }
+    val canRestart = libBook != null && best?.book?.id == libBook.id && libBook.currentTimeSec > 1.0 && !libBook.isFinished
     // Přehrát u dílu série (user 2026-12-18): až hledání verzí doběhne, pustí doporučenou; jednou na ťuk (i po návratu).
     LaunchedEffect(seed.autoPlay, st.searching, best?.key) {
         if (seed.autoPlay != 0L && !st.searching && best != null && viewModel.autoPlayed != seed.autoPlay) {
@@ -122,13 +173,17 @@ fun KnihaDetailScreen(
             open(best, true)
         }
     }
+    val playerState by knihovnaVm.playerState.collectAsStateWithLifecycle()
+    val downloadStates by knihovnaVm.downloadStates.collectAsStateWithLifecycle()
+    val playingChapter = playerState.currentChapterIndex?.takeIf { playerState.isActive && playerState.currentItemId == bookId }
+    val ctx = LocalContext.current
     // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
     // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
-    val otherVersions = if (st.versions.size > 1) st.versions else emptyList()
-    val druhy = st.versions.filter { it.key != best?.key }.map { it.druh == KnihaDruh.DRAMA }.distinct()
+    val otherVersions = if (versions.size > 1) versions else emptyList()
+    val druhy = versions.filter { it.key != best?.key }.map { it.druh == KnihaDruh.DRAMA }.distinct()
     var tab by rememberSaveable(seed.title) { mutableStateOf<Boolean?>(null) }
     // Revize F7 P3: zvolený čip, jehož druh po přenačtení verzí zmizel (nebo jiná kniha se stejným názvem), neplatí.
-    val shownDrama = tab?.takeIf { t -> st.versions.any { (it.druh == KnihaDruh.DRAMA) == t } } ?: druhy.firstOrNull() ?: false
+    val shownDrama = tab?.takeIf { t -> versions.any { (it.druh == KnihaDruh.DRAMA) == t } } ?: druhy.firstOrNull() ?: false
 
     ListenExpressiveTheme {
         Scaffold(
@@ -141,7 +196,13 @@ fun KnihaDetailScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
                     },
                     actions = {
-                        if (onOpenSerie != null) KnihaSerieMenu(serieVm, seed.title, seed.author, st.cover, seed.bookId)
+                        if (bookId != null && !rememberKioskActive()) IconButton(onClick = {
+                            ShareLinks.share(ctx, st.title.ifBlank { "Audiokniha" }, ShareLinks.audiobook(bookId))
+                        }) { Icon(Icons.Rounded.Share, contentDescription = "Sdílet") }
+                        if (bookId != null && onEditBook != null && st.title.isNotBlank()) IconButton(onClick = { onEditBook(bookId, st.title, st.author) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Upravit knihu")
+                        }
+                        if (onOpenSerie != null) KnihaSerieMenu(serieVm, st.title, st.author, st.cover, seed.bookId)
                     },
                 )
             },
@@ -153,16 +214,30 @@ fun KnihaDetailScreen(
                             CreditRole.AUTHOR, splitPeople(st.author), onOpenPerson, showLabel = false, textAlign = TextAlign.Center,
                             trailing = " ›".takeIf { onOpenPerson != null },
                         )
-                        val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, badges(st.versions))
+                        if (kb != null) MatyStitek()
+                        val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, badges(versions))
                         if (meta.isNotEmpty()) Text(
                             meta.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        // Stažení celé knihy (ze starého detailu); Matyho cesta stažené soubory nepoužije → skryto.
+                        if (detail != null && bookId != null && !asKid) AudiobookDownloadRow(
+                            state = downloadStates[bookId] ?: DownloadState(),
+                            onDownload = { knihovnaVm.download(detail.book) },
+                            onCancel = { knihovnaVm.cancel(bookId) },
+                            onDelete = { knihovnaVm.delete(bookId) },
+                        )
                     }
                 }
-                item { PlayBlock(best, st.searching, onPlay = { best?.let { open(it, true) } }) }
+                item {
+                    PlayBlock(
+                        best, st.searching,
+                        onPlay = { best?.let { open(it, true) } },
+                        onFromStart = libBook?.takeIf { canRestart }?.let { b -> { playBook(b.id, true, null) } },
+                    )
+                }
                 val serie = serieSt.serie
                 if (onOpenSerie != null && serie != null) item(key = "serie") {
                     KnihaSerieBlock(serie, serieSt.n, library, onOpenSerie, onOpenKniha)
@@ -192,7 +267,8 @@ fun KnihaDetailScreen(
                         v = v,
                         recommended = v.key == best?.key,
                         onPlay = { open(v, true) },
-                        onDetail = { open(v, false) },
+                        // Kapitoly této knihy jsou přímo na kartě → u ní bez „Kapitoly a podrobnosti“.
+                        onDetail = { open(v, false) }.takeIf { v.book == null || v.book.id != bookId },
                         onSaveToLibrary = v.forum?.let { r -> { forumLibraryFor = r } },
                     )
                 }
@@ -204,8 +280,22 @@ fun KnihaDetailScreen(
                         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                     )
                 }
-                st.description?.let { d -> item { Annotation(d) } }
-                related?.let { r -> item { r(st.title, st.author) } }
+                st.description?.let { d -> item { Annotation(cleanAudiobookDescription(d)) } }
+                if (bookId != null && detail != null) knihovniKapitoly(bookId, detail.chapters, playingChapter) { sec -> playBook(bookId, false, sec) }
+                // Kapitoly hned za anotací, police (Audioteka, související) až za nimi (user 19:58, tester 2.0.3).
+                if (onOpenAudioteka != null && bookId != null && st.title.isNotBlank()) item(key = "audioteka") {
+                    AudiotekaSuggestions(
+                        title = st.title,
+                        author = st.author,
+                        currentItemId = bookId,
+                        hideOwned = AudiotekaPrefs.hideOwned(ctx),
+                        onOpen = onOpenAudioteka,
+                        onOpenBrowse = onOpenPerson,
+                        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    )
+                }
+                val people = libBook?.narrator?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                related?.let { r -> if (st.title.isNotBlank()) item { r(st.title, st.author, people) } }
             }
         }
     }
@@ -221,13 +311,19 @@ internal fun badges(versions: List<KnihaVerze>): String? {
 }
 
 @Composable
-private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit) {
+private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit, onFromStart: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m), horizontalAlignment = Alignment.CenterHorizontally) {
         when {
             best != null -> {
-                Button(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(if (best.inProgress) "Pokračovat" else "Pustit", modifier = Modifier.padding(start = Spacing.s))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Text(if (best.inProgress) "Pokračovat" else "Pustit", modifier = Modifier.padding(start = Spacing.s))
+                    }
+                    // Od začátku (ze starého detailu) jen u rozposlouchané knihy z knihovny.
+                    if (onFromStart != null) FilledTonalButton(onClick = onFromStart) {
+                        Icon(Icons.Rounded.Replay, contentDescription = "Od začátku")
+                    }
                 }
                 Text(
                     // User 17:21 (Ignis fatuus): u Pustit vidět, jestli hraje audiokniha, nebo dramatizace
@@ -261,7 +357,7 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit)
 }
 
 @Composable
-private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, onDetail: () -> Unit, onSaveToLibrary: (() -> Unit)?) {
+private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, onDetail: (() -> Unit)?, onSaveToLibrary: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
@@ -305,7 +401,7 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Možnosti verze") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Pustit") }, onClick = { menu = false; onPlay() })
-                DropdownMenuItem(text = { Text("Kapitoly a podrobnosti") }, onClick = { menu = false; onDetail() })
+                onDetail?.let { d -> DropdownMenuItem(text = { Text("Kapitoly a podrobnosti") }, onClick = { menu = false; d() }) }
                 onSaveToLibrary?.let { save -> DropdownMenuItem(text = { Text("Přidat do knihovny") }, onClick = { menu = false; save() }) }
             }
         }

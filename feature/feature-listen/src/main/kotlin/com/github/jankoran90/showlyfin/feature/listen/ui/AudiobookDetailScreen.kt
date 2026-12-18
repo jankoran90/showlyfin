@@ -89,28 +89,10 @@ fun AudiobookDetailScreen(
     onOpenBrowse: ((String, String) -> Unit)? = null,
     /** Související z katalogu Procházet (název, autor, čtenáři) — null = nic. */
     related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)? = null,
-    /** Otevřeno pro Matyho — Pustit jde pod jeho účtem, karta to řekne. */
-    asKid: Boolean = false,
     viewModel: AudiobookDetailViewModel = hiltViewModel(),
 ) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalKidPlay provides asKid) { AudiobookDetailBody(itemId, onBack, onPlay, modifier, onOpenAudioteka, onOpenBrowse, related, viewModel) }
-}
-
-/** Matyho režim karty (štítek u Pustit). */
-internal val LocalKidPlay = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AudiobookDetailBody(
-    itemId: String,
-    onBack: () -> Unit,
-    onPlay: (itemId: String, fromStart: Boolean, startSec: Double?) -> Unit,
-    modifier: Modifier,
-    onOpenAudioteka: ((AtBook) -> Unit)?,
-    onOpenBrowse: ((String, String) -> Unit)?,
-    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)?,
-    viewModel: AudiobookDetailViewModel,
-) {
+    // Katalog #20 KD1: Matyho režim (štítek, jeho účet) přešel do karty knihy; tento detail už má jen dětský
+    // profil (a ui-phone), kde se nepoužije.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
@@ -198,12 +180,6 @@ private fun DetailContent(
             SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = null) {
                 CreditsLine(CreditRole.AUTHOR, splitPeople(book.author), onOpenBrowse, showLabel = false, textAlign = TextAlign.Center)
                 CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
-                if (LocalKidPlay.current) Text(
-                    "Pro Matyho · pustí se pod jeho účtem, od jeho místa",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                )
                 val lines = buildList {
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
                     book.seriesName?.let { s -> add("Série: " + (if (book.seriesSequence != null) s.substringBefore(" #") else s) + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }
@@ -322,12 +298,13 @@ private fun DetailContent(
 }
 
 /**
+ * Katalog #20 KD1: sdílí i karta knihy (KnihaKnihovnaBlok) — starý detail zůstává jen dětskému profilu a ui-phone.
  * Řádek stažení CELÉ audioknihy (dole v hlavičce). NONE/FAILED = klik stáhne; DOWNLOADING = progres +
  * klik zruší; DOWNLOADED = „Staženo" + ťuk / podržení se zeptá a smaže.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AudiobookDownloadRow(
+internal fun AudiobookDownloadRow(
     state: DownloadState,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
@@ -381,7 +358,7 @@ private fun AudiobookDownloadRow(
 }
 
 @Composable
-private fun ChapterRow(ch: Chapter, isCurrent: Boolean, onClick: () -> Unit) {
+internal fun ChapterRow(ch: Chapter, isCurrent: Boolean, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier

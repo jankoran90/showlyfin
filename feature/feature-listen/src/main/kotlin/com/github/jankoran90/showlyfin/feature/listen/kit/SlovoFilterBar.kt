@@ -60,6 +60,8 @@ data class FilterChipSpec(
     val inBar: Boolean = true,
     /** Lidský popisek uložené hodnoty pro „Pamatuju si“ (klíč „drama“ → „Dramatizace“). */
     val valueLabel: ((String) -> String)? = null,
+    /** Pod volbami ve výběru (Procházet › Období: konkrétní rok nebo rozsah); [close] výběr zavře. */
+    val footer: (@Composable (close: () -> Unit) -> Unit)? = null,
 )
 
 data class SortOption(val key: String, val label: String)
@@ -84,15 +86,26 @@ fun SlovoFilterBar(
     trailing: (@Composable () -> Unit)? = null,
     /** Změna klíče vrátí čipy na začátek (tester F4: posun lišty zůstával po přepnutí druhu). */
     scrollKey: Any? = null,
+    /** false = bez lupy (obrazovka má vlastní hledací pole, Hledat › kategorie; katalog #20 Z2). */
+    showSearch: Boolean = true,
+    /** Klíč čipu (nebo [OPEN_SORT]), jehož výběr se má otevřít sám (klep na lištu hlavní Hledat); pak [onAutoOpen]. */
+    autoOpen: String? = null,
+    onAutoOpen: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val showMemory = remember { FilterMemoryPrefs.showMemoryRow(ctx) }
     var searching by rememberSaveable { mutableStateOf(state.query.isNotBlank()) }
     var open by remember { mutableStateOf<String?>(null) }
     val accent = MaterialTheme.colorScheme.primary
+    LaunchedEffect(autoOpen) {
+        if (autoOpen != null) {
+            open = autoOpen
+            onAutoOpen()
+        }
+    }
 
     Column(modifier.fillMaxWidth()) {
-        if (searching) {
+        if (searching && showSearch) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { if (state.query.isBlank()) focus.requestFocus() }
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +127,7 @@ fun SlovoFilterBar(
             Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { searching = true }) {
+            if (showSearch) IconButton(onClick = { searching = true }) {
                 Icon(
                     Icons.Rounded.Search,
                     contentDescription = "Hledat",
@@ -166,7 +179,7 @@ fun SlovoFilterBar(
             // Řazení jen ikonou (dlouhý popisek „Naposledy poslouchané“ bral čipům půl řádku); jiné než výchozí = oranžová.
             if (sorts.isNotEmpty()) {
                 val cur = sorts.firstOrNull { it.key == state.sort } ?: sorts.first()
-                IconButton(onClick = { open = SORT }) {
+                IconButton(onClick = { open = OPEN_SORT }) {
                     Icon(
                         Icons.AutoMirrored.Rounded.Sort,
                         contentDescription = "Řazení: ${cur.label}",
@@ -181,7 +194,7 @@ fun SlovoFilterBar(
 
     when (val k = open) {
         null -> Unit
-        SORT -> FacetSheet(
+        OPEN_SORT -> FacetSheet(
             "Řazení",
             sorts.map { BrowseFacet(it.label, 0) },
             (sorts.firstOrNull { it.key == state.sort } ?: sorts.firstOrNull())?.label,
@@ -190,12 +203,16 @@ fun SlovoFilterBar(
             allowAll = false,
         )
         else -> chips.firstOrNull { it.key == k }?.let { c ->
-            FacetSheet(c.label, c.options, state.value(c.key), { open = null }, { state.set(c.key, it) }, allowAll = c.allowAll, multi = c.multi)
+            FacetSheet(
+                c.label, c.options, state.value(c.key), { open = null }, { state.set(c.key, it) },
+                allowAll = c.allowAll, multi = c.multi, footer = c.footer,
+            )
         }
     }
 }
 
-private const val SORT = "\u0000sort"
+/** Klíč výběru řazení pro [SlovoFilterBar] autoOpen. */
+const val OPEN_SORT = "\u0000sort"
 
 /** „Pamatuju si: Autor Steinbeck · Žánr Romány · hledám „myš“   ✕“ */
 @Composable

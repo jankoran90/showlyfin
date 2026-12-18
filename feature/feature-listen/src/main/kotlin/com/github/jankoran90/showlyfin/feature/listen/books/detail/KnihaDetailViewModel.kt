@@ -3,6 +3,9 @@ package com.github.jankoran90.showlyfin.feature.listen.books.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.jankoran90.showlyfin.data.abs.AbsRepository
+import com.github.jankoran90.showlyfin.data.abs.download.AudiobookDownloadManager
+import com.github.jankoran90.showlyfin.data.abs.model.AudiobookDetail
+import com.github.jankoran90.showlyfin.data.abs.model.toAudiobookDetail
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
@@ -19,6 +22,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +42,7 @@ class KnihaDetailViewModel @Inject constructor(
     private val forum: WarforumRepository,
     private val savedWorks: SavedWorksStore,
     private val forumSaved: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
+    private val downloads: AudiobookDownloadManager,
 ) : ViewModel() {
 
     data class State(
@@ -50,6 +55,8 @@ class KnihaDetailViewModel @Inject constructor(
         val versions: List<KnihaVerze> = emptyList(),
         /** Ještě se hledá v dalších zdrojích (Rozhlas, YouTube, fórum). */
         val searching: Boolean = true,
+        /** Katalog #20 KD1: detail knihy z knihovny (kapitoly, čtenář, série); offline ze stažené knihy. */
+        val book: AudiobookDetail? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -62,6 +69,7 @@ class KnihaDetailViewModel @Inject constructor(
     var autoPlayed: Long = 0L
 
     fun load(seed: KnihaSeed, library: List<Audiobook>) {
+        lastLibrary = library
         if (loaded == seed) {
             refreshLibrary(library)
             return
@@ -69,22 +77,50 @@ class KnihaDetailViewModel @Inject constructor(
         loaded = seed
         this.seed = seed
         found.clear()
+        loadedDetailBook = null
         _state.value = State(title = seed.title, author = seed.author, cover = seed.cover, year = seed.year?.toString())
+        loadJob?.cancel()   // revize P2: dotazy předchozí knihy už nesmí přidávat verze
+        // Katalog #20 KD1: kniha mimo načtenou knihovnu (dětská knihovna, Fronta, Stažené) přijde jen s ID →
+        // název a autora dodá detail z ABS, teprve pak se hledají další verze (prázdným názvem nic).
+        if (seed.title.isBlank() && seed.bookId != null) {
+            loadJob = viewModelScope.launch {
+                loadBookDetail(seed.bookId, seed)
+                val b = loadedDetailBook
+                val s = if (b != null) seed.copy(title = b.title, author = b.author, cover = seed.cover ?: b.coverUrl) else seed
+                this@KnihaDetailViewModel.seed = s
+                _state.update { it.copy(title = s.title, author = s.author, cover = it.cover ?: s.cover) }
+                if (s.title.isBlank()) {
+                    _state.update { it.copy(searching = false) }
+                    return@launch
+                }
+                seedLocal(s, lastLibrary)
+                searchAll(s, withDetail = false)
+            }
+            return
+        }
+        seedLocal(seed, library)
+        loadJob = viewModelScope.launch { searchAll(seed, withDetail = true) }
+    }
+
+    private var lastLibrary: List<Audiobook> = emptyList()
+
+    /** Verze, které appka zná bez sítě (knihovna, uložená díla, otevřené dílo / nahrávka). */
+    private fun seedLocal(seed: KnihaSeed, library: List<Audiobook>) {
         refreshLibrary(library)
         savedWorks.works.value.filter { seed.matches(it.title, it.autor()) }.forEach { add(it.toVerze(seed)) }
         seed.work?.let { w -> add(w.toVerze(seed)); describe(w.about ?: w.summary, w.zanry()) }
         seed.forum?.let { r -> add(r.toVerze(seed)); describe(r.description, listOfNotNull(r.genre)) }
         publish()
-        loadJob?.cancel()   // revize P2: dotazy předchozí knihy už nesmí přidávat verze
-        loadJob = viewModelScope.launch {
-            listOf(
-                async { seed.bookId?.let { loadBookDetail(it, seed) } },
-                async { loadCatalog(seed) },
-                async { loadForum(seed) },
-                async { loadYoutubeBooks(seed) },
-            ).awaitAll()
-            _state.update { it.copy(searching = false) }
-        }
+    }
+
+    private suspend fun searchAll(seed: KnihaSeed, withDetail: Boolean) = coroutineScope {
+        listOf(
+            async { if (withDetail) seed.bookId?.let { loadBookDetail(it, seed) } },
+            async { loadCatalog(seed) },
+            async { loadForum(seed) },
+            async { loadYoutubeBooks(seed) },
+        ).awaitAll()
+        _state.update { it.copy(searching = false) }
     }
 
     /** Knihy z knihovny se párují z toho, co má appka načtené (průběh se po návratu z přehrávače obnoví). */
@@ -99,7 +135,8 @@ class KnihaDetailViewModel @Inject constructor(
     private var loadedDetailBook: Audiobook? = null
 
     private suspend fun loadBookDetail(itemId: String, seed: KnihaSeed) {
-        val d = safe("detail") { abs.getAudiobookDetail(itemId) } ?: return
+        // Plan CASTAWAY (převzato ze starého detailu): offline / chyba serveru → detail ze stažené knihy.
+        val d = safe("detail") { abs.getAudiobookDetail(itemId) } ?: downloads.downloadRecord(itemId)?.toAudiobookDetail() ?: return
         loadedDetailBook = d.book
         if (found.keys.none { it == "abs:$itemId" }) add(d.book.toVerze(seed))
         _state.update { st ->
@@ -108,6 +145,7 @@ class KnihaDetailViewModel @Inject constructor(
                 year = d.publishedYear ?: st.year,
                 genres = st.genres.ifEmpty { d.book.copy(genres = d.genres).zanry() },
                 cover = st.cover ?: d.book.coverUrl,
+                book = d,
             )
         }
         publish()

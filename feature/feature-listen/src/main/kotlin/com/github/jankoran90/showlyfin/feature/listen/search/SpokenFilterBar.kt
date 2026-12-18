@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -27,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,82 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.uploader.model.BrowseFacet
 
-/**
- * Filtry kategorie v JEDNÉ liště (user 2026-12-16 09:24: „do jedné lišty, ať nepřelévá obrazovku, jednoduše
- * přehledně s počtem výsledků a kombinovatelností, neukazovat s nulou“): Kategorie (u herce) · Žánr · Téma ·
- * Hrají · Období · Řazení · počet. Klep otevře výběr zespodu; počty voleb počítá server podle ostatních filtrů (nuly nevrací).
- */
-@Composable
-internal fun SpokenFilterBar(
-    state: SpokenBrowseViewModel.Category,
-    onKind: (String?) -> Unit,
-    onGenre: (String?) -> Unit,
-    onTopic: (String?) -> Unit,
-    onActor: (String?) -> Unit,
-    onDecade: (String?) -> Unit,
-    onYears: (Int?, Int?) -> Unit,
-    onSort: (BrowseSort) -> Unit,
-    /** Výběr, který se má otevřít sám (klep na lištu na hlavní Hledat, [SpokenHomeFilterBar]), až se načtou volby. */
-    autoSheet: String? = null,
-    onAutoSheet: () -> Unit = {},
-    /** Přepínač „Pro děti“ (user 2026-12-17); null = neukazovat (dětský profil). */
-    onForKids: ((Boolean) -> Unit)? = null,
-) {
-    var open by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(autoSheet, state.loading) {
-        if (autoSheet != null && !state.loading) {
-            if (autoSheet == KIDS_PICK) onForKids?.invoke(true) else open = autoSheet
-            onAutoSheet()
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Počet výsledků první (user 2026-12-16 09:58 „počet výsledků je schovaný až úplně vzadu“)
-        if (state.loading) CircularProgressIndicator(Modifier.size(Spacing.l), strokeWidth = Spacing.xxs)
-        else Text(
-            "${state.results.size}",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // „Pro děti“ jako samostatný přepínač — kombinuje se s žánry (user 17. 12. „nepřijít o kombinaci žánrů“).
-        if (onForKids != null && (state.forKids || state.forKidsCount > 0)) FilterChip(
-            selected = state.forKids,
-            onClick = { onForKids(!state.forKids) },
-            label = { Text(if (state.forKids) "Pro děti" else "Pro děti ${state.forKidsCount}", maxLines = 1) },
-            leadingIcon = kidsCheck(state.forKids),
-        )
-        if (state.kinds.isNotEmpty() || state.kind != null) FilterDrop("Kategorie", multiLabel(state.kind)) { open = "kat" }
-        if (state.genres.isNotEmpty() || state.genre != null) FilterDrop("Žánr", multiLabel(state.genre)) { open = "zanr" }
-        if (state.topics.isNotEmpty() || state.topic != null) FilterDrop("Téma", multiLabel(state.topic)) { open = "tema" }
-        if (state.actors.isNotEmpty() || state.actor != null) FilterDrop("Hrají", multiLabel(state.actor)) { open = "herec" }
-        val years = yearsLabel(state.yearFrom, state.yearTo)
-        if (state.decades.isNotEmpty() || state.decade != null || years != null)
-            FilterDrop("Období", multiLabel(state.decade) ?: years) { open = "dekada" }
-        FilterDrop(state.sort.label, null, highlight = false) { open = "sort" }
-    }
-    when (open) {
-        "kat" -> FacetSheet("Kategorie", state.kinds, state.kind, { open = null }, onKind, multi = true)
-        "zanr" -> FacetSheet("Žánr", state.genres, state.genre, { open = null }, onGenre, multi = true)
-        "tema" -> FacetSheet("Téma", state.topics, state.topic, { open = null }, onTopic, multi = true)
-        "herec" -> FacetSheet("Hrají", state.actors, state.actor, { open = null }, onActor, multi = true)
-        "dekada" -> FacetSheet("Období", state.decades, state.decade, { open = null }, onDecade, multi = true, footer = { close ->
-            YearRange(state.yearFrom, state.yearTo) { f, t -> onYears(f, t); close() }
-        })
-        "sort" -> FacetSheet(
-            "Řazení",
-            BrowseSort.entries.map { BrowseFacet(it.label, 0) },
-            state.sort.label,
-            { open = null },
-            { l -> BrowseSort.entries.firstOrNull { it.label == l }?.let(onSort) },
-            allowAll = false,
-        )
-    }
-}
-
 /** Lišta filtrů na hlavní Hledat hned pod vyhledáváním (user 2026-12-16 09:57 „dej filtr lištu tu samou nahoru,
  *  hned za vyhledávání“): klep otevře všechna díla (Mluvené slovo) rovnou s výběrem dané volby. */
 @Composable
@@ -125,7 +47,8 @@ internal fun SpokenHomeFilterBar(onPick: (String) -> Unit, showForKids: Boolean 
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        (if (showForKids) listOf(KIDS_PICK to "Pro děti") else emptyList()).plus(listOf("kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
+        // Katalog #20 MA2: „Maty“ místo „Pro děti“ (jako čip v Knihách).
+        (if (showForKids) listOf(KIDS_PICK to "Maty") else emptyList()).plus(listOf("kat" to "Kategorie", "zanr" to "Žánr", "tema" to "Téma", "herec" to "Hrají", "dekada" to "Období",
             "sort" to "Řazení")).forEach { (id, label) -> FilterDrop(label, null, highlight = false) { onPick(id) } }
     }
 }
@@ -141,10 +64,7 @@ private fun FilterDrop(label: String, value: String?, highlight: Boolean = true,
     )
 }
 
-private fun kidsCheck(on: Boolean): (@Composable () -> Unit)? =
-    if (on) { { Icon(Icons.Rounded.Check, contentDescription = null) } } else null
-
-/** Klep na „Pro děti“ v liště hlavní Hledat: otevře všechna díla se zapnutým přepínačem (ne výběr). */
+/** Klep na „Maty“ v liště hlavní Hledat: otevře všechna díla se zapnutým přepínačem (ne výběr). */
 internal const val KIDS_PICK = "deti"
 
 /** Víc hodnot jedné fasety (user 2026-12-17 „multiple values from same filter“): server bere „A|B“ = A nebo B. */
@@ -233,7 +153,7 @@ internal fun yearsLabel(from: Int?, to: Int?): String? = when {
 
 /** Konkrétní rok nebo rozsah (user 2026-12-16 09:30 „konkrétně a rozsah“): dvě pole Od / Do; stejný rok = jeden rok. */
 @Composable
-private fun YearRange(from: Int?, to: Int?, onApply: (Int?, Int?) -> Unit) {
+internal fun YearRange(from: Int?, to: Int?, onApply: (Int?, Int?) -> Unit) {
     var od by remember { mutableStateOf(from?.toString().orEmpty()) }
     var dO by remember { mutableStateOf(to?.toString().orEmpty()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
