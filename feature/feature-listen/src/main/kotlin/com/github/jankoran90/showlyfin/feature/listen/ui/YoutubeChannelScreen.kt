@@ -145,13 +145,20 @@ fun YoutubeChannelScreen(
     val seriesFilter = remember(seriesFilter, highlightEpisodeKey, state.episodes, seriesTitleOf, kidsVisibleSeriesKeys) {
         seriesFilterForHighlight(seriesFilter, highlightEpisodeKey, state.episodes, viewModel::episodeKey, { seriesTitleOf(it.title) }, sourceKey, kidsVisibleSeriesKeys)
     }
-    val filteredEpisodes = remember(state.episodes, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf) {
+    // DP1 + FL1: lišta filtrů dílů (Nepřehrané, V telefonu, řazení, hledání v dílech).
+    val showBar = rememberShowFilter()
+    val filteredEpisodes = remember(state.episodes, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf, showBar.snapshot, resumeMarks, videoResumeMarks) {
         val inSeries = if (seriesFilter == null) state.episodes
         else state.episodes.filter {
             seriesTitleOf(it.title)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter
         }
-        if (!onlyDownloaded) inSeries
-        else inSeries.filter { offlineStates[viewModel.episodeKey(it)]?.status == OfflineStatus.DOWNLOADED }
+        val isOffline = { e: YtEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == OfflineStatus.DOWNLOADED }
+        (if (!onlyDownloaded) inSeries else inSeries.filter(isOffline)).filterShow(
+            showBar,
+            isFinished = { e -> viewModel.episodeKey(e).let { k -> resumeMarks[k]?.isFinished == true || videoResumeMarks[k]?.isNearEnd() == true } },
+            isOffline = isOffline,
+            text = { e -> e.title + " " + e.description.orEmpty() },
+        )
     }
     val shelfItems = remember(filteredEpisodes, seriesFilter, seriesTitleOf) {
         if (seriesFilter != null) null
@@ -383,12 +390,12 @@ fun YoutubeChannelScreen(
         }
 
         when {
-            state.isLoading && filteredEpisodes.isEmpty() ->
+            state.isLoading && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
 
-            state.error != null && filteredEpisodes.isEmpty() ->
+            state.error != null && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Text(state.error!!, color = MaterialTheme.colorScheme.error)
                 }
@@ -405,8 +412,16 @@ fun YoutubeChannelScreen(
             ) {
                 // AMPHORA F8 (DS2): obal jako hrdina nad díly.
                 item(key = "source_hero") {
-                    SourceHero(coverUrl = state.channelThumbnail ?: filteredEpisodes.firstOrNull()?.thumbnail, title = state.channelTitle ?: channelTitle, subtitle = "YouTube · " + episodeCountLabel(filteredEpisodes.size), wide = state.channelThumbnail == null)
+                    ShowHeader(
+                        cover = state.channelThumbnail ?: state.episodes.firstOrNull()?.thumbnail,
+                        title = state.channelTitle ?: channelTitle, author = null,
+                        sources = listOf(sourceLabel("youtube")),
+                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        wide = state.channelThumbnail == null,
+                        follow = if (seriesFilter == null) ShowSourceRef("youtube", channel) else null,
+                    )
                 }
+                item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
                 if (shelfItems == null) {
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }
                 } else if (seriesOnly) {

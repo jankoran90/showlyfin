@@ -143,13 +143,20 @@ fun CtvProgramScreen(
     val seriesFilter = remember(seriesFilter, highlightEpisodeKey, state.episodes, seriesTitleOf, kidsVisibleSeriesKeys) {
         seriesFilterForHighlight(seriesFilter, highlightEpisodeKey, state.episodes, viewModel::episodeKey, seriesTitleOf, sourceKey, kidsVisibleSeriesKeys)
     }
-    val filteredEpisodes = remember(state.episodes, seriesFilter, seriesTitleOf, onlyDownloaded, offlineStates) {
+    // DP1 + FL1: lišta filtrů dílů (Nepřehrané, V telefonu, řazení, hledání v dílech).
+    val showBar = rememberShowFilter()
+    val filteredEpisodes = remember(state.episodes, seriesFilter, seriesTitleOf, onlyDownloaded, offlineStates, showBar.snapshot, resumeMarks, videoResumeMarks) {
         val inSeries = if (seriesFilter == null) state.episodes
         else state.episodes.filter {
             seriesTitleOf(it)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter
         }
-        if (!onlyDownloaded) inSeries
-        else inSeries.filter { offlineStates[viewModel.episodeKey(it)]?.status == com.github.jankoran90.showlyfin.data.offline.OfflineStatus.DOWNLOADED }
+        val isOffline = { e: CtvEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == com.github.jankoran90.showlyfin.data.offline.OfflineStatus.DOWNLOADED }
+        (if (!onlyDownloaded) inSeries else inSeries.filter(isOffline)).filterShow(
+            showBar,
+            isFinished = { e -> viewModel.episodeKey(e).let { k -> resumeMarks[k]?.isFinished == true || videoResumeMarks[k]?.isNearEnd() == true } },
+            isOffline = isOffline,
+            text = { e -> e.title + " " + e.description.orEmpty() },
+        )
     }
     val shelfItems = remember(filteredEpisodes, seriesFilter, seriesTitleOf) {
         if (seriesFilter != null) null
@@ -287,19 +294,20 @@ fun CtvProgramScreen(
             val canResume = !isCurrent && markPos != null && !isFinished
             val remainingLabel = if (canResume && markDur != null && markDur > 0)
                 "zbývá ${formatDuration((markDur - markPos!!).coerceAtLeast(0L) / 1000.0)}" else null
-            EpisodeRow(
+            ShowEpisodeRow(
                 title = ep.title,
-                thumbnail = ep.image,
-                durationSec = ep.duration,
-                date = ep.date,
+                image = ep.image,
+                meta = listOfNotNull(formatDate(ep.date), ep.duration?.let { formatDuration(it) }).joinToString(" · "),
                 description = ep.description,
+                downloaded = offlineStates[key]?.status == com.github.jankoran90.showlyfin.data.offline.OfflineStatus.DOWNLOADED,
+                wideImage = true,
                 isCurrent = isCurrent,
                 isPlaying = isCurrent && playerState.isPlaying,
                 progress = progress,
                 canResume = canResume,
                 remainingLabel = remainingLabel,
                 highlighted = isHighlighted,
-                showVideo = !audioOnly,
+                hasVideo = !audioOnly,
                 isFinished = isFinished,
                 onVideo = { onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image) },
                 onAudio = {
@@ -330,12 +338,12 @@ fun CtvProgramScreen(
         }
 
         when {
-            state.isLoading && filteredEpisodes.isEmpty() ->
+            state.isLoading && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
 
-            state.error != null && filteredEpisodes.isEmpty() ->
+            state.error != null && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Text(state.error!!, color = MaterialTheme.colorScheme.error)
                 }
@@ -352,8 +360,16 @@ fun CtvProgramScreen(
             ) {
                 // AMPHORA F8 (DS2): obal jako hrdina nad díly.
                 item(key = "source_hero") {
-                    SourceHero(coverUrl = filteredEpisodes.firstNotNullOfOrNull { it.image }, title = state.showTitle ?: title, subtitle = "ČT · " + episodeCountLabel(filteredEpisodes.size), wide = true)
+                    ShowHeader(
+                        cover = state.episodes.firstNotNullOfOrNull { it.image },
+                        title = state.showTitle ?: title, author = "Česká televize",
+                        sources = listOf(sourceLabel("ctv")),
+                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        wide = true,
+                        follow = if (seriesFilter == null) ShowSourceRef("ctv", ctvId) else null,
+                    )
                 }
+                item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
                 if (shelfItems == null) {
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }
                 } else if (seriesOnly) {
@@ -451,130 +467,6 @@ fun CtvProgramScreen(
             ),
             onDismiss = { actionEpisode = null },
         )
-    }
-}
-
-@Composable
-private fun EpisodeRow(
-    title: String,
-    thumbnail: String?,
-    durationSec: Double?,
-    date: String?,
-    description: String?,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-    progress: Float?,
-    canResume: Boolean,
-    remainingLabel: String?,
-    highlighted: Boolean,
-    showVideo: Boolean = true,
-    isFinished: Boolean = false,
-    onVideo: () -> Unit,
-    onAudio: () -> Unit,
-    onMore: () -> Unit,
-    onEndListening: (() -> Unit)? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val accent = MaterialTheme.colorScheme.primary
-    val emphasized = isCurrent || highlighted
-    // Slovo 2026-10-13 (user „ať je ovládání stejné nehledě na typ zdroje") — dlouhý stisk = menu ⋮ jako u RSS.
-    val currentOnMore by rememberUpdatedState(onMore)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentOnMore() }) }
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (emphasized) accent.copy(alpha = 0.12f) else Color.Transparent)
-            .padding(if (emphasized) 6.dp else 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = thumbnail,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(68.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
-                )
-                val meta = listOfNotNull(formatDate(date), durationSec?.let { formatDuration(it) }, remainingLabel)
-                    .joinToString(" · ")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isFinished) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = "Poslechnuto",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                if (progress != null && !isFinished) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).padding(top = 6.dp),
-                        color = accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-            }
-        }
-        if (!description.isNullOrBlank()) {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clickable { expanded = !expanded },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showVideo) {
-                FilledTonalButton(onClick = onVideo, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp))
-                }
-            }
-            val (audioIcon, audioLabel) = when {
-                isCurrent && isPlaying -> Icons.Rounded.GraphicEq to "Hraje"
-                isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"
-                canResume && !isFinished -> Icons.Rounded.PlayArrow to "Pokračovat"
-                isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
-                else -> Icons.Rounded.Headphones to "Poslech"
-            }
-            OutlinedButton(onClick = onAudio, modifier = Modifier.weight(1f)) {
-                Icon(audioIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(audioLabel, Modifier.padding(start = 6.dp))
-            }
-            if (canResume && !isFinished && onEndListening != null) {
-                EndListeningButton(onConfirm = onEndListening)
-            }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce", modifier = Modifier.size(20.dp))
-            }
-        }
     }
 }
 

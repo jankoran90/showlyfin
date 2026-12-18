@@ -76,119 +76,15 @@ internal fun PodcastEpisodeRow(
      *  řádku akcí, ne jen schované v „⋮" menu. null = nezobrazí se (žádná rozdělaná pozice). */
     onEndListening: (() -> Unit)? = null,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val currentOnMore by rememberUpdatedState(onMore)
-    val accent = MaterialTheme.colorScheme.primary
-    // NAVIGATE: zvýrazni hranou epizodu (isCurrent) i tu, ze které se uživatel proklikl (highlighted).
-    val emphasized = isCurrent || highlighted
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (emphasized) accent.copy(alpha = 0.12f) else Color.Transparent)
-            // User 2026-10-12 („na epizodách long press nevidím stáhnout") — dlouhý stisk = totéž menu jako „⋮".
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentOnMore() }) }
-            .padding(if (emphasized) 6.dp else 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(72.dp)
-                    .height(72.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
-                )
-                val meta = listOfNotNull(formatRssDate(date), formatRssDuration(duration), remainingLabel)
-                    .joinToString(" · ")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (downloaded) {
-                        Icon(
-                            Icons.Rounded.DownloadDone,
-                            contentDescription = "Staženo do telefonu",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (isFinished) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = "Poslechnuto",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                if (progress != null && !isFinished) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).padding(top = 6.dp),
-                        color = accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-            }
-        }
-        if (!description.isNullOrBlank()) {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clickable { expanded = !expanded },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val (playIcon, playLabel) = when {
-                isCurrent && isPlaying -> Icons.Rounded.GraphicEq to "Hraje"
-                isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"   // načtená, pozastavená → resume
-                canResume && !isFinished -> Icons.Rounded.PlayArrow to "Pokračovat"
-                isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
-                else -> Icons.Rounded.Headphones to "Poslech"
-            }
-            FilledTonalButton(onClick = onPlay, modifier = Modifier.weight(1f)) {
-                Icon(playIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(playLabel, Modifier.padding(start = 6.dp))
-            }
-            // Druhé tlačítko Video u epizod, co mají video verzi (NaVýbornou online / lokální video offline).
-            if (hasVideo) {
-                OutlinedButton(onClick = onVideo, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp))
-                }
-            }
-            if (canResume && !isFinished && onEndListening != null) {
-                EndListeningButton(onConfirm = onEndListening)
-            }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce", modifier = Modifier.size(20.dp))
-            }
-        }
-    }
+    // DP1: jeden řádek dílu pro všechny zdroje (ShowEpisodeRow).
+    ShowEpisodeRow(
+        title = title, image = image,
+        meta = listOfNotNull(formatRssDate(date), formatRssDuration(duration)).joinToString(" · "),
+        description = description, downloaded = downloaded, isCurrent = isCurrent, isPlaying = isPlaying,
+        progress = progress, canResume = canResume, remainingLabel = remainingLabel, highlighted = highlighted,
+        hasVideo = hasVideo, onAudio = onPlay, onVideo = onVideo, onMore = onMore,
+        isFinished = isFinished, onEndListening = onEndListening,
+    )
 }
 
 /** "YYYY-MM-DD" → "D. M. YYYY"; jinak vrať vstup zkrácený (RFC822 pubDate). */

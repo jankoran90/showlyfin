@@ -1,0 +1,55 @@
+package com.github.jankoran90.showlyfin.feature.listen
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
+import com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * DP1 (katalog #20, 2026-12-18): „Sledovat" v hlavičce detailu pořadu (RSS, YouTube, ČT).
+ * Sledovaný pořad = zdroj v PodcastSourcesRepository (`type:ref`). Sledovat smí jen dospělý profil
+ * (dětem zdroje schvaluje rodič, stejně jako PodcastsViewModel.canFollow). Prémiový zdroj rodiny
+ * (NaVýbornou) se odebrat nedá.
+ */
+@HiltViewModel
+class ShowFollowViewModel @Inject constructor(
+    private val sourcesRepo: PodcastSourcesRepository,
+    private val profiles: ProfileRepository,
+) : ViewModel() {
+
+    val sources = sourcesRepo.sources
+
+    private val _busy = MutableStateFlow(false)
+    val busy = _busy.asStateFlow()
+
+    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin != false
+
+    fun sourceOf(list: List<PodcastSource>, type: String, ref: String): PodcastSource? =
+        list.firstOrNull { it.type == type && it.ref == ref }
+
+    fun follow(type: String, ref: String, title: String, thumbnail: String?, onDone: (Boolean) -> Unit = {}) {
+        if (!canFollow() || _busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            val ok = sourcesRepo.add(type, ref, title, thumbnail, profiles.activeProfile.value?.profileUuid)
+            _busy.value = false
+            onDone(ok)
+        }
+    }
+
+    fun unfollow(source: PodcastSource, onDone: (Boolean) -> Unit = {}) {
+        if (!canFollow() || source.premium || _busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            val ok = sourcesRepo.remove(source.id)
+            _busy.value = false
+            onDone(ok)
+        }
+    }
+}

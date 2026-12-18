@@ -2,7 +2,7 @@ package com.github.jankoran90.showlyfin.feature.listen.ui
 
 /**
  * Revize/test F8 (P1): pozice zvýrazněného dílu v TOM seznamu, který se opravdu kreslí — hlavička
- * ([SourceHero]) + rozposlouchané nahoře (plochý seznam) nebo série + samostatné díly (admin pohled).
+ * ([ShowHeader] + lišta filtrů dílů = 2 položky) + rozposlouchané nahoře (plochý seznam) nebo série + samostatné díly (admin pohled).
  * Sbalená série = její řádek. -1 = díl v seznamu není.
  */
 internal fun <T> renderedIndexOf(
@@ -11,7 +11,7 @@ internal fun <T> renderedIndexOf(
     expanded: Set<String>,
     match: (T) -> Boolean,
 ): Int {
-    val header = 1
+    val header = 2
     if (shelf == null) return flat.indexOfFirst(match).let { if (it >= 0) it + header else -1 }
     var pos = header
     for (item in shelf) {

@@ -152,6 +152,8 @@ fun RssPodcastScreen(
     // SLOVO-KIDS-EPISODE — [seriesFilter] != null: dětská cesta, jen epizody DANÉ série, plochý seznam
     // (žádné další seskupování). Jinak (admin): AUTO seskupení do sérií + samostatné epizody.
     val sourceKey = "rss:$feedUrl"
+    // DP1 + FL1: lišta filtrů dílů (Nepřehrané, V telefonu, řazení, hledání v dílech).
+    val showBar = rememberShowFilter()
     // Slovo 2026-10-13 — ruční knihy (pravidla) mají přednost před automatickou sérií z názvu.
     val seriesRules by bookViewModel.seriesRules.collectAsStateWithLifecycle()
     val seriesTitleOf: (String) -> String? = remember(seriesRules) {
@@ -164,13 +166,18 @@ fun RssPodcastScreen(
     val seriesFilter = remember(seriesFilter, highlightEpisodeKey, state.episodes, seriesTitleOf, kidsVisibleSeriesKeys) {
         seriesFilterForHighlight(seriesFilter, highlightEpisodeKey, state.episodes, viewModel::episodeKey, { seriesTitleOf(it.title) }, sourceKey, kidsVisibleSeriesKeys)
     }
-    val filteredEpisodes = remember(state.episodes, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf) {
+    val filteredEpisodes = remember(state.episodes, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf, showBar.snapshot, resumeMarks, videoResumeMarks) {
         val inSeries = if (seriesFilter == null) state.episodes
         else state.episodes.filter {
             seriesTitleOf(it.title)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter
         }
-        if (!onlyDownloaded) inSeries
-        else inSeries.filter { offlineStates[viewModel.episodeKey(it)]?.status == OfflineStatus.DOWNLOADED }
+        val isOffline = { e: RssEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == OfflineStatus.DOWNLOADED }
+        (if (!onlyDownloaded) inSeries else inSeries.filter(isOffline)).filterShow(
+            showBar,
+            isFinished = { e -> viewModel.episodeKey(e).let { k -> resumeMarks[k]?.isFinished == true || videoResumeMarks[k]?.isNearEnd() == true } },
+            isOffline = isOffline,
+            text = { e -> e.title + " " + e.description.orEmpty() },
+        )
     }
     val shelfItems = remember(filteredEpisodes, seriesFilter, seriesTitleOf) {
         if (seriesFilter != null) null
@@ -353,12 +360,12 @@ fun RssPodcastScreen(
         },
     ) { padding ->
         when {
-            state.isLoading && filteredEpisodes.isEmpty() ->
+            state.isLoading && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
 
-            state.error != null && filteredEpisodes.isEmpty() ->
+            state.error != null && state.episodes.isEmpty() ->
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Text(state.error!!, color = MaterialTheme.colorScheme.error)
                 }
@@ -375,8 +382,14 @@ fun RssPodcastScreen(
             ) {
                 // AMPHORA F8 (DS2): obal jako hrdina nad díly.
                 item(key = "source_hero") {
-                    SourceHero(coverUrl = state.image, title = state.title ?: title, subtitle = episodeCountLabel(filteredEpisodes.size), wide = false)
+                    ShowHeader(
+                        cover = state.image, title = state.title ?: title, author = null,
+                        sources = listOf(sourceLabel("rss")),
+                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        follow = if (seriesFilter == null && !feedUrl.startsWith("wf:")) ShowSourceRef("rss", feedUrl) else null,
+                    )
                 }
+                item(key = "show_filter") { ShowFilterBar(showBar, count = filteredEpisodes.size) }
                 if (shelfItems == null) {
                     // Dětská cesta (seriesFilter) NEBO fallback — plochý seznam, žádné seskupení.
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }

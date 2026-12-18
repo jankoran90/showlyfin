@@ -105,13 +105,24 @@ fun MergedPodcastScreen(
     fun matchesHighlight(item: PodcastPairing.MergedEpisode): Boolean =
         highlightEpisodeKey != null &&
             (item.audio?.resumeKey == highlightEpisodeKey || item.video?.resumeKey == highlightEpisodeKey)
+    // DP1 + FL1: lišta filtrů dílů (Nepřehrané, V telefonu, řazení, hledání v dílech).
+    val showBar = rememberShowFilter()
+    val shownEpisodes = remember(state.episodes, onlyDownloaded, offlineStates, resumeMarks, showBar.snapshot) {
+        val isOffline = { e: PodcastPairing.MergedEpisode -> offlineStates[e.key]?.status == OfflineStatus.DOWNLOADED }
+        (if (!onlyDownloaded) state.episodes else state.episodes.filter(isOffline)).filterShow(
+            showBar,
+            isFinished = { e -> resumeMarks[e.key]?.isFinished == true },
+            isOffline = isOffline,
+            text = { e -> e.title + " " + e.description.orEmpty() },
+        )
+    }
     val listState = rememberLazyListState()
     var scrolledToHighlight by remember { mutableStateOf(false) }
-    LaunchedEffect(highlightEpisodeKey, state.episodes) {
-        if (!scrolledToHighlight && highlightEpisodeKey != null && state.episodes.isNotEmpty()) {
-            val idx = state.episodes.indexOfFirst { matchesHighlight(it) }
+    LaunchedEffect(highlightEpisodeKey, shownEpisodes) {
+        if (!scrolledToHighlight && highlightEpisodeKey != null && shownEpisodes.isNotEmpty()) {
+            val idx = shownEpisodes.indexOfFirst { matchesHighlight(it) }
             if (idx >= 0) {
-                listState.scrollToItem(idx + 1) // +1 = hlavička (SourceHero)
+                listState.scrollToItem(idx + 2) // +2 = hlavička + lišta filtrů
                 scrolledToHighlight = true
             }
         }
@@ -177,10 +188,17 @@ fun MergedPodcastScreen(
             ) {
                 // AMPHORA F8 (DS2): obal jako hrdina nad díly.
                 item(key = "source_hero") {
-                    SourceHero(coverUrl = state.image, title = state.title.ifBlank { title }, subtitle = episodeCountLabel(state.episodes.size), wide = false)
+                    ShowHeader(
+                        cover = state.image, title = state.title.ifBlank { title }, author = null,
+                        // Sloučený pořad = audio a video verze jednoho pořadu.
+                        sources = listOfNotNull(
+                            "Audio".takeIf { state.episodes.any { it.audio != null } },
+                            "Video".takeIf { state.episodes.any { it.video != null } },
+                        ),
+                        meta = episodeCountLabel(state.episodes.size), description = null,
+                    )
                 }
-                val shownEpisodes = if (!onlyDownloaded) state.episodes
-                else state.episodes.filter { offlineStates[it.key]?.status == OfflineStatus.DOWNLOADED }
+                item(key = "show_filter") { ShowFilterBar(showBar, count = shownEpisodes.size) }
                 items(shownEpisodes, key = { it.key }) { item ->
                     val key = item.key
                     val isCurrent = playerState.currentEpisodeId == key && playerState.isActive
@@ -195,8 +213,14 @@ fun MergedPodcastScreen(
                     val canResume = !isCurrent && mark != null && !isFinished
                     val remainingLabel = if (canResume && mark.durMs > 0)
                         "zbývá ${formatMergedClock((mark.durMs - mark.posMs).coerceAtLeast(0L))}" else null
-                    MergedEpisodeRow(
-                        item = item,
+                    ShowEpisodeRow(
+                        title = item.title,
+                        image = item.imageUrl,
+                        meta = listOfNotNull(
+                            formatMergedDate(item.date),
+                            if (item.durationSec > 0) formatMergedDuration(item.durationSec) else null,
+                        ).joinToString(" · "),
+                        description = item.description?.let { cleanMergedDescription(it) },
                         downloaded = offlineStates[key]?.status == OfflineStatus.DOWNLOADED,
                         isCurrent = isCurrent,
                         highlighted = matchesHighlight(item),
@@ -205,12 +229,12 @@ fun MergedPodcastScreen(
                         canResume = canResume,
                         remainingLabel = remainingLabel,
                         isFinished = isFinished,
-                        onPlayAudio = {
+                        hasVideo = item.video != null && !audioOnly,
+                        onAudio = {
                             if (isCurrent) viewModel.resumeCurrent() else viewModel.playAudio(item)
                             onOpenAudioPlayer()
                         },
-                        showVideo = !audioOnly,
-                        onPlayVideo = {
+                        onVideo = {
                             viewModel.videoUrl(item)?.let { url -> onPlayVideo(url, item.title, item.imageUrl) }
                         },
                         onMore = { actionItem = item },
@@ -295,134 +319,6 @@ fun MergedPodcastScreen(
     }
 }
 
-@Composable
-private fun MergedEpisodeRow(
-    item: PodcastPairing.MergedEpisode,
-    downloaded: Boolean,
-    isCurrent: Boolean,
-    highlighted: Boolean,
-    isPlaying: Boolean,
-    progress: Float?,
-    canResume: Boolean,
-    remainingLabel: String?,
-    showVideo: Boolean = true,
-    isFinished: Boolean = false,
-    onPlayAudio: () -> Unit,
-    onPlayVideo: () -> Unit,
-    onMore: () -> Unit,
-    onEndListening: (() -> Unit)? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val accent = MaterialTheme.colorScheme.primary
-    // WEFT (SHW-75/W2-FIX): zvýrazni hranou epizodu (isCurrent) i tu, ze které se uživatel proklikl
-    // (highlighted) — vzor z RssPodcastScreen/NAVIGATE.
-    val emphasized = isCurrent || highlighted
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (emphasized) accent.copy(alpha = 0.12f) else Color.Transparent)
-            .padding(if (emphasized) 6.dp else 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = item.imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.width(72.dp).height(72.dp).clip(RoundedCornerShape(8.dp)),
-            )
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
-                )
-                val meta = listOfNotNull(
-                    formatMergedDate(item.date),
-                    if (item.durationSec > 0) formatMergedDuration(item.durationSec) else null,
-                    remainingLabel,
-                    if (item.video != null && showVideo) "video" else null,
-                ).joinToString(" · ")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (downloaded) {
-                        Icon(
-                            Icons.Rounded.DownloadDone,
-                            contentDescription = "Staženo do telefonu",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (isFinished) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = "Poslechnuto",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                if (progress != null && !isFinished) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).padding(top = 6.dp),
-                        color = accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-            }
-        }
-        if (!item.description.isNullOrBlank()) {
-            Text(
-                cleanMergedDescription(item.description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable { expanded = !expanded },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val (playIcon, playLabel) = when {
-                isCurrent && isPlaying -> Icons.Rounded.GraphicEq to "Hraje"
-                isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"
-                canResume && !isFinished -> Icons.Rounded.PlayArrow to "Pokračovat"
-                isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
-                else -> Icons.Rounded.Headphones to "Přehrát"
-            }
-            FilledTonalButton(onClick = onPlayAudio, modifier = Modifier.weight(1f)) {
-                Icon(playIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(playLabel, Modifier.padding(start = 6.dp))
-            }
-            if (item.video != null && showVideo) {
-                OutlinedButton(onClick = onPlayVideo, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp))
-                }
-            }
-            if (canResume && !isFinished && onEndListening != null) {
-                EndListeningButton(onConfirm = onEndListening)
-            }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce", modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-}
-
-/** ms → "m:ss" / "h:mm:ss". */
 private fun formatMergedClock(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600

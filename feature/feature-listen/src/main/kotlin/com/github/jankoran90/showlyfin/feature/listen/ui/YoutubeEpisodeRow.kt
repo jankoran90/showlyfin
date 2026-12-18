@@ -104,117 +104,15 @@ internal fun YoutubeEpisodeRow(
     onMore: () -> Unit,
     onEndListening: (() -> Unit)? = null,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val accent = MaterialTheme.colorScheme.primary
-    // NAVIGATE: zvýrazni hranou epizodu (isCurrent) i tu, ze které se uživatel proklikl (highlighted).
-    val emphasized = isCurrent || highlighted
-    // Slovo 2026-10-13 (user „ať je ovládání stejné nehledě na typ zdroje") — dlouhý stisk = menu ⋮ jako u RSS.
-    val currentOnMore by rememberUpdatedState(onMore)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentOnMore() }) }
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (emphasized) accent.copy(alpha = 0.12f) else Color.Transparent)
-            .padding(if (emphasized) 6.dp else 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = thumbnail,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(68.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
-                )
-                val meta = listOfNotNull(formatDate(uploadDate), durationSec?.let { ytFormatDuration(it) }, remainingLabel)
-                    .joinToString(" · ")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (downloaded) {
-                        Icon(
-                            Icons.Rounded.DownloadDone,
-                            contentDescription = "Staženo do telefonu",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (isFinished) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = "Poslechnuto",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp),
-                        )
-                    }
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                if (progress != null && !isFinished) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).padding(top = 6.dp),
-                        color = accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-            }
-        }
-        if (!description.isNullOrBlank()) {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clickable { expanded = !expanded },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showVideo) {
-                FilledTonalButton(onClick = onVideo, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp))
-                }
-            }
-            val (audioIcon, audioLabel) = when {
-                isCurrent && isPlaying -> Icons.Rounded.GraphicEq to "Hraje"
-                isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"   // načtená, pozastavená → resume
-                canResume && !isFinished -> Icons.Rounded.PlayArrow to "Pokračovat"
-                isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
-                else -> Icons.Rounded.Headphones to "Poslech"
-            }
-            OutlinedButton(onClick = onAudio, modifier = Modifier.weight(1f)) {
-                Icon(audioIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(audioLabel, Modifier.padding(start = 6.dp))
-            }
-            if (canResume && !isFinished && onEndListening != null) {
-                EndListeningButton(onConfirm = onEndListening)
-            }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce", modifier = Modifier.size(20.dp))
-            }
-        }
-    }
+    // DP1: jeden řádek dílu pro všechny zdroje (ShowEpisodeRow) — poslech hlavní, Video vedle.
+    ShowEpisodeRow(
+        title = title, image = thumbnail,
+        meta = listOfNotNull(formatDate(uploadDate), durationSec?.let { ytFormatDuration(it) }).joinToString(" · "),
+        description = description, downloaded = downloaded, isCurrent = isCurrent, isPlaying = isPlaying,
+        progress = progress, canResume = canResume, remainingLabel = remainingLabel, highlighted = highlighted,
+        hasVideo = showVideo, onAudio = onAudio, onVideo = onVideo, onMore = onMore,
+        wideImage = true, isFinished = isFinished, onEndListening = onEndListening,
+    )
 }
 
 internal fun ytFormatDuration(sec: Double): String {

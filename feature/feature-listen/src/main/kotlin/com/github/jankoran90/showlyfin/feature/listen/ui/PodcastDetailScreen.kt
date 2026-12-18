@@ -232,17 +232,38 @@ private fun DetailContent(
     modifier: Modifier = Modifier,
 ) {
     val podcast = detail.podcast
-    var descExpanded by remember { mutableStateOf(false) }
+    // DP1 + FL1: stejná hlavička a lišta filtrů jako ostatní detaily pořadu.
+    val showBar = rememberShowFilter()
+    val episodes = remember(detail.episodes, downloadStates, showBar.snapshot) {
+        detail.episodes.filterShow(
+            showBar,
+            isFinished = { it.isFinished },
+            isOffline = { downloadStates[it.id]?.status == DownloadStatus.DOWNLOADED },
+            text = { it.title + " " + it.description.orEmpty() },
+        )
+    }
 
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp)) {
         item {
-            // AMPHORA F8 (DS2): obal jako hrdina — velký obal, název, autor a počty dílů.
             val meta = buildList {
-                podcast.author?.takeIf { it.isNotBlank() }?.let { add(it) }
-                add("${podcast.numEpisodes} epizod")
+                add(episodeCountLabel(podcast.numEpisodes))
                 if (podcast.numUnfinished > 0) add("${podcast.numUnfinished} nepřehraných")
             }.joinToString(" · ")
-            SourceHero(coverUrl = podcast.coverUrl, title = podcast.title, subtitle = meta) {
+            ShowHeader(
+                cover = podcast.coverUrl, title = podcast.title,
+                author = podcast.author?.takeIf { it.isNotBlank() },
+                sources = listOf(sourceLabel("abs")),
+                meta = meta, description = detail.description,
+                autoDownloadOn = if (deviceAutoDownloadSelective) deviceAutoDownloadOn else null,
+                onToggleAutoDownload = onToggleDeviceAutoDownload,
+            ) {
+                if (queueSize > 0) {
+                    AssistChip(
+                        onClick = onOpenQueue,
+                        label = { Text("Fronta · $queueSize") },
+                        leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
+                }
                 // „Prohledat epizody" = ABS upload-akce → jen admin profil (ostatní účty 403). Bug 2026-06-12.
                 if (canManageEpisodes) {
                     AssistChip(
@@ -253,57 +274,8 @@ private fun DetailContent(
                 }
             }
         }
-
-        // Řádek pod hlavičkou: chip Fronta (dřív „Prohledat epizody") + volitelně auto-download do telefonu.
-        // (Auto-download na server je per-podcast přepínač přesunut do Nastavení → Poslech.)
-        item {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (queueSize > 0) {
-                    AssistChip(
-                        onClick = onOpenQueue,
-                        label = { Text("Fronta · $queueSize") },
-                        leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    )
-                }
-                if (deviceAutoDownloadSelective) {
-                    FilterChip(
-                        selected = deviceAutoDownloadOn,
-                        onClick = onToggleDeviceAutoDownload,
-                        label = { Text("Auto do telefonu") },
-                        leadingIcon = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    )
-                }
-            }
-        }
-
-        detail.description?.let { desc ->
-            item {
-                Text(
-                    desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f),
-                    maxLines = if (descExpanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .fillMaxWidth()
-                        .clickable { descExpanded = !descExpanded },
-                )
-            }
-        }
-
-        item {
-            Text(
-                "Epizody",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 22.dp, bottom = 4.dp),
-            )
-        }
-        items(detail.episodes, key = { it.id }) { ep ->
+        item { ShowFilterBar(showBar, count = episodes.size, modifier = Modifier.padding(top = 8.dp)) }
+        items(episodes, key = { it.id }) { ep ->
             EpisodeRow(
                 ep,
                 isCurrent = ep.id == playingEpisodeId,
