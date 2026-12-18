@@ -220,6 +220,13 @@ fun SlovoSearchSettingsSection() {
             checked = audioteka,
             onCheckedChange = { SearchPrefs.setShowAudioteka(ctx, it); audioteka = it },
         )
+        var forum by remember { mutableStateOf(SearchPrefs.showForum(ctx)) }
+        SettingSwitchRow(
+            title = "Police Z fóra",
+            subtitle = "Audioknihy a hry z war-forum (Webshare): přehrát, stáhnout do telefonu nebo uložit do knihovny",
+            checked = forum,
+            onCheckedChange = { SearchPrefs.setShowForum(ctx, it); forum = it },
+        )
         SettingSwitchRow(
             title = "Police Knihy z YouTube a Desky z YouTube Music",
             subtitle = "České audioknihy z YouTube složené z dílů a oficiální alba z YouTube Music (scénky, mluvené slovo)",

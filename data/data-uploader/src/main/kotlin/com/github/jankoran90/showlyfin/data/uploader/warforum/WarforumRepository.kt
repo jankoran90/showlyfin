@@ -1,0 +1,130 @@
+package com.github.jankoran90.showlyfin.data.uploader.warforum
+
+import android.content.SharedPreferences
+import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import timber.log.Timber
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Named
+import javax.inject.Singleton
+
+/**
+ * war-forum „Mluvené slovo“ jako zdroj Slova (prototyp, user 2026-12-18 11:56: „hledání přes war-forum …
+ * přehrát z linku nebo stáhnout do telefonu nebo přidat do knihovny“). Server (`/api/warforum/…`) hledá
+ * na fóru, nahrávku stáhne z Webshare a rozbalí; přehrává se jako RSS feed `wf:<id>` (RssPodcastScreen).
+ * null = dotaz selhal (síť, server).
+ */
+@Singleton
+class WarforumRepository @Inject constructor(
+    @param:Named("traktPreferences") private val prefs: SharedPreferences,
+) {
+
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor(UploaderAuthInterceptor(prefs))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)   // první hledání po startu serveru staví rejstřík autorů
+            .build()
+    }
+
+    private fun base(): String = prefs.getString("uploader_base_url", "").orEmpty().trim().trimEnd('/')
+    private fun cookie(): String = prefs.getString("uploader_session_cookie", "").orEmpty()
+
+    suspend fun search(query: String): List<WfRecording>? =
+        call("/api/warforum/search?q=${enc(query)}", null)?.let { o ->
+            val arr = o.optJSONArray("items") ?: JSONArray()
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseRecording) }
+        }
+
+    /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
+    suspend fun status(id: String, start: Boolean): WfStatus? =
+        call("/api/warforum/status?id=${enc(id)}&start=${if (start) 1 else 0}", null)?.let { o ->
+            val lib = o.optJSONObject("library")
+            WfStatus(
+                state = o.optString("state"),
+                progress = o.optInt("progress"),
+                error = o.str("error"),
+                tracks = o.optInt("tracks"),
+                libraryState = lib?.str("state"),
+                libraryError = lib?.str("error"),
+            )
+        }
+
+    /** Přidat do knihovny ABS (server na pozadí stáhne, rozbalí a uloží; stav v [status]). */
+    suspend fun addToLibrary(id: String, libraryId: String, addedBy: String?): Boolean {
+        val body = JSONObject().put("id", id).put("library_id", libraryId).apply { addedBy?.let { put("added_by", it) } }
+        return call("/api/warforum/library", body) != null
+    }
+
+    private suspend fun call(path: String, body: JSONObject?): JSONObject? = withContext(Dispatchers.IO) {
+        val base = base()
+        if (base.isBlank()) return@withContext null
+        runCatching {
+            val req = Request.Builder().url(base + path)
+                .apply { if (cookie().isNotBlank()) header("Cookie", "session=${cookie()}") }
+                .apply { body?.let { post(it.toString().toRequestBody("application/json".toMediaType())) } }
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+            }
+        }.onFailure { Timber.w(it, "[WARFORUM] dotaz %s selhal", path) }.getOrNull()
+    }
+
+    private fun parseRecording(o: JSONObject): WfRecording? {
+        val id = o.str("id") ?: return null
+        return WfRecording(
+            id = id,
+            title = o.str("title") ?: return null,
+            author = o.str("author"),
+            year = o.str("year"),
+            interpret = o.str("interpret"),
+            duration = o.str("duration"),
+            format = o.str("format"),
+            genre = o.str("genre"),
+            kind = o.str("kind") ?: "audiokniha",
+            cover = o.str("cover"),
+            description = o.str("description"),
+        )
+    }
+
+    private fun JSONObject.str(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+}
+
+/** Nahrávka z fóra; [id] = `wf:<téma>.<příspěvek>.<pořadí>` = zároveň adresa RSS feedu ve Slově. */
+data class WfRecording(
+    val id: String,
+    val title: String,
+    val author: String?,
+    val year: String?,
+    val interpret: String?,
+    val duration: String?,
+    val format: String?,
+    val genre: String?,
+    /** „audiokniha“ | „dramatizace“ (odhad z popisu příspěvku). */
+    val kind: String,
+    val cover: String?,
+    val description: String?,
+)
+
+/** [state]: nic | stahuji | rozbaluji | hotovo | chyba; [libraryState]: ceka | ukladam | hotovo | chyba. */
+data class WfStatus(
+    val state: String,
+    val progress: Int,
+    val error: String?,
+    val tracks: Int,
+    val libraryState: String?,
+    val libraryError: String?,
+)

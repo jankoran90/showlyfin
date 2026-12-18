@@ -74,6 +74,7 @@ fun UnifiedSearchScreen(
     albumsVm: AlbumSearchViewModel = hiltViewModel(key = "unified-search-albums"),
     spokenVm: SpokenSearchViewModel = hiltViewModel(key = "unified-search-spoken"),
     browseVm: SpokenBrowseViewModel = hiltViewModel(key = "unified-search-browse"),
+    forumVm: WarforumSearchViewModel = hiltViewModel(key = "unified-search-forum"),
 ) {
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -87,6 +88,10 @@ fun UnifiedSearchScreen(
     val showAudioteka = !isKidsProfile && SearchPrefs.showAudioteka(ctx)
     val showNewShows = !isKidsProfile && SearchPrefs.showNewShows(ctx)
     val showAlbums = !isKidsProfile && SearchPrefs.showAlbums(ctx)
+    val showForum = !isKidsProfile && SearchPrefs.showForum(ctx)
+    val forumState by forumVm.state.collectAsStateWithLifecycle()
+    var forumLibraryFor by remember { mutableStateOf<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?>(null) }
+    WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
     var recent by remember { mutableStateOf(SearchPrefs.recent(ctx)) }
     val query = epState.query
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
@@ -127,6 +132,7 @@ fun UnifiedSearchScreen(
         if (showAudioteka) audiotekaVm.setQuery(q)
         if (showNewShows) showsVm.onQueryChange(q)
         if (showAlbums) albumsVm.setQuery(q)
+        if (showForum) forumVm.setQuery(q)
         if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
@@ -195,15 +201,18 @@ fun UnifiedSearchScreen(
         val ytBooks = albums.filter { it.isYtBook() }
         val ytAlbums = albums.filterNot { it.isYtBook() }
         val spoken = spokenState.results
+        val forum = if (showForum && active) forumState.results else emptyList()
+        val forumLoading = showForum && active && forumState.loading
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
-            !showsState.searching && !albumsLoading
+            !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading
         // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip.
         val present = listOfNotNull(
             SearchGroup.MINE.takeIf { myBooks.isNotEmpty() || mySources.isNotEmpty() },
             SearchGroup.SPOKEN.takeIf { showBrowse && (spokenState.loading || spoken.isNotEmpty()) },
             SearchGroup.EPISODES.takeIf { episodesLoading || epState.results.isNotEmpty() },
             SearchGroup.AUDIOTEKA.takeIf { showAudioteka && (atLoading || atBooks.isNotEmpty()) },
+            SearchGroup.FORUM.takeIf { forumLoading || forum.isNotEmpty() },
             SearchGroup.BOOKS.takeIf { showAlbums && (albumsLoading || ytBooks.isNotEmpty()) },
             SearchGroup.ALBUMS.takeIf { showAlbums && (albumsLoading || ytAlbums.isNotEmpty()) },
             SearchGroup.NEW.takeIf { showNewShows && (showsState.searching || newShows.isNotEmpty()) },
@@ -321,6 +330,23 @@ fun UnifiedSearchScreen(
                         CardGridRow(r) { b, m ->
                             com.github.jankoran90.showlyfin.feature.listen.audioteka.AtCoverCard(b, { saveRecent(); onOpenAudioteka(it) }, m)
                         }
+                    }
+                }
+                if (on(SearchGroup.FORUM) && (forumLoading || forum.isNotEmpty())) {
+                    item(key = "h-forum") {
+                        ShelfHeader("Z fóra · přehrát nebo uložit", forum.size.takeIf { !forumLoading }, forumLoading, more(SearchGroup.FORUM))
+                    }
+                    items(if (all) forum.take(shelf) else forum, key = { "wf" + it.id }) { rec ->
+                        WarforumRow(
+                            rec,
+                            onOpen = {
+                                saveRecent()
+                                forumVm.open(rec) { r ->
+                                    onOpenNewShow(SourceSearchResult(type = "rss", ref = r.id, title = r.title, thumbnail = r.cover))
+                                }
+                            },
+                            onAddToLibrary = { saveRecent(); forumLibraryFor = rec },
+                        )
                     }
                 }
                 for ((g, list, title) in listOf(

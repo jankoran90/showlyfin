@@ -19,6 +19,10 @@ object SearchPrefs {
     fun showAudioteka(ctx: Context) = p(ctx).getBoolean("show_audioteka", true)
     fun setShowAudioteka(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_audioteka", v).apply()
 
+    /** Hledat › police Z fóra: nahrávky z war-forum (Webshare), prototyp 2026-12-18. */
+    fun showForum(ctx: Context) = p(ctx).getBoolean("show_forum", true)
+    fun setShowForum(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_forum", v).apply()
+
     fun showNewShows(ctx: Context) = p(ctx).getBoolean("show_new_shows", true)
     fun setShowNewShows(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_new_shows", v).apply()
 

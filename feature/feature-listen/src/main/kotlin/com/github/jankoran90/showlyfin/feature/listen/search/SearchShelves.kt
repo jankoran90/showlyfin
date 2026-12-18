@@ -41,7 +41,7 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
  */
 internal enum class SearchGroup(val label: String) {
     // Chip = stejné jméno jako police a říká zdroj (user 2026-12-15 15:14 „nerozumím názvům chipů a polic“)
-    ALL("Vše"), MINE("Moje knihovna"), SPOKEN("Hry a četba"), EPISODES("Díly mých pořadů"), AUDIOTEKA("Audiotéka"),
+    ALL("Vše"), MINE("Moje knihovna"), SPOKEN("Hry a četba"), EPISODES("Díly mých pořadů"), AUDIOTEKA("Audiotéka"), FORUM("Z fóra"),
     BOOKS("Knihy z YouTube"), ALBUMS("Desky z YouTube Music"), NEW("Pořady k odběru"),
 }
 
