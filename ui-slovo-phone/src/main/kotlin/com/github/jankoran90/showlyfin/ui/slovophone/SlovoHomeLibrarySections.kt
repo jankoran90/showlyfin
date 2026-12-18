@@ -46,6 +46,8 @@ fun SlovoHomeRowsSection() {
     var order by remember { mutableStateOf(HomeRowsPrefs.order(ctx)) }
     var hidden by remember { mutableStateOf(HomeRowsPrefs.hidden(ctx)) }
     var shortMin by remember { mutableStateOf(HomeRowsPrefs.shortMinutes(ctx)) }
+    var newAsList by remember { mutableStateOf(HomeRowsPrefs.newAsList(ctx)) }
+    var listCount by remember { mutableStateOf(HomeRowsPrefs.listCount(ctx)) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(
             "Řady pod sebou na Domů. Prázdná řada se sama skryje; Pokračovat zůstává vždy.",
@@ -81,6 +83,22 @@ fun SlovoHomeRowsSection() {
             selected = shortMin,
             labelOf = { "$it min" },
             onSelect = { HomeRowsPrefs.setShortMinutes(ctx, it); shortMin = it },
+        )
+        // Katalog KO1: Nové díly jako pár řádků (výchozí) nebo řada karet
+        SettingChips(
+            label = "Nové díly",
+            subtitle = "Řádky = pár nejnovějších dílů pod sebou (pořad, kdy, délka), celý seznam přes ›.",
+            options = listOf(true, false),
+            selected = newAsList,
+            labelOf = { if (it) "Řádky" else "Karty v řadě" },
+            onSelect = { HomeRowsPrefs.setNewAsList(ctx, it); newAsList = it },
+        )
+        if (newAsList) SettingChips(
+            label = "Kolik řádků",
+            options = HomeRowsPrefs.listCountChoices,
+            selected = listCount,
+            labelOf = { "$it" },
+            onSelect = { HomeRowsPrefs.setListCount(ctx, it); listCount = it },
         )
     }
 }

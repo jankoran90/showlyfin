@@ -38,6 +38,11 @@ data class HomeLayout(
      * díly jednoho pořadu a knihy jedné série pod jednou kartou, rozbalí se ťuknutím.
      */
     val groupContinue: Boolean = true,
+    /**
+     * Katalog #20 KO1 (user 2026-12-18 17:54 „ukrajuj z katalogu … nové sekce viz Domů“): Pokračovat jako jedna
+     * vodorovná řada nahoře (pod ní další police), místo mřížky přes celou obrazovku. [list] platí jen bez řady.
+     */
+    val continueRow: Boolean = true,
 )
 
 object HomeLayoutPrefs {
@@ -50,7 +55,8 @@ object HomeLayoutPrefs {
     private const val KEY_SINGLE_BOOK = "slovo_single_series_opens_book"
     private const val KEY_EPISODE_BOOK = "slovo_home_episode_as_book"
     private const val KEY_GROUP = "slovo_home_group_continue"
-    private val KEYS = setOf(KEY_LIST, KEY_BIG_COVER, KEY_DESC_LINES, KEY_REMAINING, KEY_TAP_OPENS, KEY_SERIES_BOOK, KEY_SINGLE_BOOK, KEY_EPISODE_BOOK, KEY_GROUP)
+    private const val KEY_ROW = "slovo_home_continue_row"
+    private val KEYS = setOf(KEY_LIST, KEY_BIG_COVER, KEY_DESC_LINES, KEY_REMAINING, KEY_TAP_OPENS, KEY_SERIES_BOOK, KEY_SINGLE_BOOK, KEY_EPISODE_BOOK, KEY_GROUP, KEY_ROW)
 
     val DESC_LINE_OPTIONS = listOf(0, 2, 3, 5)
 
@@ -64,6 +70,7 @@ object HomeLayoutPrefs {
         singleSeriesOpensBook = prefs.getBoolean(KEY_SINGLE_BOOK, true),
         episodeAsBook = prefs.getBoolean(KEY_EPISODE_BOOK, true),
         groupContinue = prefs.getBoolean(KEY_GROUP, true),
+        continueRow = prefs.getBoolean(KEY_ROW, true),
     )
 
     fun write(prefs: SharedPreferences, layout: HomeLayout) {
@@ -77,6 +84,7 @@ object HomeLayoutPrefs {
             .putBoolean(KEY_SINGLE_BOOK, layout.singleSeriesOpensBook)
             .putBoolean(KEY_EPISODE_BOOK, layout.episodeAsBook)
             .putBoolean(KEY_GROUP, layout.groupContinue)
+            .putBoolean(KEY_ROW, layout.continueRow)
             .apply()
     }
 

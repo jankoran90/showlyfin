@@ -19,12 +19,14 @@ internal fun SlovoHomeLayoutSection(viewModel: HomeLayoutViewModel = hiltViewMod
     val layout by viewModel.layout.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Katalog KO1: Pokračovat jako řada (výchozí), nebo dřívější mřížka / seznam přes celou obrazovku.
         SettingChips(
-            label = "Rozložení",
-            options = listOf(false, true),
-            selected = layout.list,
-            labelOf = { if (it) "Seznam (1 sloupec)" else "Mřížka (2 sloupce)" },
-            onSelect = { v -> viewModel.update { it.copy(list = v) } },
+            label = "Pokračovat",
+            subtitle = "Řada = rozposlouchané v jedné vodorovné řadě nahoře, pod ní Nové díly, Pro Matyho a další police.",
+            options = listOf("row", "grid", "list"),
+            selected = when { layout.continueRow -> "row"; layout.list -> "list"; else -> "grid" },
+            labelOf = { when (it) { "row" -> "Řada"; "list" -> "Seznam (1 sloupec)"; else -> "Mřížka (2 sloupce)" } },
+            onSelect = { v -> viewModel.update { it.copy(continueRow = v == "row", list = v == "list") } },
         )
         SettingChips(
             label = "Rozposlouchané z jednoho pořadu nebo série",

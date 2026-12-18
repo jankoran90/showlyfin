@@ -49,6 +49,11 @@ enum class HomeRow(val label: String) {
     RECENT_BOOKS("Nově v knihovně"),
     /** Díly označené srdíčkem v přehrávači (user 2026-12-14 19:26 „sekci, kde uvidím, co jsou moje oblíbené“). */
     FAVORITES("Oblíbené díly"),
+    /**
+     * Katalog #20 KO1 / MA1: knihy z Matyho police (ABS knihovny dětských profilů), nově přidané první.
+     * Živá Matyho pozice a přehrávání pod jeho účtem přijdou s F8 (Pokračovat děti).
+     */
+    MATY("Pro Matyho"),
 }
 
 object HomeRowsPrefs {
@@ -68,6 +73,13 @@ object HomeRowsPrefs {
         val cur = hidden(ctx).toMutableSet().apply { if (hidden) add(row) else remove(row) }
         p(ctx).edit().putStringSet("hidden", cur.map { it.name }.toSet()).apply()
     }
+
+    /** Katalog KO1: Nové díly jako pár řádků pod sebou (true) místo řady karet. */
+    fun newAsList(ctx: Context): Boolean = p(ctx).getBoolean("new_as_list", true)
+    fun setNewAsList(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("new_as_list", v).apply()
+    val listCountChoices = listOf(3, 4, 6)
+    fun listCount(ctx: Context): Int = p(ctx).getInt("list_count", 4)
+    fun setListCount(ctx: Context, v: Int) = p(ctx).edit().putInt("list_count", v).apply()
 
     fun shortMinutes(ctx: Context): Int = p(ctx).getInt("short_min", 20)
     fun setShortMinutes(ctx: Context, v: Int) = p(ctx).edit().putInt("short_min", v).apply()
@@ -137,6 +149,9 @@ fun HomeRowStrip(
     onShowAll: (() -> Unit)?,
     onPlay: (HomeRowItem) -> Unit,
     actionsFor: (HomeRowItem) -> List<ListenEpisodeAction>,
+    /** Katalog KO1: prvních [listCount] položek jako řádky pod sebou (Nové díly), zbytek přes „›“. */
+    asList: Boolean = false,
+    listCount: Int = 4,
 ) {
     var actionItem by remember { mutableStateOf<HomeRowItem?>(null) }
     Column(Modifier.fillMaxWidth()) {
@@ -150,7 +165,10 @@ fun HomeRowStrip(
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
             if (onShowAll != null) Icon(Icons.Rounded.ChevronRight, contentDescription = "Celý seznam", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), contentPadding = PaddingValues(horizontal = Spacing.xs)) {
+        if (asList) items.take(listCount).forEach { item ->
+            HomeRowLine(rowModel(item, playing = item.key == playingKey), (item as? HomeRowItem.Episode)?.item?.timestampMs,
+                onClick = { onPlay(item) }, onLongClick = { actionItem = item })
+        } else LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), contentPadding = PaddingValues(horizontal = Spacing.xs)) {
             items(items, key = { it.key }) { item ->
                 SlovoMediaCard(
                     model = rowModel(item, playing = item.key == playingKey),
@@ -229,6 +247,8 @@ class HomeRowsState(
     private val shortMinutes: Int,
     private val timelineVm: com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel?,
     private val playerVm: com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel,
+    val newAsList: Boolean = true,
+    val listCount: Int = 4,
 ) {
     /** Neprázdné řady kromě Pokračovat. */
     val extra: List<HomeRow> get() = order.filter { it != HomeRow.CONTINUE && data[it].orEmpty().isNotEmpty() }
@@ -282,6 +302,10 @@ fun rememberHomeRowsState(
     val shortMin = remember(enabled) { HomeRowsPrefs.shortMinutes(ctx) }
     val needsTimeline = HomeRow.NEW_EPISODES in order || HomeRow.SHORT in order
     val needsBooks = HomeRow.NEXT_IN_SERIES in order || HomeRow.RECENT_BOOKS in order
+    val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
+        if (HomeRow.MATY in order) androidx.hilt.navigation.compose.hiltViewModel() else null
+    val matyBooks = knihyVm?.matyBooks?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    androidx.compose.runtime.LaunchedEffect(knihyVm) { knihyVm?.loadMaty() }
     val timelineVm: com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel? =
         if (needsTimeline) androidx.hilt.navigation.compose.hiltViewModel() else null
     val listenVm: com.github.jankoran90.showlyfin.feature.listen.ListenViewModel? =
@@ -296,7 +320,7 @@ fun rememberHomeRowsState(
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
     val favorites by playerVm.favorites.collectAsStateWithLifecycle()
     val timeline = remember(tl?.buckets) { tl?.buckets?.flatMap { it.items }.orEmpty() }
-    val data = remember(order, timeline, books, marks, shortMin, favorites) {
+    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks) {
         order.associateWith { row ->
             when (row) {
                 HomeRow.CONTINUE -> emptyList()
@@ -305,8 +329,11 @@ fun rememberHomeRowsState(
                 HomeRow.NEXT_IN_SERIES -> nextInSeriesRow(books)
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
                 HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }
+                HomeRow.MATY -> matyBooks.sortedByDescending { it.addedAt ?: 0L }.take(ROW_LIMIT).map { HomeRowItem.Book(it) }
             }
         }
     }
-    return HomeRowsState(order, data, shortMin, timelineVm, playerVm)
+    val newAsList = remember(enabled) { HomeRowsPrefs.newAsList(ctx) }
+    val listCount = remember(enabled) { HomeRowsPrefs.listCount(ctx) }
+    return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount)
 }

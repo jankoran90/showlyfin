@@ -2,12 +2,15 @@ package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.github.jankoran90.showlyfin.feature.listen.HomeLayout
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.github.jankoran90.showlyfin.feature.listen.HomeGroupViewModel
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -108,10 +111,87 @@ fun HomeScreen(
                     onShareBook = { shareBook = it }, onShareEpisode = { shareEpisode = it },
                 )
               }
+              // Rozbalená skupina = pruh přes celou šířku (hlavička + řada dílů).
+              val groupPanel: @Composable (HomeEntry.Group) -> Unit = { entry ->
+                HomeGroupPanel(
+                    group = entry,
+                    layout = layout,
+                    onCollapse = { expandedGroups = expandedGroups - entry.key },
+                    child = tileCard,
+                    other = { e ->
+                        when (e) {
+                            is HomeGroupViewModel.Entry.Episode -> ContinueEpisodeCard(
+                                episode = e.episode,
+                                sourceTitle = e.sourceTitle,
+                                progress = 0f,
+                                onClick = {
+                                    onOpenSourceEpisode(e.sourceType, e.sourceRef, e.sourceTitle, e.episode.resumeKey ?: e.episode.id)
+                                },
+                            )
+                            is HomeGroupViewModel.Entry.Book -> AudiobookCard(book = e.book, onClick = { onOpenBook(e.book.id) })
+                            is HomeGroupViewModel.Entry.Listened -> when (val it = e.item) {
+                                is HomeViewModel.ContinueItem.Episode -> ContinueEpisodeCard(
+                                    episode = it.episode,
+                                    sourceTitle = it.sourceTitle,
+                                    progress = it.progress,
+                                    isPlaying = playerState.isActive &&
+                                        playerState.currentEpisodeId == (it.episode.resumeKey ?: it.episode.id),
+                                    onClick = {
+                                        onOpenSourceEpisode(it.sourceType, it.sourceRef, it.sourceTitle, it.episode.resumeKey ?: it.episode.id)
+                                    },
+                                )
+                                else -> tileCard(it)
+                            }
+                        }
+                    },
+                )
+              }
+              // Karta položky nebo sbalené skupiny (v mřížce i v řadě Pokračovat).
+              val entryTile: @Composable (HomeEntry, HomeLayout) -> Unit = { entry, lay ->
+                val one: @Composable (HomeViewModel.ContinueItem) -> Unit = if (lay.list) card else tileCard
+                when {
+                    entry is HomeEntry.Single -> one(entry.item)
+                    entry is HomeEntry.Group && entry.items.size == 1 -> Column {
+                        // Jedna rozposlouchaná ze série: běžná karta + „Celá série“ (rozbalí zbytek).
+                        one(entry.latest)
+                        TextButton(onClick = { expandedGroups = expandedGroups + entry.key }) {
+                            Icon(Icons.Rounded.ExpandMore, contentDescription = null)
+                            Text(if (entry.isBooks) "Celá série" else "Všechny díly")
+                        }
+                    }
+                    entry is HomeEntry.Group -> {
+                        val expanded = entry.key in expandedGroups
+                        val latest = entry.latest
+                        val latestLoaded = playerState.isActive && when (latest) {
+                            is HomeViewModel.ContinueItem.Book -> playerState.currentItemId == latest.book.id
+                            is HomeViewModel.ContinueItem.Episode ->
+                                playerState.currentEpisodeId == (latest.episode.resumeKey ?: latest.episode.id)
+                        }
+                        HomeGroupCard(
+                            group = entry,
+                            expanded = expanded,
+                            layout = lay,
+                            latestLoaded = latestLoaded,
+                            playing = latestLoaded && playerState.isPlaying,
+                            playerState = playerState,
+                            onToggle = {
+                                expandedGroups = if (expanded) expandedGroups - entry.key else expandedGroups + entry.key
+                            },
+                            onPlayPause = {
+                                when {
+                                    latestLoaded -> playerVm.playPause()
+                                    latest is HomeViewModel.ContinueItem.Book -> playerVm.open(latest.book.id, fromStart = false)
+                                    latest is HomeViewModel.ContinueItem.Episode -> vm.playEpisode(latest)
+                                }
+                            },
+                        )
+                    }
+                }
+              }
               BoxWithConstraints(Modifier.fillMaxSize()) {
               // Stejný počet sloupců jako dřív GridCells.Adaptive(150.dp) (okraje 2×12, mezera 8) — známe ho kvůli
               // [orderForGrid] (rozbalený pruh nesmí nechat prázdnou půlku řady).
-              val columns = if (layout.list) 1 else ((maxWidth - 24.dp + 8.dp) / (150.dp + 8.dp)).toInt().coerceAtLeast(1)
+              val columns = if (layout.list && !layout.continueRow) 1 else ((maxWidth - 24.dp + 8.dp) / (150.dp + 8.dp)).toInt().coerceAtLeast(1)
               val shown = remember(entries, expandedGroups, columns) { orderForGrid(entries, expandedGroups, columns) }
               LazyVerticalGrid(
                 // User (2026-09-29) — Nastavení → Zobrazení Domů: mřížka (default) nebo jeden sloupec.
@@ -135,11 +215,13 @@ fun HomeScreen(
                             onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
                             onPlay = { rows.play(it) },
                             actionsFor = { rows.actionsFor(it, onOpenBook, onOpenSourceEpisode) },
+                            asList = row == HomeRow.NEW_EPISODES && rows.newAsList,
+                            listCount = rows.listCount,
                         )
                     }
                   }
                 } else {
-                if (rows.extra.isNotEmpty() && shown.isNotEmpty()) {
+                if ((rows.extra.isNotEmpty() || layout.continueRow) && shown.isNotEmpty()) {
                     item(key = "row:CONTINUE", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             HomeRow.CONTINUE.label,
@@ -149,82 +231,26 @@ fun HomeScreen(
                         )
                     }
                 }
-                shown.forEach { entry ->
-                    when (entry) {
-                        is HomeEntry.Single -> item(key = entry.key) { card(entry.item) }
-                        is HomeEntry.Group -> {
-                            val expanded = entry.key in expandedGroups
-                            // User 2026-11-19 17:33 („nepřijde mi to vůbec přehledné“): rozbalená skupina = pruh přes
-                            // celou šířku (hlavička + řada dílů), ne díly rozsypané v mřížce vedle hlavní karty.
-                            if (expanded) item(key = "group:${entry.key}", span = { GridItemSpan(maxLineSpan) }) {
-                                HomeGroupPanel(
-                                    group = entry,
-                                    layout = layout,
-                                    onCollapse = { expandedGroups = expandedGroups - entry.key },
-                                    child = tileCard,
-                                    other = { e ->
-                                        when (e) {
-                                            is HomeGroupViewModel.Entry.Episode -> ContinueEpisodeCard(
-                                                episode = e.episode,
-                                                sourceTitle = e.sourceTitle,
-                                                progress = 0f,
-                                                onClick = {
-                                                    onOpenSourceEpisode(e.sourceType, e.sourceRef, e.sourceTitle, e.episode.resumeKey ?: e.episode.id)
-                                                },
-                                            )
-                                            is HomeGroupViewModel.Entry.Book -> AudiobookCard(book = e.book, onClick = { onOpenBook(e.book.id) })
-                                            is HomeGroupViewModel.Entry.Listened -> when (val it = e.item) {
-                                                is HomeViewModel.ContinueItem.Episode -> ContinueEpisodeCard(
-                                                    episode = it.episode,
-                                                    sourceTitle = it.sourceTitle,
-                                                    progress = it.progress,
-                                                    isPlaying = playerState.isActive &&
-                                                        playerState.currentEpisodeId == (it.episode.resumeKey ?: it.episode.id),
-                                                    onClick = {
-                                                        onOpenSourceEpisode(it.sourceType, it.sourceRef, it.sourceTitle, it.episode.resumeKey ?: it.episode.id)
-                                                    },
-                                                )
-                                                else -> tileCard(it)
-                                            }
-                                        }
-                                    },
-                                )
-                            } else if (entry.items.size == 1) item(key = "group:${entry.key}") {
-                                // Jedna rozposlouchaná ze série: běžná karta + „Celá série“ (rozbalí zbytek).
-                                Column {
-                                    card(entry.latest)
-                                    TextButton(onClick = { expandedGroups = expandedGroups + entry.key }) {
-                                        Icon(Icons.Rounded.ExpandMore, contentDescription = null)
-                                        Text(if (entry.isBooks) "Celá série" else "Všechny díly")
-                                    }
-                                }
-                            } else item(key = "group:${entry.key}") {
-                                val latest = entry.latest
-                                val latestLoaded = playerState.isActive && when (latest) {
-                                    is HomeViewModel.ContinueItem.Book -> playerState.currentItemId == latest.book.id
-                                    is HomeViewModel.ContinueItem.Episode ->
-                                        playerState.currentEpisodeId == (latest.episode.resumeKey ?: latest.episode.id)
-                                }
-                                HomeGroupCard(
-                                    group = entry,
-                                    expanded = expanded,
-                                    layout = layout,
-                                    latestLoaded = latestLoaded,
-                                    playing = latestLoaded && playerState.isPlaying,
-                                    playerState = playerState,
-                                    onToggle = {
-                                        expandedGroups = if (expanded) expandedGroups - entry.key else expandedGroups + entry.key
-                                    },
-                                    onPlayPause = {
-                                        when {
-                                            latestLoaded -> playerVm.playPause()
-                                            latest is HomeViewModel.ContinueItem.Book -> playerVm.open(latest.book.id, fromStart = false)
-                                            latest is HomeViewModel.ContinueItem.Episode -> vm.playEpisode(latest)
-                                        }
-                                    },
-                                )
+                if (layout.continueRow) {
+                    // Katalog KO1: Pokračovat = jedna vodorovná řada; rozbalená skupina = pruh pod řadou.
+                    if (entries.isNotEmpty()) item(key = "continue-row", span = { GridItemSpan(maxLineSpan) }) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // (ne items(): jméno zakrývá stav `items` z VM)
+                            entries.forEach { entry ->
+                                item(key = entry.key) { Box(Modifier.width(CONTINUE_ROW_CARD)) { entryTile(entry, tileLayout) } }
                             }
                         }
+                    }
+                    entries.filterIsInstance<HomeEntry.Group>().filter { it.key in expandedGroups }.forEach { g ->
+                        item(key = "group-panel:${g.key}", span = { GridItemSpan(maxLineSpan) }) { groupPanel(g) }
+                    }
+                } else shown.forEach { entry ->
+                    when {
+                        entry is HomeEntry.Group && entry.key in expandedGroups ->
+                            // User 2026-11-19 17:33 („nepřijde mi to vůbec přehledné“): rozbalená skupina = pruh přes
+                            // celou šířku (hlavička + řada dílů), ne díly rozsypané v mřížce vedle hlavní karty.
+                            item(key = "group:${entry.key}", span = { GridItemSpan(maxLineSpan) }) { groupPanel(entry) }
+                        else -> item(key = if (entry is HomeEntry.Group) "group:${entry.key}" else entry.key) { entryTile(entry, layout) }
                     }
                 }
                 }
@@ -268,3 +294,6 @@ fun HomeScreen(
         )
     }
 }
+
+/** Šířka karty v řadě Pokračovat (stejná jako dřívější sloupec mřížky). */
+private val CONTINUE_ROW_CARD = 150.dp
