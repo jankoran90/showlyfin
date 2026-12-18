@@ -49,12 +49,14 @@ fun AudiobookActionSheet(
     isDownloaded: Boolean = false,
     onDeleteDownload: (() -> Unit)? = null,
     onRedownload: (() -> Unit)? = null,
+    /** MA2: akce na začátek nabídky (Knihy s čipem Maty: Otevřít detail, Pustit sobě). */
+    leadingActions: List<ListenEpisodeAction> = emptyList(),
 ) {
     val inProgress = book.progress > 0.001 && !book.isFinished
     ListenEpisodeActionSheet(
         title = book.title,
         infoLine = infoLine,
-        actions = listOfNotNull(
+        actions = leadingActions + listOfNotNull(
             if (!isDownloaded) ListenEpisodeAction(Icons.Rounded.Download, "Stáhnout", enabled = canDownload, onClick = onDownload) else null,
             if (isDownloaded) onRedownload?.let {
                 ListenEpisodeAction(Icons.Rounded.Refresh, "Stáhnout znovu", onClick = it)

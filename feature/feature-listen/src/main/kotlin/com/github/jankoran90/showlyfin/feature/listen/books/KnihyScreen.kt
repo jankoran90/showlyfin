@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.OpenInNew
+import com.github.jankoran90.showlyfin.feature.listen.ui.ListenEpisodeAction
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,6 +96,10 @@ fun KnihyScreen(
     val ctx = LocalContext.current
     val worksVm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val knihyVm: KnihyViewModel = hiltViewModel()
+    val playerVm: com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel = hiltViewModel()
+    LaunchedEffect(playerVm) {
+        playerVm.kidNotice.collect { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
     val works by worksVm.works.collectAsStateWithLifecycle()
     val matyWorks by worksVm.matyWorks.collectAsStateWithLifecycle()
     val matyBooks by knihyVm.matyBooks.collectAsStateWithLifecycle()
@@ -212,7 +219,8 @@ fun KnihyScreen(
                 rowSize = rowSize,
                 state = state,
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
-                onOpenBook = onOpenBook,
+                // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
+                onOpenBook = if (maty) ({ id -> playerVm.open(id, fromStart = false, asKid = true) }) else onOpenBook,
                 onBookActions = { actionBook = it },
                 onEndListening = { viewModel.resetBookProgress(it) },
                 onOpenSeries = { openSeries = it },
@@ -249,7 +257,17 @@ fun KnihyScreen(
             playingId = playerState.currentItemId.takeIf { playerState.isActive },
         )
     }
-    actionBook?.let { book -> BookActionSheetHost(book, state, viewModel, onEditBook, onDismiss = { actionBook = null }) }
+    actionBook?.let { book ->
+        BookActionSheetHost(
+            book, state, viewModel, onEditBook, onDismiss = { actionBook = null },
+            leadingActions = if (!maty) emptyList() else listOf(
+                ListenEpisodeAction(Icons.Rounded.ChildCare, "Pustit pro Matyho") {
+                    actionBook = null; playerVm.open(book.id, fromStart = false, asKid = true)
+                },
+                ListenEpisodeAction(Icons.Rounded.OpenInNew, "Otevřít detail") { actionBook = null; onOpenBook(book.id) },
+            ),
+        )
+    }
     actionWork?.let { item ->
         WorkActionSheet(
             work = item.work,

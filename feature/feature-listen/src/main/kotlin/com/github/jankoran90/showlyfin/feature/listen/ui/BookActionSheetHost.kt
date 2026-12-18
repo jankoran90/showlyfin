@@ -21,6 +21,7 @@ fun BookActionSheetHost(
     viewModel: ListenViewModel,
     onEditBook: (String, String, String?) -> Unit,
     onDismiss: () -> Unit,
+    leadingActions: List<ListenEpisodeAction> = emptyList(),
 ) {
     val otherAdults by viewModel.otherAdultProfiles.collectAsStateWithLifecycle()
     val kidsLibraryIds by viewModel.kidsLibraryIds.collectAsStateWithLifecycle()
@@ -38,6 +39,7 @@ fun BookActionSheetHost(
         onResetProgress = { viewModel.resetBookProgress(book) },
         onMarkFinished = { viewModel.markBookFinished(book) },
         onDismiss = onDismiss,
+        leadingActions = leadingActions,
         shareActions = if (isKidsBook) emptyList() else otherAdults.map { target ->
             val shared = viewModel.isBookSharedWith(book.id, target)
             ListenEpisodeAction(

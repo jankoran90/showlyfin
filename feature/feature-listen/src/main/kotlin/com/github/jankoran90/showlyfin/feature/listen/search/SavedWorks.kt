@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.jankoran90.showlyfin.core.ui.CoverCard
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
@@ -50,7 +51,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SavedWorksViewModel @Inject constructor(
     private val store: SavedWorksStore,
-    profiles: com.github.jankoran90.showlyfin.core.data.ProfileRepository,
+    private val profiles: com.github.jankoran90.showlyfin.core.data.ProfileRepository,
     private val sources: com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository,
 ) : ViewModel() {
     val works = store.works
@@ -77,6 +78,30 @@ class SavedWorksViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** MA2 (katalog #20): klíče Matyho police (celý whitelist dětského profilu) — stav „Dát / Vzít Matymu“. */
+    val matyAll: kotlinx.coroutines.flow.StateFlow<Set<String>?> = profiles.observeAll()
+        .map { all ->
+            all.firstOrNull { !it.isAdmin }
+                ?.let { com.github.jankoran90.showlyfin.core.domain.ProfileConfig.fromJson(it.configJson).visibleForKidsSourceKeys.toSet() }
+        }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Klíč díla v Matyho polici (`typ:ref`); null = dílo do police nejde (není z Her a četby). */
+    fun matyKey(work: SourceSearchResult): String? =
+        "${work.type}:${work.ref}".takeIf { com.github.jankoran90.showlyfin.feature.listen.KidsSourceAccess.isWorkKey(it) }
+
+    /** Dát / vzít dílo Matymu (whitelist dětského profilu, stejně jako Matyho police). */
+    fun setForMaty(work: SourceSearchResult, give: Boolean) {
+        val key = matyKey(work) ?: return
+        viewModelScope.launch {
+            val kids = profiles.getAll().firstOrNull { !it.isAdmin } ?: return@launch
+            profiles.updateConfig(kids.id) { cfg ->
+                val keys = cfg.visibleForKidsSourceKeys.toMutableSet().also { if (give) it.add(key) else it.remove(key) }
+                cfg.copy(visibleForKidsSourceKeys = keys)
+            }
+        }
+    }
+
     fun toggle(work: SourceSearchResult): Boolean? = store.toggle(work)
     val kids get() = store.kids
     fun refresh() = store.refreshFromServer()
