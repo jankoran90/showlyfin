@@ -180,7 +180,7 @@ private fun DetailContent(
                 CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
                 val lines = buildList {
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
-                    book.seriesName?.let { s -> add("Série: $s" + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }
+                    book.seriesName?.let { s -> add("Série: " + (if (book.seriesSequence != null) s.substringBefore(" #") else s) + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }
                     buildList {
                         detail.publishedYear?.takeIf { it.isNotBlank() }?.let { add(it) }
                         if (book.durationSec > 0) add(formatDuration(book.durationSec))
