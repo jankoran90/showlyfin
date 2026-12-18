@@ -43,6 +43,8 @@ internal fun kidsGuard(
     is SlovoDetailEntry.AudiotekaBook, is SlovoDetailEntry.AudiotekaSeries, is SlovoDetailEntry.AudiotekaWeb -> null
     // Série a kolekce (úpravy, celý rodinný seznam) dětem ne.
     is SlovoDetailEntry.Serie, SlovoDetailEntry.Kolekce -> null
+    // Revize P2: detail knihy (verze z fóra, YouTube) a stránka autora jsou jen pro dospělé.
+    is SlovoDetailEntry.Kniha, is SlovoDetailEntry.Autor -> null
     else -> entry
 }
 

@@ -86,8 +86,11 @@ private fun SlovoShellContent() {
     // historie drží svůj stav (posun, jednorázové „rovnou pustit“). Bez toho se po Zpět stav ztratil
     // a kniha z fóra pustila znovu a znovu otevřela přehrávač. Odebraný krok svůj stav zahodí.
     val detailStateHolder = rememberSaveableStateHolder()
+    // Revize P2: zásobník (remember) po recreate/obnově procesu začíná prázdný, uložený stav kroků ale přežije →
+    // nový běh dostane vlastní předponu klíčů, ať nový krok nezdědí stav starého se stejnou hloubkou a cílem.
+    val stackNonce = remember { java.util.UUID.randomUUID().toString().take(8) }
     val clearStack: () -> Unit = {
-        detailStack.forEachIndexed { i, e -> detailStateHolder.removeState(detailKey(i + 1, e)) }
+        detailStack.forEachIndexed { i, e -> detailStateHolder.removeState(detailKey(stackNonce, i + 1, e)) }
         detailStack = emptyList()
     }
     var showMore by remember { mutableStateOf(false) }
@@ -168,7 +171,7 @@ private fun SlovoShellContent() {
         }
     }
     val onPop: () -> Unit = {
-        detailStack.lastOrNull()?.let { detailStateHolder.removeState(detailKey(detailStack.size, it)) }
+        detailStack.lastOrNull()?.let { detailStateHolder.removeState(detailKey(stackNonce, detailStack.size, it)) }
         detailStack = detailStack.dropLast(1)
     }
     val selectSection: (SlovoSection) -> Unit = { section ->
@@ -224,7 +227,7 @@ private fun SlovoShellContent() {
                 if (fullscreen && detailEntry != null) {
                     // Přehrávače (audio i video) bez animace: dvě souběžné instance by sdílely jeden
                     // přehrávač a jeho onDispose (uvolnění controlleru) by doběhl až po startu nového.
-                    detailStateHolder.SaveableStateProvider(detailKey(detailStack.size, detailEntry)) {
+                    detailStateHolder.SaveableStateProvider(detailKey(stackNonce, detailStack.size, detailEntry)) {
                         SlovoDetail(
                             entry = detailEntry,
                             onPush = onPush,
@@ -249,7 +252,7 @@ private fun SlovoShellContent() {
                         ) { st ->
                             val entry = st.stack.lastOrNull()
                             if (entry != null) {
-                                detailStateHolder.SaveableStateProvider(detailKey(st.stack.size, entry)) {
+                                detailStateHolder.SaveableStateProvider(detailKey(stackNonce, st.stack.size, entry)) {
                                     SlovoDetail(
                                         entry = entry,
                                         onPush = onPush,
@@ -315,7 +318,7 @@ private fun SlovoShellContent() {
 private fun sectionKey(section: SlovoSection, tick: Int): String = "${section.name}#$tick"
 
 /** Klíč stavu kroku historie: hloubka + cíl (stejný cíl dvakrát v řadě = dva kroky s vlastním stavem). */
-private fun detailKey(depth: Int, entry: SlovoDetailEntry): String = "d$depth:${entry.hashCode()}"
+private fun detailKey(nonce: String, depth: Int, entry: SlovoDetailEntry): String = "d$nonce:$depth:${entry.hashCode()}"
 
 /** Co shell právě ukazuje (cíl animace): stack detailů, sekce a „ťuk na začátek“ počítadlo. */
 private data class ShellScreen(val stack: List<SlovoDetailEntry>, val section: SlovoSection, val tick: Int) {

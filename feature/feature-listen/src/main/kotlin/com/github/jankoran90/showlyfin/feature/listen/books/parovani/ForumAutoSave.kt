@@ -64,6 +64,11 @@ class ForumAutoSave @Inject constructor(
         prefs.edit().putString(STATE + rid, SAVED).apply()
     }
 
+    /** Ruční přidání selhalo → automat ji zase smí uložit (revize P2). */
+    fun unmarkSaved(rid: String) {
+        prefs.edit().remove(STATE + rid).apply()
+    }
+
     /** ID knihy v knihovně ABS, do které se nahrávka uložila (null = neuložená nebo ještě neznámá). */
     fun libraryItemOf(rid: String): String? = prefs.getString(ITEM + rid, null)
 
@@ -187,6 +192,11 @@ class ForumAutoSave @Inject constructor(
         val last = durations.indices
             .mapNotNull { i -> marks["rss:$rid#$i"]?.let { i to it } }
             .maxByOrNull { it.second.updatedAt } ?: return false
+        // Zrcadlení (1 pokus): knihovní kniha poslouchaná později než fórum se nepřepisuje (revize P2).
+        if (tries == 1) {
+            val lib = runCatching { abs.bookProgressByItem()[itemId]?.lastUpdate }.getOrNull()
+            if (lib != null && lib > last.second.updatedAt) return true
+        }
         val pos = durations.take(last.first).sum() + last.second.posMs / 1000.0
         val total = durations.sum()
         // ABS knihu po uložení teprve načítá → pár pokusů, než položka existuje.

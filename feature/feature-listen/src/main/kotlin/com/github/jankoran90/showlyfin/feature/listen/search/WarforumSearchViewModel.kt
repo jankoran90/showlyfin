@@ -119,7 +119,7 @@ class WarforumSearchViewModel @Inject constructor(
                         _message.value = "„${rec.title}“ je v knihovně ${library.name}."
                         return@launch
                     }
-                    "chyba" -> { _message.value = "„${rec.title}“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}"; return@launch }
+                    "chyba" -> { autoSave.unmarkSaved(rec.id); _message.value = "„${rec.title}“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}"; return@launch }
                 }
             }
         }

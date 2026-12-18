@@ -59,9 +59,12 @@ class KnihaSerieViewModel @Inject constructor(
         fetch(title, author, hint)
     }
 
+    private var fetchJob: Job? = null
+
     private fun fetch(title: String, author: String?, hint: String?) {
+        fetchJob?.cancel()   // revize P2: starší dotaz nesmí přepsat novější
         _state.update { it.copy(loading = true) }
-        viewModelScope.launch {
+        fetchJob = viewModelScope.launch {
             val hit = repo.forBook(title, author, hint)
             if (hit == null) loadedFor = null   // výpadek → příští load to zkusí znovu (revize P2)
             _state.update { if (hit == null) it.copy(loading = false) else it.copy(serie = hit.serie, n = hit.n, loading = false) }
@@ -104,18 +107,17 @@ class KnihaSerieViewModel @Inject constructor(
     fun addToSerie(target: Serie, position: Int, title: String, author: String?) {
         viewModelScope.launch {
             val old = _state.value.serie?.takeIf { it.id != target.id }
-            if (old != null) {   // revize P2: přesun = vyřadit i z původní série
-                val src = repo.detail(old.id) ?: return@launch say("Původní sérii se nepodařilo načíst")
-                repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) })
-                    ?: return@launch say("Z původní série se nepodařilo vyřadit")
-            }
             val full = repo.detail(target.id) ?: return@launch say("Sérii se nepodařilo načíst")
             val rest = full.dily.filterNot { dilMatches(it, full.nazev, title, author) }
             val at = (position - 1).coerceIn(0, rest.size)
             val dily = rest.take(at) + SerieDil(0, title, author) + rest.drop(at)
             val saved = repo.saveEdit(full.id, null, dily) ?: return@launch say("Sérii se nepodařilo uložit")
+            // Přesun: z původní série až po úspěšném zařazení (revize P2: výpadek nesmí knihu vyřadit ze všech).
+            val leftOld = old == null || repo.detail(old.id)?.let { src ->
+                repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) })
+            } != null
             _state.update { it.copy(serie = saved, n = at + 1) }
-            say("Zařazeno do „${saved.nazev}“ jako ${at + 1}. díl")
+            say("Zařazeno do „${saved.nazev}“ jako ${at + 1}. díl" + if (leftOld) "" else ", z „${old?.nazev}“ se vyřadit nepodařilo")
         }
     }
 

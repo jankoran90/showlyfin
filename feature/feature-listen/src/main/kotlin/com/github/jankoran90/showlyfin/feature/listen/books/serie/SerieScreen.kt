@@ -66,7 +66,7 @@ fun SerieScreen(
     viewModel: SerieViewModel = hiltViewModel(key = "serie-$id"),
 ) {
     val ctx = LocalContext.current
-    LaunchedEffect(id) { viewModel.load(id) }
+    LaunchedEffect(id) { viewModel.load(id, force = true) }   // revize P2: po úpravě jinde čerstvá
     val st by viewModel.state.collectAsStateWithLifecycle()
     BackHandler { if (st.edit != null) viewModel.cancelEdit() else onBack() }
     LaunchedEffect(st.message) { st.message?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show(); viewModel.consumeMessage() } }

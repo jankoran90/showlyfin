@@ -3,9 +3,7 @@ package com.github.jankoran90.showlyfin.feature.listen.books.serie
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.serie.KolekceKniha
 import com.github.jankoran90.showlyfin.data.uploader.serie.SerieDil
-import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.authorMatches
-import com.github.jankoran90.showlyfin.feature.listen.books.matches
 import java.text.Normalizer
 import java.util.Locale
 
@@ -33,7 +31,7 @@ fun dilMatchesTitle(dil: String, title: String, serie: String): Boolean {
 }
 
 fun dilMatches(dil: SerieDil, serie: String, title: String, author: String?): Boolean {
-    if (KnihaSeed(dil.nazev, dil.autor).matches(title, author)) return true
+    // Celý název bez slov série (revize P1: zkrácení před „:“/„-“ dělalo z dílů Pána prstenů jednu knihu).
     if (!dilMatchesTitle(dil.nazev, title, serie)) return false
     return dil.autor.isNullOrBlank() || author.isNullOrBlank() || authorMatches(dil.autor, author)
 }

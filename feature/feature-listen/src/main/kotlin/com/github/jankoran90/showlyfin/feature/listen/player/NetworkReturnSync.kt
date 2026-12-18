@@ -48,7 +48,9 @@ class NetworkReturnSync @Inject constructor(
                 }
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (wasOffline && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    // Revize P2: síť zůstala, ale ztratila internet (bez onLost) → po návratu taky synchronizovat.
+                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) wasOffline = true
+                    else if (wasOffline) {
                         wasOffline = false
                         syncSoon()
                     }

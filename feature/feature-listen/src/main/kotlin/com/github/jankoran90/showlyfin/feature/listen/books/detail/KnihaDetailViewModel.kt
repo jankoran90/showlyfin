@@ -57,6 +57,7 @@ class KnihaDetailViewModel @Inject constructor(
     private var loaded: KnihaSeed? = null
     private var seed: KnihaSeed? = null
     private val found = LinkedHashMap<String, KnihaVerze>()
+    private var loadJob: kotlinx.coroutines.Job? = null
 
     fun load(seed: KnihaSeed, library: List<Audiobook>) {
         if (loaded == seed) {
@@ -72,7 +73,8 @@ class KnihaDetailViewModel @Inject constructor(
         seed.work?.let { w -> add(w.toVerze(seed)); describe(w.about ?: w.summary, w.zanry()) }
         seed.forum?.let { r -> add(r.toVerze(seed)); describe(r.description, listOfNotNull(r.genre)) }
         publish()
-        viewModelScope.launch {
+        loadJob?.cancel()   // revize P2: dotazy předchozí knihy už nesmí přidávat verze
+        loadJob = viewModelScope.launch {
             listOf(
                 async { seed.bookId?.let { loadBookDetail(it, seed) } },
                 async { loadCatalog(seed) },

@@ -91,9 +91,9 @@ fun KnihaDetailScreen(
     onOpenSerie: ((id: String, nazev: String) -> Unit)? = null,
     /** Jiný díl série → jeho detail. */
     onOpenKniha: (KnihaSeed) -> Unit = {},
-    viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: seed.title}"),
+    viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: "${seed.title}|${seed.author}"}"),
     forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.title}"),
-    serieVm: KnihaSerieViewModel = hiltViewModel(key = "kniha-serie-${seed.bookId ?: seed.title}"),
+    serieVm: KnihaSerieViewModel = hiltViewModel(key = "kniha-serie-${seed.bookId ?: "${seed.title}|${seed.author}"}"),
 ) {
     BackHandler(onBack = onBack)
     LaunchedEffect(seed, library) { viewModel.load(seed, library) }
