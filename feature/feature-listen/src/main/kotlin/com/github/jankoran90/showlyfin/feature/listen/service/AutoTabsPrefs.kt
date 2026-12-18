@@ -30,10 +30,17 @@ class AutoTabsPrefs @Inject constructor(
     var tabs: List<Tab>
         get() {
             val saved = prefs.getString(KEY_TABS, null) ?: return DEFAULT
-            if (saved == OLD_DEFAULT) return DEFAULT
+            // Jednorázová migrace: staré výchozí pořadí (nevybrané userem) → nové; pozdější vlastní volba platí.
+            if (saved == OLD_DEFAULT && !prefs.getBoolean(KEY_DE2_MIGRATED, false)) {
+                prefs.edit { putString(KEY_TABS, DEFAULT.joinToString(",") { it.name }); putBoolean(KEY_DE2_MIGRATED, true) }
+                return DEFAULT
+            }
             return saved.split(",").mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }.distinct()
         }
-        set(v) = prefs.edit { putString(KEY_TABS, v.distinct().joinToString(",") { it.name }) }
+        set(v) = prefs.edit {
+            putString(KEY_TABS, v.distinct().joinToString(",") { it.name })
+            putBoolean(KEY_DE2_MIGRATED, true)
+        }
 
     /** Každá knihovna (Dětské, Dospělý) jako vlastní karta místo jedné karty Knihy. */
     var librariesAsTabs: Boolean
@@ -45,6 +52,7 @@ class AutoTabsPrefs @Inject constructor(
         private const val KEY_TABS = "slovo_auto_tabs"
         private const val KEY_LIB_TABS = "slovo_auto_libraries_as_tabs"
         val DEFAULT = listOf(Tab.CONTINUE, Tab.BOOKS, Tab.PODCASTS)
+        private const val KEY_DE2_MIGRATED = "slovo_auto_tabs_de2"
         private const val OLD_DEFAULT = "CONTINUE,NEW,PODCASTS,BOOKS"
     }
 }

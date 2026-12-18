@@ -10,6 +10,8 @@ data class PlayerState(
     val narrator: String? = null,
     val seriesName: String? = null,
     val seriesSequence: String? = null,
+    /** Hraje stažená kopie v telefonu (lokální relace bez serveru). */
+    val isOfflineCopy: Boolean = false,
     val coverUrl: String? = null,
     /** Vyparsovaný host (+profese) právě hrané epizody — poutač v přehrávači/mini-playeru. */
     val guest: String? = null,

@@ -58,7 +58,7 @@ internal fun playerSourceTag(state: PlayerState): String {
     val source = when {
         state.currentItemId == null -> null
         state.currentEpisodeId?.startsWith("yt:") == true -> "YouTube"
-        state.currentItemId == "offline" -> "Staženo v telefonu"
+        state.isOfflineCopy || state.currentItemId == "offline" -> "Staženo v telefonu"
         else -> "Moje knihovna"
     }
     return listOfNotNull(series, source).joinToString(" · ")
