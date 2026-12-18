@@ -230,6 +230,10 @@ internal fun SlovoSectionContent(
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
                 onOpenForumBook = { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }
                     .takeIf { !isKidsProfile },
+                // Katalog #20 ID1: ▶ u nahrávky z fóra = celá jako kniha s kapitolami a rovnou hraje.
+                onPlayForum = { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording ->
+                    onPush(SlovoDetailEntry.RssPodcast(rec.id, rec.title, asBook = true, autoPlay = true))
+                }.takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
                 onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !isKidsProfile },
                 // F7 Hledat všude: autor z výsledků / nejlepší shody → karta autora (dětem ne, kidsGuard)

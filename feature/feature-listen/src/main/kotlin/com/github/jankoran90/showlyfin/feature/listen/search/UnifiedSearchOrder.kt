@@ -70,10 +70,13 @@ internal fun LazyListScope.forumGroup(
     onMore: (() -> Unit)?,
     onOpen: (WfRecording) -> Unit,
     onAddToLibrary: (WfRecording) -> Unit,
+    onPlay: ((WfRecording) -> Unit)? = null,
 ) {
     if (!loading && forum.isEmpty()) return
     item(key = "h-forum") { ShelfHeader("Ke stažení z fóra", total.takeIf { !loading }, loading, onMore) }
-    items(forum, key = { "wf" + it.id }) { rec -> WarforumRow(rec, onOpen = { onOpen(rec) }, onAddToLibrary = { onAddToLibrary(rec) }) }
+    items(forum, key = { "wf" + it.id }) { rec ->
+        WarforumRow(rec, onOpen = { onOpen(rec) }, onAddToLibrary = { onAddToLibrary(rec) }, onPlay = onPlay?.let { p -> { p(rec) } })
+    }
 }
 
 /** Shoda autora: aspoň jedno slovo jména (≥ 3 znaky, bez diakritiky) společné; bez autora shoda není. */

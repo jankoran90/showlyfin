@@ -94,6 +94,8 @@ class AutorViewModel @Inject constructor(
         }
     }
 
+    private fun minYear(a: Int?, b: Int?): Int? = listOfNotNull(a, b).minOrNull()
+
     private fun KnihaDruh.orAudio() = if (this == KnihaDruh.NEZNAMY) KnihaDruh.AUDIO else this
 
     /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal knihy z Databáze knih má přednost. */
@@ -127,9 +129,21 @@ class AutorViewModel @Inject constructor(
                     knihaId = gid ?: b?.id),
             )
         }
-        val missing = dk.filterIndexed { i, _ -> i !in usedDk }.map { b ->
-            AutorKniha(b.title, b.year, b.cover, 0, 0, KnihaSeed(b.title, info?.name, cover = b.cover, year = b.year, knihaId = b.id))
-        }
+        // Katalog #20 AU1: Databáze knih vede vydání jako samostatné knihy („(ilustrované vydání)“, „(MinaLima)“)
+        // → stejný název po normalizaci = jedna položka; vydání dostupné knihy se mezi nedostupnými neopakuje.
+        val missing = mutableListOf<AutorKniha>()
+        dk.filterIndexed { i, _ -> i !in usedDk }
+            .filter { b -> available.none { titleMatches(it.title, b.title) } }
+            .forEach { b ->
+                val k = AutorKniha(b.title, b.year, b.cover, 0, 0, KnihaSeed(b.title, info?.name, cover = b.cover, year = b.year, knihaId = b.id))
+                val i = missing.indexOfFirst { titleMatches(it.title, b.title) }
+                when {
+                    i < 0 -> missing += k
+                    // Přednost má vydání bez přívlastku v závorce (původní), jinak starší.
+                    '(' in missing[i].title && '(' !in b.title -> missing[i] = k.copy(year = minYear(missing[i].year, b.year))
+                    else -> missing[i] = missing[i].copy(year = minYear(missing[i].year, b.year))
+                }
+            }
         return available + missing
     }
 

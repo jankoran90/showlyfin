@@ -41,6 +41,7 @@ class KnihyViewModel @Inject constructor(
     private val knihyDb: KnihyDbRepository,
     private val accountProgress: AbsAccountProgress,
     private val kidAccount: KidAbsAccount,
+    private val kidEpisodes: KidEpisodeProgress,
 ) : ViewModel() {
     /** Knihy z Matyho knihoven (průběh dospělého) — základ, přes který se kreslí Matyho průběh. */
     private var matyBase: List<Audiobook> = emptyList()
@@ -149,6 +150,26 @@ class KnihyViewModel @Inject constructor(
             .mapNotNullTo(HashSet()) { it.libraryItemId }
     }
 
+    // ── Katalog #20 KO1 (dozor 21:21): Matyho rozposlouchané díly (Hry a četba, YouTube, podcasty) ──────────
+    private val _matyEpisodes = MutableStateFlow<List<KidEpisodeProgress.KidEpisode>>(emptyList())
+    /** Díly, které Maty rozposlouchal v dětském profilu — pozice ze serveru (profil Děti), jen ke čtení. */
+    val matyEpisodes: StateFlow<List<KidEpisodeProgress.KidEpisode>> = _matyEpisodes.asStateFlow()
+    private var episodesJob: Job? = null
+    private var episodesFullAt = 0L
+
+    /** Volá Domů s obnovou Matyho průběhu (30 s); feedy zdrojů (názvy dílů) jen poprvé a pak po [EPISODES_FULL_MS]. */
+    fun refreshMatyEpisodes() {
+        if (episodesJob?.isActive == true) return
+        episodesJob = viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val full = now - episodesFullAt > EPISODES_FULL_MS
+            runCatching { kidEpisodes.load(full) }
+                .onFailure { Timber.w(it, "[Knihy] Matyho díly") }
+                .getOrNull()
+                ?.let { _matyEpisodes.value = it; if (full) episodesFullAt = now }
+        }
+    }
+
     // ── FOLIANT F5: čip Vše dostupné = i knihy, které nemám, ale server je spároval na fóru ─────────────
     private val _available = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     val available: StateFlow<List<SourceSearchResult>> = _available.asStateFlow()
@@ -161,3 +182,4 @@ class KnihyViewModel @Inject constructor(
 }
 
 private const val MATY_LIVE_MS = 90_000L
+private const val EPISODES_FULL_MS = 10 * 60_000L

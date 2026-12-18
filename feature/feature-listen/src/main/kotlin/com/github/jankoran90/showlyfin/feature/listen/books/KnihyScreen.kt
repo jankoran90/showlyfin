@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -227,6 +228,9 @@ fun KnihyScreen(
                 items = shelf.items,
                 listMode = listMode,
                 rowSize = rowSize,
+                // Katalog #20 KN1: odznaky 🎧/🎭 jen ve Vše a jen když je na polici i dramatizace (jinak samé 🎧).
+                showDruh = filter.druh == null && shelf.hasDrama,
+                continueBooks = remember(books, filter) { rozposlouchane(books, filter) },
                 state = state,
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
                 // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
@@ -330,6 +334,8 @@ private fun KnihyItems(
     items: List<KnihyItem>,
     listMode: Boolean,
     rowSize: com.github.jankoran90.showlyfin.feature.listen.ui.RowSize,
+    showDruh: Boolean,
+    continueBooks: List<Audiobook>,
     state: ListenUiState,
     playingId: String?,
     onOpenBook: (String) -> Unit,
@@ -342,6 +348,9 @@ private fun KnihyItems(
 ) {
     if (listMode) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+            if (continueBooks.isNotEmpty()) item(key = "rozposlouchane") {
+                RozposlouchaneRow(continueBooks, state.downloadedBookIds, playingId, showDruh, onOpenBook, onBookActions)
+            }
             items(items, key = { it.key }) { item ->
                 when (item) {
                     is KnihyItem.Shelf -> when (val s = item.item) {
@@ -385,6 +394,9 @@ private fun KnihyItems(
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
+        if (continueBooks.isNotEmpty()) item(key = "rozposlouchane", span = { GridItemSpan(maxLineSpan) }) {
+            RozposlouchaneRow(continueBooks, state.downloadedBookIds, playingId, showDruh, onOpenBook, onBookActions)
+        }
         items(items, key = { it.key }) { item ->
             when (item) {
                 is KnihyItem.Shelf -> when (val s = item.item) {
@@ -395,6 +407,7 @@ private fun KnihyItems(
                         isPlaying = s.book.id == playingId,
                         onLongClick = { onBookActions(s.book) },
                         onEndListening = { onEndListening(s.book) },
+                        badge = if (showDruh) ({ DruhBadge(s.book.druh()) }) else null,
                     )
                     is BookShelfItem.SeriesGroup -> SeriesCard(group = s, onClick = { onOpenSeries(s) })
                 }
@@ -406,6 +419,7 @@ private fun KnihyItems(
                     onLongClick = { onWorkActions(item) },
                     placeholder = Icons.Rounded.TheaterComedy,
                     titleLines = if (cols == 2) 3 else 2,
+                    overlay = if (showDruh) ({ DruhBadge(item.work.druh()) }) else null,
                 )
                 is KnihyItem.Author -> CoverCard(
                     title = item.name,
