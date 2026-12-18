@@ -81,7 +81,9 @@ private fun words(s: String?): List<String> = Regex("[0-9a-z]+").findAll(fold(s.
 
 /** Název bez závorek, podtitulu za „aneb“ / dvojtečkou / pomlčkou a čísla dílu („1/6“). */
 private fun titleWords(t: String): List<String> {
-    val cut = t.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+    // Tester ZD3: „Muž z Brna #1 - Muž z Brna“ (série #díl - název) → název knihy za pomlčkou.
+    val book = SERIES_PART.find(t)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: t
+    val cut = book.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
         .split(Regex("\\s+aneb\\s+|:|\\s[–-]\\s", RegexOption.IGNORE_CASE)).first()
     return words(cut)
 }
@@ -96,12 +98,19 @@ fun titleMatches(a: String, b: String): Boolean {
 
 fun titleExact(a: String, b: String): Boolean = words(a) == words(b)
 
-/** Příjmení (≥ 4 znaky) sedí, i s českým přechýlením („Rowlingová“ ~ „J. K. Rowling“). Bez autora na jedné straně false. */
+private val SERIES_PART = Regex("^.*?#\\s*\\d+\\s*[-–:]\\s*(.+)$")
+
+/**
+ * Jméno sedí, i s českým přechýlením („Rowlingová“ ~ „J. K. Rowling“). Bez autora na jedné straně false.
+ * Každé delší slovo (≥ 4 znaky) KRATŠÍHO jména musí mít protějšek v delším — tester ZD3: dřív stačilo jedno
+ * slovo, takže „Petr Hugo Šilík“ prošel jako „Petra Klabouchová“ (petr ~ petra).
+ */
 fun authorMatches(a: String?, b: String?): Boolean {
     val mine = words(a).filter { it.length >= 4 }
     val theirs = words(b).filter { it.length >= 4 }
     if (mine.isEmpty() || theirs.isEmpty()) return false
-    return mine.any { m -> theirs.any { t -> m.startsWith(t) || t.startsWith(m) } }
+    val (short, long) = if (mine.size <= theirs.size) mine to theirs else theirs to mine
+    return short.all { m -> long.any { t -> m.startsWith(t) || t.startsWith(m) } }
 }
 
 /**
@@ -117,6 +126,15 @@ fun KnihaSeed.matches(title: String, author: String?): Boolean {
 }
 
 private val PARTIAL = Regex("úryvek|ukázka|ukázky|výběr z|zkráceno|zkrácená", RegexOption.IGNORE_CASE)
+private val YT_MISSING_PARTS = Regex("\\d+\\s+díl\\w*\\s+z\\s+\\d+")
+
+/**
+ * Audiokniha z YouTube složená z dílů (`ytkniha:`) je CELÁ: žádný chybějící díl („3 díly z 5“) ani ukázka.
+ * User 2026-12-18 14:53: „kniha musí být celá, nejen ukázka nebo chybějící části, z YouTube pozor“.
+ */
+fun SourceSearchResult.isCompleteYtBook(): Boolean =
+    ref.startsWith("ytkniha:") && !YT_MISSING_PARTS.containsMatchIn(subtitle.orEmpty()) &&
+        !PARTIAL.containsMatchIn("$title ${subtitle.orEmpty()}")
 
 /** „3 h 47“, „1 h 13 min“, „42 min“ z podtitulku karty díla. */
 internal fun parseDurationLabel(s: String?): Double? {
@@ -133,6 +151,12 @@ internal fun parseForumDuration(s: String?): Double? {
     Regex("(\\d+):(\\d{2}):(\\d{2})").find(s)?.let { m ->
         val (h, mm, ss) = m.destructured
         return h.toDouble() * 3600 + mm.toDouble() * 60 + ss.toDouble()
+    }
+    // Tester ZD3: „9:47 h“ se četlo jako 47 h (vzor „47 h“). H:MM = hodiny a minuty; bez „h“ jen do 23 (jinak MM:SS).
+    Regex("(\\d+):(\\d{2})(?!\\d)(\\s*h)?").find(s)?.let { m ->
+        val a = m.groupValues[1].toDouble()
+        val b = m.groupValues[2].toDouble()
+        return if (m.groupValues[3].isNotEmpty() || a < 24) a * 3600 + b * 60 else a * 60 + b
     }
     return parseDurationLabel(s)
 }
@@ -211,7 +235,7 @@ fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
 
 /** „namluvil Vladimír Čech · 3 h 47“ — popisek pod Pustit (role čtenáře = Namluvil, user 13:58). */
 fun KnihaVerze.popis(): String = listOfNotNull(
-    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else "namluvil ") + shortPeople(it) },
+    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else if (it.contains(", ")) "namluvili " else "namluvil ") + shortPeople(it) },
     year,
     durationSec?.let(::delkaLabel),
 ).joinToString(" · ")

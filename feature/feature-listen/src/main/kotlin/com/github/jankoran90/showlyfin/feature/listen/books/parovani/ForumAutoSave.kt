@@ -51,16 +51,59 @@ class ForumAutoSave @Inject constructor(
         val delta = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, MAX_GAP_MS)
         lastTickAt = now
         val rid = recordingOf(episodeId)
-        if (rid != pendingId) flush()
+        if (rid != pendingId) { flush(); pendingId?.let { mirror(it) } }
+        val paused = rid != null && rid == pendingId && wasPlaying && !playing
         pendingId = rid
         if (rid != null && playing && wasPlaying) pendingMs += delta
         wasPlaying = playing && rid != null
-        if (rid != null && pendingMs >= FLUSH_MS) flush()
+        if (rid != null && (pendingMs >= FLUSH_MS || paused)) { flush(); mirror(rid) }
     }
 
     /** Ruční „Uložit do knihovny“ → automat už tuhle nahrávku neukládá podruhé. */
     fun markSaved(rid: String) {
         prefs.edit().putString(STATE + rid, SAVED).apply()
+    }
+
+    /** ID knihy v knihovně ABS, do které se nahrávka uložila (null = neuložená nebo ještě neznámá). */
+    fun libraryItemOf(rid: String): String? = prefs.getString(ITEM + rid, null)
+
+    /** Ruční přidání doběhlo → zapamatuj knihovní knihu (zrcadlení pozice, detail bez duplicitní verze z fóra). */
+    fun rememberItem(rid: String, itemId: String?) {
+        if (!itemId.isNullOrBlank()) prefs.edit().putString(ITEM + rid, itemId).apply()
+    }
+
+    private val mirroring = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Tester ZD3 (P2): po přidání do knihovny se dál hraje stream z fóra a knihovní kniha zůstala na pozici
+     * z okamžiku přidání. Uložená nahrávka teď pozici průběžně (co 30 s poslechu a při pauze) zrcadlí do
+     * knihovní knihy, takže „Pokračovat“ v knihovně naváže tam, kde jsi na fóru skončil.
+     */
+    private fun mirror(rid: String) {
+        if (prefs.getString(STATE + rid, null) != SAVED || rid in running || !mirroring.add(rid)) return
+        scope.launch {
+            try {
+                delay(MIRROR_DELAY_MS)   // přehrávač ukládá pozici stopy až po tiku → počkej na čerstvou značku
+                val itemId = prefs.getString(ITEM + rid, null)
+                    ?: forum.status(rid, start = false)?.libraryItemId?.also { prefs.edit().putString(ITEM + rid, it).apply() }
+                    ?: return@launch   // server knihu ještě ukládá → zkusí se při dalším tiku
+                val durations = prefs.getString(DURATIONS + rid, null)?.split(',')?.mapNotNull { it.toDoubleOrNull() }
+                    ?: runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()?.episodes
+                        ?.map { durationSec(it.duration) }?.also { rememberDurations(rid, it) }
+                    ?: return@launch
+                takeOverPosition(rid, itemId, durations, tries = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "[ZD3] zrcadlení %s", rid)
+            } finally {
+                mirroring -= rid
+            }
+        }
+    }
+
+    private fun rememberDurations(rid: String, d: List<Double>) {
+        if (d.isNotEmpty() && d.all { it > 0.0 }) prefs.edit().putString(DURATIONS + rid, d.joinToString(",")).apply()
     }
 
     private fun flush() {
@@ -105,7 +148,7 @@ class ForumAutoSave @Inject constructor(
         }
         // Pokus se počítá, až ho server přijme (bez signálu se jen zkusí znovu při dalším poslechu).
         prefs.edit().putInt(ATTEMPTS + rid, prefs.getInt(ATTEMPTS + rid, 0) + 1).apply()
-        toast("„$name“ posloucháš už chvíli, přidávám ji do knihovny ${lib.name}.")
+        toast("Přidávám „$name“ do knihovny ${lib.name}")
         var itemId: String? = null
         var done = false
         for (i in 0 until POLL_ROUNDS) {
@@ -113,27 +156,28 @@ class ForumAutoSave @Inject constructor(
             val st = forum.status(rid, start = false) ?: continue
             when (st.libraryState) {
                 "hotovo" -> { itemId = st.libraryItemId; done = true; break }
-                "chyba" -> { toast("„$name“ se do knihovny nepřidala: ${st.libraryError ?: "neznámá chyba"}"); return }
+                "chyba" -> { toast("„$name“ nepřidána: ${st.libraryError ?: "neznámá chyba"}"); return }
                 null -> { Timber.w("[ZD3] %s: server úlohu nezná (restart?)", rid); return }
             }
         }
         if (!done) { Timber.w("[ZD3] %s: ukládání nedoběhlo do hodiny", rid); return }
         prefs.edit().putString(STATE + rid, SAVED).apply()
-        val moved = itemId != null && takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
+        itemId?.let { prefs.edit().putString(ITEM + rid, it).apply() }
+        feed?.episodes?.map { durationSec(it.duration) }?.let { rememberDurations(rid, it) }
+        if (itemId != null) takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
         val download = itemId != null && ForumAutoSavePrefs.downloadAfter(context)
         if (download) downloads.download(itemId!!, name, author = null, coverUrl = feed?.image, libraryId = lib.id)
         toast(
             buildString {
+                // Tester ZD3 (P3): Android toast ořízne na 2 řádky → krátce.
                 append("„$name“ je v knihovně ${lib.name}")
-                if (moved) append(", pokračuje tam, kde jsi skončil")
-                if (download) append(", stahuju ji do telefonu")
-                append(".")
+                if (download) append(", stahuju")
             },
         )
     }
 
     /** Pozice v knihovní knize = délky předchozích stop + pozice v naposledy hrané stopě (stopy jdou v pořadí souborů). */
-    private suspend fun takeOverPosition(rid: String, itemId: String, durations: List<Double>): Boolean {
+    private suspend fun takeOverPosition(rid: String, itemId: String, durations: List<Double>, tries: Int = PROGRESS_TRIES): Boolean {
         if (durations.isEmpty() || durations.any { it <= 0.0 }) return false
         val marks = resume.marks.value
         val last = durations.indices
@@ -142,7 +186,7 @@ class ForumAutoSave @Inject constructor(
         val pos = durations.take(last.first).sum() + last.second.posMs / 1000.0
         val total = durations.sum()
         // ABS knihu po uložení teprve načítá → pár pokusů, než položka existuje.
-        repeat(PROGRESS_TRIES) {
+        repeat(tries) {
             val ok = runCatching { abs.pushBookProgress(itemId, pos, total, isFinished = false, serverFinished = false) }.getOrDefault(false)
             if (ok) return true
             delay(PROGRESS_RETRY_MS)
@@ -160,6 +204,9 @@ class ForumAutoSave @Inject constructor(
         private const val STATE = "st:"
         private const val ATTEMPTS = "n:"
         private const val SAVED = "ulozeno"
+        private const val ITEM = "item:"
+        private const val DURATIONS = "d:"
+        private const val MIRROR_DELAY_MS = 2_000L
         private const val MAX_ATTEMPTS = 2
         private const val MAX_GAP_MS = 5_000L
         private const val FLUSH_MS = 30_000L

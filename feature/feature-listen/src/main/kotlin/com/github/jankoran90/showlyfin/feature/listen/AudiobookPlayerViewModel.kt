@@ -177,6 +177,9 @@ class AudiobookPlayerViewModel @Inject constructor(
                 fromStart -> connection.seekTo(0L)
                 startSec != null -> connection.seekTo((startSec * 1000).toLong())
             }
+            // Tester ZD3 (2026-12-18): „Pokračovat“ u načtené POZASTAVENÉ knihy jen otevřel přehrávač.
+            // Volající chce poslouchat → rozjeď ji (opakovaný vstup na obrazovku hlídá rememberSaveable v UI).
+            if (!s.isPlaying) connection.play()
             return
         }
         openedFor = key

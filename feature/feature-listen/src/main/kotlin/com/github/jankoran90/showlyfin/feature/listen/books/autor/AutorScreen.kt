@@ -118,7 +118,8 @@ fun AutorScreen(
                     SlovoFilterBar(
                         state = bar,
                         // Počet ukazuje lišta vlevo; číslo v čipu se s ním rozcházelo (tester F4: Milne 9 vs 10).
-                        chips = listOf(FilterChipSpec(VSE, "Vše", toggle = true, hideWhenEmpty = false)),
+                        // Tester ZD3: „Vše“ vypadalo stejně pro jen dostupné i všechny → čip říká, co přidá.
+                        chips = listOf(FilterChipSpec(VSE, "I nedostupné", toggle = true, hideWhenEmpty = false)),
                         sorts = listOf(SortOption(SORT_YEAR, "Rok"), SortOption(SORT_TITLE, "Název")),
                         searchHint = "Hledat v knihách autora",
                         count = shown.size,
@@ -145,7 +146,7 @@ fun AutorScreen(
                 }
                 if (!st.loading && shown.isEmpty()) item {
                     Text(
-                        if (showAll || st.books.isEmpty()) "Od autora zatím nic nenacházím." else "Nic k poslechu. Čip Vše ukáže všechny jeho knihy.",
+                        if (showAll || st.books.isEmpty()) "Od autora zatím nic nenacházím." else "Nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(Spacing.l),

@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,8 +95,14 @@ fun AudiobookPlayerScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
 
     // itemId != null = otevřeno z detailu (spustit knihu / epizodu); null = expand z mini-playeru (už hraje).
+    // Jen při PRVNÍM vstupu: návrat Zpět na tento krok (stav kroku drží SaveableStateProvider) nebo otočení
+    // nesmí pozastavenou knihu znovu rozjet ani „Od začátku“ znovu přetočit na 0.
+    var opened by rememberSaveable(itemId, episodeId, startSec) { mutableStateOf(false) }
     LaunchedEffect(itemId, episodeId, startSec) {
-        if (itemId != null) viewModel.open(itemId, fromStart, startSec, episodeId)
+        if (itemId != null && !opened) {
+            opened = true
+            viewModel.open(itemId, fromStart, startSec, episodeId)
+        }
     }
 
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()

@@ -9,6 +9,7 @@ import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
 import com.github.jankoran90.showlyfin.feature.listen.books.autor
+import com.github.jankoran90.showlyfin.feature.listen.books.isCompleteYtBook
 import com.github.jankoran90.showlyfin.feature.listen.books.matches
 import com.github.jankoran90.showlyfin.feature.listen.books.rankVerze
 import com.github.jankoran90.showlyfin.feature.listen.books.toVerze
@@ -36,6 +37,7 @@ class KnihaDetailViewModel @Inject constructor(
     private val sources: PodcastSourcesRepository,
     private val forum: WarforumRepository,
     private val savedWorks: SavedWorksStore,
+    private val forumSaved: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
 ) : ViewModel() {
 
     data class State(
@@ -75,6 +77,7 @@ class KnihaDetailViewModel @Inject constructor(
                 async { seed.bookId?.let { loadBookDetail(it, seed) } },
                 async { loadCatalog(seed) },
                 async { loadForum(seed) },
+                async { loadYoutubeBooks(seed) },
             ).awaitAll()
             _state.update { it.copy(searching = false) }
         }
@@ -113,6 +116,16 @@ class KnihaDetailViewModel @Inject constructor(
         publish()
     }
 
+    /**
+     * Tester ZD3 (P2): Hledat našlo audioknihy z YouTube (složené z dílů, `ytkniha:`), detail je neznal
+     * („zatím nikde k poslechu“) — katalog Procházet má jen YouTube ověřené Panáčkem.
+     */
+    private suspend fun loadYoutubeBooks(seed: KnihaSeed) {
+        val hits = safe("YouTube") { sources.search(seed.title, "books") } ?: return
+        hits.filter { it.isCompleteYtBook() && seed.matches(it.title, it.autor()) }.forEach { add(it.toVerze(seed)) }
+        publish()
+    }
+
     private suspend fun loadForum(seed: KnihaSeed) {
         // Fórum: téma = autor → hledá se příjmením (vrátí všechny jeho nahrávky), bez autora názvem.
         val surname = seed.author?.split(",")?.first()?.trim()?.split(Regex("\\s+"))?.lastOrNull()?.takeIf { it.length >= 3 }
@@ -138,7 +151,11 @@ class KnihaDetailViewModel @Inject constructor(
     }
 
     private fun publish() {
-        val ranked = rankVerze(found.values.toList(), seed?.druh)
+        // Tester ZD3 (P2): nahrávka z fóra už přidaná do knihovny se ukazovala 2× (🎧 2) — zůstane jen knihovní kniha.
+        val all = found.values.filterNot { v ->
+            v.forum?.let { r -> forumSaved.libraryItemOf(r.id)?.let { "abs:$it" in found } } == true
+        }
+        val ranked = rankVerze(all, seed?.druh)
         _state.update { st ->
             st.copy(
                 versions = ranked,

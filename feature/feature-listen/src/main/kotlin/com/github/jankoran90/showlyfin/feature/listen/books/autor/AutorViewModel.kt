@@ -11,6 +11,7 @@ import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.authorMatches
 import com.github.jankoran90.showlyfin.feature.listen.books.autor
+import com.github.jankoran90.showlyfin.feature.listen.books.isCompleteYtBook
 import com.github.jankoran90.showlyfin.feature.listen.books.druh
 import com.github.jankoran90.showlyfin.feature.listen.books.titleMatches
 import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
@@ -70,6 +71,8 @@ class AutorViewModel @Inject constructor(
             val catalog = async { safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results } }
             val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
             val wf = async { safe { forum.search(surname) } }
+            // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
+            val yt = async { safe { sources.search(name, "books") } }
 
             val recs = buildList {
                 library.filter { authorMatches(name, it.author) }
@@ -80,6 +83,8 @@ class AutorViewModel @Inject constructor(
             _state.value = State(books = group(recs, null), loading = true)
             catalog.await()?.filter { authorMatches(name, it.autor()) }
                 ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+            yt.await()?.filter { it.isCompleteYtBook() && authorMatches(name, it.autor()) }
+                ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
             wf.await()?.filter { authorMatches(name, it.author) }?.forEach { r ->
                 recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
                     r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
