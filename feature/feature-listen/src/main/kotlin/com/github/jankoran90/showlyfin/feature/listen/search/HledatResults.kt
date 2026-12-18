@@ -70,7 +70,7 @@ internal fun HledatAutor.countLine(): String = listOfNotNull(
 
 /** Nejlepší shoda: velká karta nahoře. [inLibrary] = kniha je v tvé knihovně (otevře se tvoje). */
 @Composable
-internal fun TopMatchCard(top: HledatTop, inLibrary: Boolean, onClick: () -> Unit) {
+internal fun TopMatchCard(top: HledatTop, inLibrary: Boolean, serieCover: String? = null, onClick: () -> Unit) {
     val (label, title, sub) = when (top) {
         is HledatTop.Autor -> Triple("Autor", top.autor.jmeno, top.autor.countLine())
         is HledatTop.Kniha -> Triple(
@@ -87,6 +87,7 @@ internal fun TopMatchCard(top: HledatTop, inLibrary: Boolean, onClick: () -> Uni
     val image = when (top) {
         is HledatTop.Autor -> top.autor.foto
         is HledatTop.Kniha -> top.kniha.thumbnail
+        is HledatTop.Serie -> serieCover
         else -> null
     }
     val person = top is HledatTop.Autor || top is HledatTop.Clovek

@@ -308,6 +308,7 @@ internal fun SlovoDetail(
             onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
             modifier = Modifier.fillMaxSize(),
             onOpenPerson = openBrowse,
+            onPlayBook = { id -> onPush(SlovoDetailEntry.AudiobookPlayer(id, fromStart = false)) },
         )
         SlovoDetailEntry.Kolekce -> KolekceScreen(
             library = library,

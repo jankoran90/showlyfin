@@ -133,6 +133,7 @@ class SerieRepository @Inject constructor(
             upraveno = o.optBoolean("upraveno"),
             pocet = o.optInt("pocet", dily.size),
             dily = dily,
+            obal = o.str("obal")?.replace("http://", "https://"),
         )
     }
 
@@ -180,6 +181,8 @@ data class Serie(
     val upraveno: Boolean,
     val pocet: Int,
     val dily: List<SerieDil>,
+    /** Obal série (prvního dílu, který obal má) — server ho posílá i v seznamu bez dílů (`/api/serie/hledat`). */
+    val obal: String? = null,
 )
 
 /** Díl série; [forum] = kolik nahrávek je na fóru, [youtube] = je složený na YouTube (jen z hotové cache serveru). */
