@@ -25,6 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
@@ -141,6 +144,7 @@ class AudiobookDownloadManager @Inject constructor(
         if (jobs[itemId]?.isActive == true) return
         setState(itemId, DownloadState(DownloadStatus.DOWNLOADING, 0f))
         jobs[itemId] = scope.launch {
+            val me = coroutineContext[Job]
             runCatching { doDownload(itemId, title, author, coverUrl, libraryId, seriesName) }
                 .onSuccess { dl ->
                     index[itemId] = dl
@@ -149,11 +153,17 @@ class AudiobookDownloadManager @Inject constructor(
                     refreshDownloads()
                 }
                 .onFailure { e ->
-                    Timber.w(e, "[ABS] stažení audioknihy '%s' selhalo", title)
+                    // Zrušeno (Zrušit / Smazat) → stav už nastavil ten, kdo rušil; nepřepsat ho na „Selhalo“
+                    // a nesmazat složku, do které mezitím stahuje znovu zařazená úloha téhož titulu.
+                    if (e is CancellationException || !isActive) {
+                        if (jobs[itemId] === me) itemDir(itemId).deleteRecursively()
+                        return@onFailure
+                    }
                     itemDir(itemId).deleteRecursively()
+                    Timber.w(e, "[ABS] stažení audioknihy '%s' selhalo", title)
                     setState(itemId, DownloadState(DownloadStatus.FAILED))
                 }
-            jobs.remove(itemId)
+            if (jobs[itemId] === me) jobs.remove(itemId)
         }
     }
 
@@ -233,8 +243,10 @@ class AudiobookDownloadManager @Inject constructor(
     }
 
     /** Stáhne jeden soubor do [tmp], po dokončení přejmenuje na [out]. [onProgress] = 0..1 pro stopu. */
-    private fun downloadFile(url: String, tmp: File, out: File, onProgress: (Float) -> Unit) {
-        client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+    private suspend fun downloadFile(url: String, tmp: File, out: File, onProgress: (Float) -> Unit) {
+        val ctx = currentCoroutineContext()
+        // Prohlídka Slova 19. 12.: zrušení (Zrušit / Smazat) přeruší i blokující čtení, ne až konec souboru.
+        client.executeCancellable(Request.Builder().url(url).build()) { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body ?: error("Prázdná odpověď serveru.")
             val total = body.contentLength()
@@ -244,6 +256,7 @@ class AudiobookDownloadManager @Inject constructor(
                     var done = 0L
                     var read = ins.read(buf)
                     while (read != -1) {
+                        ctx.ensureActive()
                         os.write(buf, 0, read)
                         done += read
                         if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
@@ -252,6 +265,7 @@ class AudiobookDownloadManager @Inject constructor(
                 }
             }
         }
+        ctx.ensureActive()
         if (!tmp.renameTo(out)) {
             tmp.copyTo(out, overwrite = true)
             tmp.delete()

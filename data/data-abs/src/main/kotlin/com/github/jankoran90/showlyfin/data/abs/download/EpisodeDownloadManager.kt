@@ -20,7 +20,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -99,6 +102,7 @@ class EpisodeDownloadManager @Inject constructor(
         if (jobs[id]?.isActive == true) return
         setState(id, DownloadState(DownloadStatus.DOWNLOADING, 0f))
         jobs[id] = scope.launch {
+            val me = coroutineContext[Job]
             runCatching { doDownload(episode, podcastTitle, coverUrl) }
                 .onSuccess { dl ->
                     index[id] = dl
@@ -107,11 +111,17 @@ class EpisodeDownloadManager @Inject constructor(
                     refreshDownloads()
                 }
                 .onFailure { e ->
+                    // Prohlídka Slova 19. 12.: zrušeno (Zrušit / Smazat) → stav nastavil ten, kdo rušil; nepřepsat
+                    // na „Selhalo“ a nesmazat `.tmp` znovu zařazené úlohy téže epizody.
+                    if (e is CancellationException || !isActive) {
+                        if (jobs[id] === me) tempFile(id).delete()
+                        return@onFailure
+                    }
                     Timber.w(e, "[ABS] stažení epizody '%s' selhalo", episode.title)
                     tempFile(id).delete()
                     setState(id, DownloadState(DownloadStatus.FAILED))
                 }
-            jobs.remove(id)
+            if (jobs[id] === me) jobs.remove(id)
         }
     }
 
@@ -153,7 +163,8 @@ class EpisodeDownloadManager @Inject constructor(
         val track = pb.tracks.firstOrNull() ?: error("Epizoda nemá audio stopu.")
         val tmp = tempFile(episode.id)
         val out = outFile(episode.id)
-        client.newCall(Request.Builder().url(track.url).build()).execute().use { resp ->
+        // Prohlídka Slova 19. 12.: zrušení přeruší i blokující čtení, ne až konec souboru.
+        client.executeCancellable(Request.Builder().url(track.url).build()) { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body ?: error("Prázdná odpověď serveru.")
             val total = body.contentLength()
@@ -163,6 +174,7 @@ class EpisodeDownloadManager @Inject constructor(
                     var done = 0L
                     var read = ins.read(buf)
                     while (read != -1) {
+                        ensureActive()
                         os.write(buf, 0, read)
                         done += read
                         if (total > 0) {
@@ -173,6 +185,7 @@ class EpisodeDownloadManager @Inject constructor(
                 }
             }
         }
+        ensureActive()
         if (!tmp.renameTo(out)) {
             tmp.copyTo(out, overwrite = true)
             tmp.delete()
