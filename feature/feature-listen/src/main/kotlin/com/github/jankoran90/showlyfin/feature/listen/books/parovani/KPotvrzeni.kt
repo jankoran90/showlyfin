@@ -106,7 +106,7 @@ fun KPotvrzeniRow(modifier: Modifier = Modifier, vm: KPotvrzeniViewModel = hiltV
 private fun KPotvrzeniItem(item: KPotvrzeni, onPick: (String?) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m)) {
         Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val about = listOfNotNull(item.author, item.interpret?.let { "čte $it" }, item.kind, item.year).joinToString(" · ")
+        val about = listOfNotNull(item.author, item.interpret?.let { "namluvil $it" }, item.kind, item.year).joinToString(" · ")
         if (about.isNotBlank()) {
             Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
