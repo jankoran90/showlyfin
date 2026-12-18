@@ -21,7 +21,10 @@ import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -149,8 +152,11 @@ fun KnihyScreen(
         add(FilterChipSpec(KnihyKeys.AUTOR, "Autor", shelf.autorFacets))
         add(FilterChipSpec(KnihyKeys.ZANR, "Žánr", shelf.zanrFacets))
         add(FilterChipSpec(KnihyKeys.STAV, "Stav", BookFilter.entries.drop(1).map { BrowseFacet(it.label) }, multi = false))
-        add(FilterChipSpec(KnihyKeys.GROUP, "Seskupit", KnihyGroup.entries.map { BrowseFacet(it.label) }, multi = false))
+        // Tester F4: „Seskupit: Série“ (samotné „Autor“ se pletlo s filtrem Autor), bez nesmyslného „Vše“.
+        add(FilterChipSpec(KnihyKeys.GROUP, "Seskupit", KnihyGroup.entries.map { BrowseFacet(it.label) }, multi = false, showLabel = true, allowAll = false))
         if ((ownLibs.size > 1 || libChoice != null) && !maty) add(FilterChipSpec(KnihyKeys.KNIHOVNA, "Knihovna", ownLibs.map { BrowseFacet(it.name) }, multi = false))
+        // Druh žije v řádku nad lištou, ale patří do „Pamatuju si“ (FL1).
+        add(FilterChipSpec(KnihyKeys.DRUH, "Druh", inBar = false, valueLabel = { if (it == KnihyKeys.DRUH_DRAMA) "Dramatizace" else "Audioknihy" }))
     }
 
     var listMode by remember { mutableStateOf(LibraryPrefs.listMode(ctx)) }
@@ -168,6 +174,7 @@ fun KnihyScreen(
             sorts = BookSort.entries.map { SortOption(it.name, it.label) },
             searchHint = "Hledat v knihách",
             count = shelf.count,
+            scrollKey = bar.value(KnihyKeys.DRUH),
             trailing = {
                 KnihyMoreMenu(
                     listMode = listMode,
@@ -215,11 +222,13 @@ fun KnihyScreen(
                     else -> "Zatím tu nic není. Audioknihy přibudou v knihovně, rozhlasovou hru nebo humor uložíš v Hledat podržením karty."
                 },
             )
-            else -> CenteredMessage(
-                if (bar.value(KnihyKeys.DRUH) == KnihyKeys.DRUH_DRAMA && !shelf.hasDrama) {
-                    "Žádnou dramatizaci tu zatím nemáš. Rozhlasové hry uložíš v Hledat › Procházet."
-                } else "Nic neodpovídá filtru. Zruš ho ✕ v liště.",
-            )
+            bar.value(KnihyKeys.DRUH) == KnihyKeys.DRUH_DRAMA && !shelf.hasDrama ->
+                CenteredMessage("Žádnou dramatizaci tu zatím nemáš. Rozhlasové hry uložíš v Hledat › Procházet.")
+            // Tester F4: „Zruš ho ✕ v liště“ lhalo, když byl řádek Pamatuju si vypnutý → tlačítko přímo tady.
+            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Nic neodpovídá filtrům.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = bar::clear) { Text("Zrušit filtry") }
+            }
         }
     }
 
@@ -254,7 +263,16 @@ private fun DruhRow(selected: String?, onSelect: (String?) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         listOf(null to "Vše", KnihyKeys.DRUH_AUDIO to "Audioknihy", KnihyKeys.DRUH_DRAMA to "Dramatizace").forEach { (k, label) ->
-            FilterChip(selected = selected == k, onClick = { onSelect(k) }, label = { Text(label) })
+            // Tester F4 vs KN1: vybraný druh = světlá pilulka (dřív skoro k nerozeznání).
+            FilterChip(
+                selected = selected == k,
+                onClick = { onSelect(k) },
+                label = { Text(label) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                    selectedLabelColor = MaterialTheme.colorScheme.surface,
+                ),
+            )
         }
     }
 }

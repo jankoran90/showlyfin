@@ -101,10 +101,12 @@ fun KnihaDetailScreen(
         }
     }
 
-    val druhy = st.versions.map { it.druh }.distinct()
-    var tab by rememberSaveable(seed.title) { mutableStateOf<KnihaDruh?>(null) }
-    val shownDruh = tab?.takeIf { it in druhy } ?: druhy.firstOrNull()
     val best = st.versions.firstOrNull()
+    // Záložky jen dvě (neznámý druh = audiokniha); výchozí ta, kde jsou nějaké jiné verze než doporučená.
+    val otherVersions = st.versions.filter { it.key != best?.key }
+    val druhy = otherVersions.map { it.druh == KnihaDruh.DRAMA }.distinct()
+    var tab by rememberSaveable(seed.title) { mutableStateOf<Boolean?>(null) }
+    val shownDrama = tab?.takeIf { it in druhy } ?: druhy.firstOrNull() ?: false
 
     ListenExpressiveTheme {
         Scaffold(
@@ -122,7 +124,10 @@ fun KnihaDetailScreen(
             LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
                 item {
                     SourceHero(coverUrl = st.cover, title = st.title, subtitle = null) {
-                        CreditsLine(CreditRole.AUTHOR, splitPeople(st.author), onOpenPerson, showLabel = false, textAlign = TextAlign.Center)
+                        CreditsLine(
+                            CreditRole.AUTHOR, splitPeople(st.author), onOpenPerson, showLabel = false, textAlign = TextAlign.Center,
+                            trailing = " ›".takeIf { onOpenPerson != null },
+                        )
                         val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, badges(st.versions))
                         if (meta.isNotEmpty()) Text(
                             meta.joinToString(" · "),
@@ -133,18 +138,27 @@ fun KnihaDetailScreen(
                     }
                 }
                 item { PlayBlock(best, st.searching, onPlay = { best?.let { open(it, true) } }) }
-                if (druhy.size > 1) item {
+                // KD1 (tester F4): „Jiné verze“ + přepínač Audioknihy N | Dramatizace N vždy, doporučená je nahoře v Pustit.
+                val others = otherVersions.filter { (it.druh == KnihaDruh.DRAMA) == shownDrama }
+                if (otherVersions.isNotEmpty()) item {
+                    Text(
+                        "Jiné verze",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, top = Spacing.m),
+                    )
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        druhy.forEach { d ->
+                        listOf(false, true).forEach { drama ->
+                            val n = otherVersions.count { (it.druh == KnihaDruh.DRAMA) == drama }
                             FilterChip(
-                                selected = d == shownDruh,
-                                onClick = { tab = d },
-                                label = { Text("${druhLabel(d)} ${st.versions.count { it.druh == d }}") },
+                                selected = shownDrama == drama,
+                                onClick = { tab = drama },
+                                enabled = n > 0,
+                                label = { Text("${druhLabel(if (drama) KnihaDruh.DRAMA else KnihaDruh.AUDIO)} $n") },
                             )
                         }
                     }
                 }
-                items(st.versions.filter { it.druh == shownDruh }, key = { it.key }) { v ->
+                items(others, key = { it.key }) { v ->
                     VerzeRow(
                         v = v,
                         recommended = v.key == best?.key,
@@ -192,6 +206,8 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit)
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Spacing.xs),
                     textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             searching -> {
@@ -234,7 +250,7 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
             )
             val tags = listOfNotNull(
                 "doporučeno".takeIf { recommended },
-                v.takeIf { it.inProgress }?.let { "rozposlouchané ${(it.progress * 100).toInt()} %" },
+                v.takeIf { it.inProgress }?.let { "rozposlouchané ${(it.progress * 100).toInt()}\u00A0%" },
                 "dohráno".takeIf { v.finished },
                 "úryvek".takeIf { !v.complete },
             )

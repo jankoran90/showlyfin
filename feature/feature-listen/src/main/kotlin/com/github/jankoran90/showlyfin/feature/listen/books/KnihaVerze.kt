@@ -17,7 +17,7 @@ enum class VerzeZdroj(val label: String, val speed: Int) {
     KNIHOVNA("v knihovně", 0),
     ROZHLAS("Rozhlas", 1),
     YOUTUBE("YouTube", 1),
-    FORUM("ke stažení", 2),
+    FORUM("fórum", 2),
 }
 
 /** Čím se kniha otevřela: knihou z knihovny, dílem z Procházet, nahrávkou z fóra, nebo jen názvem (bibliografie). */
@@ -143,7 +143,8 @@ fun Audiobook.toVerze(seed: KnihaSeed) = KnihaVerze(
     key = "abs:$id",
     druh = druh(),
     zdroj = VerzeZdroj.KNIHOVNA,
-    people = narrator?.takeIf { it.isNotBlank() },
+    // Tester F4: ABS kniha, kde čtenář = autor, hlásila „hrají Arthur Ransome“.
+    people = narrator?.takeIf { it.isNotBlank() && !authorMatches(author, it) },
     year = null,
     durationSec = durationSec.takeIf { it > 0 },
     progress = progress,
@@ -208,12 +209,18 @@ fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
     )
 }
 
-/** „čte Vladimír Čech · 3 h 47“ — popisek pod Pustit a na kartě verze. */
+/** „namluvil Vladimír Čech · 3 h 47“ — popisek pod Pustit (role čtenáře = Namluvil, user 13:58). */
 fun KnihaVerze.popis(): String = listOfNotNull(
-    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else "čte ") + it },
+    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else "namluvil ") + shortPeople(it) },
     year,
     durationSec?.let(::delkaLabel),
 ).joinToString(" · ")
+
+/** Tester F4 (Boží trest): dlouhý výčet herců zabral 4 řádky → první tři a „a další“; celé obsazení je v kartě verze. */
+fun shortPeople(people: String, max: Int = 3): String {
+    val names = people.split(", ").filter { it.isNotBlank() }
+    return if (names.size <= max) people else names.take(max).joinToString(", ") + " a další"
+}
 
 fun delkaLabel(sec: Double): String {
     val min = (sec / 60).toInt()

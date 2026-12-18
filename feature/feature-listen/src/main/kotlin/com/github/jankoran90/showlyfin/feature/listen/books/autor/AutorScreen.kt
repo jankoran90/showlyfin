@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -102,7 +103,7 @@ fun AutorScreen(
                         Text(
                             listOfNotNull(
                                 "${knih(availableCount)} k poslechu",
-                                info?.books?.size?.takeIf { it > 0 }?.let { "celkem ${knih(it)}" },
+                                st.books.size.takeIf { it > availableCount }?.let { "celkem ${knih(it)}" },
                                 a.takeIf { it > 0 }?.let { "🎧 $it" },
                                 d.takeIf { it > 0 }?.let { "🎭 $it" },
                             ).joinToString(" · "),
@@ -116,7 +117,8 @@ fun AutorScreen(
                 item {
                     SlovoFilterBar(
                         state = bar,
-                        chips = listOf(FilterChipSpec(VSE, "Vše${info?.books?.size?.let { " $it" }.orEmpty()}", toggle = true, hideWhenEmpty = false)),
+                        // Počet ukazuje lišta vlevo; číslo v čipu se s ním rozcházelo (tester F4: Milne 9 vs 10).
+                        chips = listOf(FilterChipSpec(VSE, "Vše", toggle = true, hideWhenEmpty = false)),
                         sorts = listOf(SortOption(SORT_YEAR, "Rok"), SortOption(SORT_TITLE, "Název")),
                         searchHint = "Hledat v knihách autora",
                         count = shown.size,
@@ -164,7 +166,9 @@ private fun knih(n: Int) = when {
 private fun Bio(text: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+        // Tester F4: životopis končil prázdným řádkem a „…“ → oříznout okraje a zdvojené prázdné řádky.
+        val clean = remember(text) { text.trim().replace(Regex("\\n\\s*\\n+"), "\n") }
+        Text(clean, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
         if (!expanded) Text("Číst víc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }

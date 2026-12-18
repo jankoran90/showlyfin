@@ -51,6 +51,8 @@ fun CreditsLine(
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     textAlign: TextAlign? = null,
     maxLines: Int = 2,
+    /** Za jmény (hlavička detailu: „Steinbeck ›“ = proklik na autora). */
+    trailing: String? = null,
 ) {
     if (people.isEmpty()) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -65,6 +67,7 @@ fun CreditsLine(
                 }
             } else append(name)
         }
+        trailing?.let { append(it) }
     }
     Text(text, modifier = modifier, style = style, color = muted, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }

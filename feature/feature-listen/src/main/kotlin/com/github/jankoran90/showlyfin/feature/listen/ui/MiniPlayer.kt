@@ -63,7 +63,8 @@ fun MiniPlayer(
     val guest = if (resumeMode) first?.guest else state.guest
     val mainTitle = if (resumeMode) (first?.title ?: "Fronta") else state.title
     val subLine = if (resumeMode) {
-        listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, "Fronta · ${queue.size}").joinToString(" · ")
+        // Počet fronty nese odznak u ikony; v textu jen tehdy, když ikona fronty není (tester F4: zdvojené).
+        listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}").joinToString(" · ")
     } else state.currentChapterTitle
     val startOrToggle = {
         if (resumeMode) first?.let { viewModel.playQueued(it) } else viewModel.playPause()
@@ -137,7 +138,11 @@ fun MiniPlayer(
                 }
                 if (onOpenQueue != null) IconButton(onClick = onOpenQueue) {
                     BadgedBox(badge = {
-                        if (queue.isNotEmpty()) Badge { Text(if (queue.size > 99) "99+" else queue.size.toString()) }
+                        // Akcent, ne barva chyby (tester F4).
+                        if (queue.isNotEmpty()) Badge(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) { Text(if (queue.size > 99) "99+" else queue.size.toString()) }
                     }) {
                         Icon(
                             Icons.AutoMirrored.Rounded.QueueMusic,

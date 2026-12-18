@@ -94,7 +94,8 @@ class AutorViewModel @Inject constructor(
     /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal knihy z Databáze knih má přednost. */
     private fun group(recs: List<Rec>, info: AutorInfo?): List<AutorKniha> {
         val groups = mutableListOf<MutableList<Rec>>()
-        recs.sortedBy { it.rank }.forEach { r ->
+        // Tester F4: totéž dílo uložené i v katalogu se počítalo dvakrát (🎭 2 u autora, 1 v detailu).
+        recs.sortedBy { it.rank }.distinctBy { it.seed.bookId ?: it.seed.work?.ref ?: it.seed.forum?.id ?: "${it.title}#${it.rank}" }.forEach { r ->
             val id = r.seed.knihaId
             groups.firstOrNull { g ->
                 val gid = g.firstNotNullOfOrNull { it.seed.knihaId }

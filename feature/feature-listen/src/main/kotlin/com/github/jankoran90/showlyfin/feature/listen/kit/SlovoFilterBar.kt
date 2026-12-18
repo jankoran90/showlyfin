@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -52,6 +52,14 @@ data class FilterChipSpec(
     val multi: Boolean = true,
     val toggle: Boolean = false,
     val hideWhenEmpty: Boolean = true,
+    /** Čip s hodnotou ukáže „Popisek: hodnota“ (Seskupit: Série), jinak jen hodnotu (Steinbeck). */
+    val showLabel: Boolean = false,
+    /** Výběr nabízí „Vše“ (zrušení); u voleb, které vždy něco platí (Seskupit), ne. */
+    val allowAll: Boolean = true,
+    /** false = volba žije mimo lištu (Vše · Audioknihy · Dramatizace), ale počítá se do „Pamatuju si“. */
+    val inBar: Boolean = true,
+    /** Lidský popisek uložené hodnoty pro „Pamatuju si“ (klíč „drama“ → „Dramatizace“). */
+    val valueLabel: ((String) -> String)? = null,
 )
 
 data class SortOption(val key: String, val label: String)
@@ -74,6 +82,8 @@ fun SlovoFilterBar(
     count: Int? = null,
     /** Úplně vpravo (např. ⋮ se zobrazením a hromadnými akcemi obrazovky). */
     trailing: (@Composable () -> Unit)? = null,
+    /** Změna klíče vrátí čipy na začátek (tester F4: posun lišty zůstával po přepnutí druhu). */
+    scrollKey: Any? = null,
 ) {
     val ctx = LocalContext.current
     val showMemory = remember { FilterMemoryPrefs.showMemoryRow(ctx) }
@@ -111,16 +121,19 @@ fun SlovoFilterBar(
                     tint = if (state.query.isNotBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            count?.let {
-                Text("$it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            // Odsazení VNĚ posuvné oblasti: čip se ořízne na okraji, nevleze pod počet ani řazení (user 13:16 „10laty“).
+            // Odsazení VNĚ posuvné oblasti: čip se ořízne na okraji, nevleze pod řazení (user 13:16 „10laty“).
+            // Počet jede s čipy (tester F4: stál vlevo a čipy pod ním mizely jako útržek „1 r“).
+            val scroll = remember(scrollKey) { ScrollState(0) }
             Row(
-                Modifier.weight(1f).padding(horizontal = Spacing.s).clipToBounds().horizontalScroll(rememberScrollState()),
+                Modifier.weight(1f).padding(end = Spacing.s).clipToBounds().horizontalScroll(scroll),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                count?.let {
+                    Text("$it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 chips.forEach { c ->
+                    if (!c.inBar) return@forEach
                     val v = state.value(c.key)
                     if (c.hideWhenEmpty && !c.toggle && c.options.isEmpty() && v == null) return@forEach
                     val on = v != null && v != state.defaults[c.key]
@@ -131,7 +144,11 @@ fun SlovoFilterBar(
                         },
                         label = {
                             Text(
-                                if (c.toggle || v == null) c.label else (multiLabel(v) ?: c.label),
+                                when {
+                                    c.toggle || v == null -> c.label
+                                    c.showLabel -> "${c.label}: ${multiLabel(v) ?: v}"
+                                    else -> multiLabel(v) ?: c.label
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -173,7 +190,7 @@ fun SlovoFilterBar(
             allowAll = false,
         )
         else -> chips.firstOrNull { it.key == k }?.let { c ->
-            FacetSheet(c.label, c.options, state.value(c.key), { open = null }, { state.set(c.key, it) }, multi = c.multi)
+            FacetSheet(c.label, c.options, state.value(c.key), { open = null }, { state.set(c.key, it) }, allowAll = c.allowAll, multi = c.multi)
         }
     }
 }
@@ -186,7 +203,13 @@ private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts:
     val parts = buildList {
         chips.forEach { c ->
             val v = state.snapshot.values[c.key] ?: return@forEach
-            add(if (c.toggle) c.label else "${c.label} ${multiLabel(v) ?: v}")
+            add(
+                when {
+                    c.toggle -> c.label
+                    c.valueLabel != null -> c.valueLabel.invoke(v)
+                    else -> "${c.label} ${multiLabel(v) ?: v}"
+                },
+            )
         }
         state.snapshot.sort?.let { s -> sorts.firstOrNull { it.key == s }?.let { add(it.label) } }
         if (state.query.isNotBlank()) add("„${state.query.trim()}“")
