@@ -186,7 +186,7 @@ internal fun SlovoSectionContent(
                     onPush(if (isKidsProfile) workEntry(r, kids = true) else sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail)))
                 },
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
-                onOpenForumBook = { rec -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }
+                onOpenForumBook = { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }
                     .takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
                 isKidsProfile = isKidsProfile,

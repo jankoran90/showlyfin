@@ -70,7 +70,10 @@ fun SourceSearchResult.zanry(): List<String> = buildList {
 }
 
 /** Autor díla = první část podtitulku (u her bez autora první dva herci — tak to skládá server). */
-fun SourceSearchResult.autor(): String? = subtitle?.substringBefore(" · ")?.trim()?.takeIf { it.isNotEmpty() }
+fun SourceSearchResult.autor(): String? =
+    if (author != null || cast != null || reader != null) author?.trim()?.takeIf { it.isNotEmpty() }
+    // Starší karty bez polí (uložené dřív): první část podtitulku (u her bez autora to jsou herci).
+    else subtitle?.substringBefore(" · ")?.trim()?.takeIf { it.isNotEmpty() }
 
 fun Audiobook.autori(): List<String> = splitPeople(author)
 fun SourceSearchResult.autori(): List<String> = splitPeople(autor())

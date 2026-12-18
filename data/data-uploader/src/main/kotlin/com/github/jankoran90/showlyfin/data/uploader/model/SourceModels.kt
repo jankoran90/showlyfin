@@ -83,6 +83,11 @@ data class SourceSearchResult(
     val about: String? = null,
     /** Dílo je puštěné dětem (Procházet › Vybráno pro děti); jen u `dilo` v souvisejících. */
     @SerializedName("deti") val kidsVisible: Boolean? = null,
+    /** FOLIANT F4: autor / hrají / čte / rok díla zvlášť (dřív se hádalo z podtitulku → herci jako autoři). */
+    @SerializedName("autor") val author: String? = null,
+    @SerializedName("hraji") val cast: String? = null,
+    @SerializedName("cte") val reader: String? = null,
+    @SerializedName("rok") val year: String? = null,
 )
 
 data class SourceSearchResponse(
