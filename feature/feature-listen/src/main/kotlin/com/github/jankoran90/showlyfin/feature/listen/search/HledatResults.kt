@@ -130,7 +130,7 @@ internal fun AuthorShelf(authors: List<HledatAutor>, onOpen: (HledatAutor) -> Un
                 SearchThumb(a.foto, circle = true, placeholder = Icons.Rounded.Person, size = CoverSize.card - Spacing.xl)
                 Text(a.jmeno, style = MaterialTheme.typography.bodyMedium, maxLines = 2, textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xs))
-                Text(a.countLine(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(a.countLine().replace(" · ", "\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
         }

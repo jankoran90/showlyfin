@@ -281,9 +281,18 @@ fun UnifiedSearchScreen(
             }
         }
         // Tester P1: Série / nejlepší shoda doběhne později a vloží se nad viditelný začátek → vrátit seznam nahoru.
+        // Tester 2.0.1 P1: nejlepší shoda, Autoři, Čtou a hrají se vloží nad už viditelné Hry a četba (víc než 2 položky)
+        // → dokud user sám neposunul seznam, každé doběhnutí horních skupin vrátí seznam úplně nahoru.
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
-        val headKey = (top?.toString() ?: "") + serieHits.isNotEmpty()
-        LaunchedEffect(headKey) { if (resultsState.firstVisibleItemIndex <= 2) resultsState.scrollToItem(0) }
+        var userScrolled by remember(q) { mutableStateOf(false) }
+        LaunchedEffect(resultsState) {
+            resultsState.interactionSource.interactions.collect {
+                if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
+            }
+        }
+        val headKey = listOf(top?.toString(), serieHits.isNotEmpty(), catBooks.isNotEmpty(), catAuthors.isNotEmpty(),
+            catPeople.isNotEmpty(), vsFailed, vsLoading).joinToString()
+        LaunchedEffect(headKey) { if (!userScrolled) resultsState.scrollToItem(0) }
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
             !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty() &&

@@ -140,7 +140,8 @@ object SearchVisits {
 internal fun tryChips(books: List<Audiobook>): List<String> {
     val authors = books.mapNotNull { it.author?.substringBefore(',')?.trim()?.takeIf { a -> a.length > 2 } }
         .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(6).map { it.key }
-    val genres = books.flatMap { it.genres }.filter { it.length > 2 }
+    // Tester 2.0.1 P3: anglické štítky z metadat (Audiobook, Pop, Speech…) nejsou žánry k hledání
+    val genres = books.flatMap { it.genres }.filter { it.length > 2 && it.lowercase() !in NOT_GENRES }
         .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).map { it.key }
     return (authors + genres).distinct()
 }
@@ -216,3 +217,6 @@ private fun visitKindLabel(kind: String) = when (kind) {
     SearchVisit.SERIE -> "Série"
     else -> null
 }
+
+private val NOT_GENRES = setOf("audiobook", "audiobooks", "audiokniha", "audioknihy", "pop", "speech", "spoken word",
+    "spoken", "podcast", "books", "book", "fiction", "nonfiction", "non-fiction", "music", "other", "general", "unknown")

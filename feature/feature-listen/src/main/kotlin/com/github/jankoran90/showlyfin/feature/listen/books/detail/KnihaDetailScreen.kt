@@ -168,12 +168,12 @@ fun KnihaDetailScreen(
                         modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, top = Spacing.m),
                     )
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        // Tester 2.0.1 P3: čip s 0 verzemi pryč (zašedlé „Dramatizace 0“ jen překáželo)
                         listOf(false, true).forEach { drama ->
                             val n = otherVersions.count { (it.druh == KnihaDruh.DRAMA) == drama }
-                            FilterChip(
+                            if (n > 0) FilterChip(
                                 selected = shownDrama == drama,
                                 onClick = { tab = drama },
-                                enabled = n > 0,
                                 label = { Text("${druhLabel(if (drama) KnihaDruh.DRAMA else KnihaDruh.AUDIO)} $n") },
                             )
                         }
