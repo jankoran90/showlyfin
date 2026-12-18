@@ -8,6 +8,8 @@ import com.github.jankoran90.showlyfin.feature.listen.stats.ListenStat
  * na hraně velikosti). Díl se počítá pod svůj pořad (`show:<id>`), kniha pod sebe (`book:<id>`).
  */
 internal fun AudiobookPlayerConnection.listenItemNow(): ListenItem? {
+    // Tester 2.0.4: Matyho poslech (kniha pod jeho účtem) nepatří do statistik dospělého profilu.
+    if (playingAsKid) return null
     val st = _state.value
     val ep = currentEpisode
     if (ep != null) {
