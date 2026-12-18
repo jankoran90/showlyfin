@@ -93,6 +93,11 @@ fun AudiobookPlayerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    // Revize (Codex+Claude): chyba Matyho účtu musí být vidět i v přehrávači (Domů/Knihy tu nejsou ve stromu).
+    val kidCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.kidNotice.collect { android.widget.Toast.makeText(kidCtx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
 
     // itemId != null = otevřeno z detailu (spustit knihu / epizodu); null = expand z mini-playeru (už hraje).
     // Jen při PRVNÍM vstupu: návrat Zpět na tento krok (stav kroku drží SaveableStateProvider) nebo otočení
