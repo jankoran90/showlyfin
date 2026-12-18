@@ -107,6 +107,10 @@ fun KnihyScreen(
         defaults = mapOf(KnihyKeys.GROUP to KnihyGroup.SERIE.label),
         defaultSort = LibraryPrefs.sort(ctx).name,
     )
+    // F8 / KO1: přišlo z „›“ police Pokračovat děti → rovnou Matyho obsah.
+    LaunchedEffect(Unit) {
+        if (KnihyOpenRequest.maty) { KnihyOpenRequest.maty = false; bar.set(KnihyKeys.MATY, TOGGLE_ON) }
+    }
     val maty = bar.value(KnihyKeys.MATY) == TOGGLE_ON
     LaunchedEffect(maty) { if (maty) knihyVm.loadMaty() }
 

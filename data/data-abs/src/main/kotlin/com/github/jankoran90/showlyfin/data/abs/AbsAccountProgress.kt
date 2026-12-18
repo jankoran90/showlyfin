@@ -2,8 +2,11 @@ package com.github.jankoran90.showlyfin.data.abs
 
 import com.github.jankoran90.showlyfin.core.domain.AbsCreds
 import com.github.jankoran90.showlyfin.data.abs.api.AbsService
+import com.github.jankoran90.showlyfin.data.abs.model.AbsDeviceInfo
 import com.github.jankoran90.showlyfin.data.abs.model.AbsLoginRequest
 import com.github.jankoran90.showlyfin.data.abs.model.AbsMediaProgress
+import com.github.jankoran90.showlyfin.data.abs.model.AbsPlayRequest
+import com.github.jankoran90.showlyfin.data.abs.model.AbsPlayback
 import retrofit2.HttpException
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
@@ -23,6 +26,50 @@ class AbsAccountProgress @Inject constructor(
 ) {
     /** username (malá písmena) → čerstvý token z přihlášení v téhle běžící appce. */
     private val freshTokens = ConcurrentHashMap<String, String>()
+    /** id play session → token účtu, který ji otevřel (sync/close musí jít stejným účtem). */
+    private val sessionTokens = ConcurrentHashMap<String, String>()
+
+    /** Token cizího účtu pro session [sessionId]; null = session dospělého (běžný token). */
+    fun sessionToken(sessionId: String): String? = sessionTokens[sessionId]
+
+    /**
+     * F8 krok 2 — otevře play session audioknihy POD ÚČTEM [creds] (Matyho): začne od jeho pozice
+     * a přehrávač pak synchronizuje průběh jemu (přes [sessionToken]). null = nejde (offline,
+     * špatné přihlášení) — volající rozhodne o náhradě, nikdy tiše nespustí účet dospělého.
+     */
+    suspend fun startPlaybackAs(itemId: String, creds: AbsCreds): AbsPlayback? {
+        val base = baseOf(creds) ?: return null
+        val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = prefs.deviceId))
+        val url = "$base/api/items/$itemId/play"
+        var used: String? = null
+        suspend fun attempt(token: String): AbsPlayback {
+            used = token
+            return service.playAs(url, "Bearer $token", req).toPlayback(base, token, coverUrl(base, itemId, token))
+        }
+        val cached = tokenOf(creds)
+        val pb = runCatching { cached?.let { attempt(it) } }
+            .getOrElse { e ->
+                if (e !is HttpException || e.code() != 401) {
+                    Timber.w(e, "[Maty] přehrání pod účtem %s selhalo", creds.username)
+                    return null
+                }
+                null
+            }
+            ?: relogin(base, creds)?.let { fresh ->
+                runCatching { attempt(fresh) }.onFailure { Timber.w(it, "[Maty] přehrání po přihlášení") }.getOrNull()
+            }
+            ?: return null
+        used?.let { sessionTokens[pb.sessionId] = it }
+        return pb
+    }
+
+    private fun baseOf(creds: AbsCreds): String? =
+        creds.url.ifBlank { prefs.baseUrl }.trimEnd('/').takeIf { it.isNotBlank() }
+
+    private fun tokenOf(creds: AbsCreds): String? =
+        freshTokens[creds.username.lowercase()] ?: creds.token?.takeIf { it.isNotBlank() && !it.startsWith("enc:") }
+
+    private fun coverUrl(base: String, itemId: String, token: String) = "$base/api/items/$itemId/cover?token=$token"
 
     /** Účet je ten, pod kterým je appka přihlášená → jeho průběh už nese běžný seznam knih. */
     fun isActiveAccount(creds: AbsCreds): Boolean =
@@ -33,9 +80,8 @@ class AbsAccountProgress @Inject constructor(
      * null = nejde přečíst (offline, špatné heslo, chybí přihlášení) — volající nechá poslední známý stav.
      */
     suspend fun bookProgress(creds: AbsCreds): Map<String, AbsMediaProgress>? {
-        val base = creds.url.ifBlank { prefs.baseUrl }.trimEnd('/').takeIf { it.isNotBlank() } ?: return null
-        val key = creds.username.lowercase()
-        val token = freshTokens[key] ?: creds.token?.takeIf { it.isNotBlank() && !it.startsWith("enc:") }
+        val base = baseOf(creds) ?: return null
+        val token = tokenOf(creds)
         val me = runCatching { token?.let { service.getMeAs("$base/api/me", "Bearer $it") } }
             .getOrElse { e ->
                 if (e !is HttpException || e.code() != 401) {

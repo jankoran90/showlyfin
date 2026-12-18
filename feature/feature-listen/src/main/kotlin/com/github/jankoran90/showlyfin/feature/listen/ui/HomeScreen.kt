@@ -213,8 +213,8 @@ fun HomeScreen(
                             playingKey = rows.playingKey(playerState),
                             // Oblíbené díly nemají vlastní seznam (celé jsou ve Frontě) → bez „celý seznam“.
                             onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
-                            onPlay = { rows.play(it) },
-                            actionsFor = { rows.actionsFor(it, onOpenBook, onOpenSourceEpisode) },
+                            onPlay = { rows.play(it, row) },
+                            actionsFor = { rows.actionsFor(it, onOpenBook, onOpenSourceEpisode, row) },
                             asList = row == HomeRow.NEW_EPISODES && rows.newAsList,
                             listCount = rows.listCount,
                         )

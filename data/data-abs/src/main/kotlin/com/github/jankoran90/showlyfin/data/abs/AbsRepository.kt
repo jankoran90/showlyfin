@@ -15,7 +15,6 @@ import com.github.jankoran90.showlyfin.data.abs.model.AbsSyncRequest
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.abs.model.AudiobookDetail
 import com.github.jankoran90.showlyfin.data.abs.model.AbsPlayback
-import com.github.jankoran90.showlyfin.data.abs.model.AbsAudioTrack
 import com.github.jankoran90.showlyfin.data.abs.model.AbsTrack
 import com.github.jankoran90.showlyfin.data.abs.model.AbsPodcastFeedRequest
 import com.github.jankoran90.showlyfin.data.abs.model.Chapter
@@ -40,6 +39,7 @@ import javax.inject.Singleton
 class AbsRepository @Inject constructor(
     private val service: AbsService,
     private val prefs: AbsPreferences,
+    private val accounts: AbsAccountProgress,
 ) {
     val isConfigured: Boolean get() = prefs.isConfigured
     val baseUrl: String get() = prefs.baseUrl
@@ -479,61 +479,16 @@ class AbsRepository @Inject constructor(
     /** Otevře ABS play session a vrátí streamovatelnou URL + uloženou pozici. */
     suspend fun startPlayback(itemId: String): AbsPlayback {
         val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = prefs.deviceId))
-        val s = service.play(api("/api/items/$itemId/play"), bearer(), req)
-        // ABS audioknihy bývají rozdělené na víc souborů — bereme VŠECHNY a poskládáme za sebe.
-        // currentTime, kapitoly i startOffset jsou v čase CELÉ knihy.
-        val tracks = s.audioTracks
-            .sortedBy { it.startOffset ?: it.index?.toDouble() ?: 0.0 }
-            .mapIndexedNotNull { i, t ->
-                val rel = t.contentUrl ?: return@mapIndexedNotNull null
-                AbsTrack(
-                    index = t.index ?: i,
-                    url = "${prefs.baseUrl}$rel?token=${prefs.token}",
-                    startOffsetSec = t.startOffset ?: 0.0,
-                    durationSec = t.duration ?: 0.0,
-                )
-            }
-        require(tracks.isNotEmpty()) { "Audiokniha nemá audio stopu." }
-        val parsedChapters = s.chapters.map { Chapter(it.id, it.title ?: "Kapitola ${it.id + 1}", it.start, it.end) }
-        // Fallback jako v detailu: bez embedded kapitol → každý soubor = kapitola (název části + navigace).
-        val chapters = parsedChapters.ifEmpty { chaptersFromTracks(s.audioTracks) }
-        return AbsPlayback(
-            sessionId = s.id,
-            title = s.displayTitle ?: "",
-            author = s.displayAuthor,
-            coverUrl = coverUrl(itemId),
-            tracks = tracks,
-            startPositionSec = s.currentTime ?: 0.0,
-            durationSec = s.duration ?: tracks.sumOf { it.durationSec },
-            chapters = chapters,
-        )
-    }
-
-    /**
-     * Syntetizuje kapitoly ze seznamu audio souborů — pro knihy BEZ embedded kapitol rozdělené na víc
-     * souborů. Každý soubor = kapitola (název = title souboru, jinak „Část N"). Jeden soubor → prázdné
-     * (jedna „kapitola" = celá kniha nedává smysl).
-     */
-    private fun chaptersFromTracks(tracks: List<AbsAudioTrack>): List<Chapter> {
-        if (tracks.size < 2) return emptyList()
-        return tracks
-            .sortedBy { it.startOffset ?: it.index?.toDouble() ?: 0.0 }
-            .mapIndexed { i, t ->
-                val start = t.startOffset ?: 0.0
-                Chapter(
-                    index = t.index ?: i,
-                    title = t.title?.takeIf { it.isNotBlank() } ?: "Část ${i + 1}",
-                    startSec = start,
-                    endSec = start + (t.duration ?: 0.0),
-                )
-            }
+        return service.play(api("/api/items/$itemId/play"), bearer(), req).toPlayback(prefs.baseUrl, prefs.token, coverUrl(itemId))
     }
 
     /** Periodický sync pozice na server (drží Continue Listening). */
     suspend fun syncProgress(sessionId: String, currentTimeSec: Double, listenedSec: Double, durationSec: Double) {
         runCatching {
+            // F8: session otevřená Matyho účtem se synchronizuje jeho tokenem (bez reloginu dospělého).
+            val foreign = accounts.sessionToken(sessionId)
             service.syncProgress(
-                api("/api/session/$sessionId/sync"), bearer(),
+                api("/api/session/$sessionId/sync"), foreign?.let { "Bearer $it" } ?: bearer(), foreign?.let { "1" },
                 AbsSyncRequest(currentTime = currentTimeSec, timeListening = listenedSec, duration = durationSec),
             )
         }.onFailure { Timber.w(it, "[ABS] sync selhal") }
@@ -542,8 +497,9 @@ class AbsRepository @Inject constructor(
     /** Zavře session (na pauze/odchodu) — uloží finální pozici. */
     suspend fun closeSession(sessionId: String, currentTimeSec: Double, listenedSec: Double, durationSec: Double) {
         runCatching {
+            val foreign = accounts.sessionToken(sessionId)
             service.closeSession(
-                api("/api/session/$sessionId/close"), bearer(),
+                api("/api/session/$sessionId/close"), foreign?.let { "Bearer $it" } ?: bearer(), foreign?.let { "1" },
                 AbsSyncRequest(currentTime = currentTimeSec, timeListening = listenedSec, duration = durationSec),
             )
         }.onFailure { Timber.w(it, "[ABS] close selhal") }

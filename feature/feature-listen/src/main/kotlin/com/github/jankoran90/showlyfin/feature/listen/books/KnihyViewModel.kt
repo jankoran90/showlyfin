@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
-import com.github.jankoran90.showlyfin.core.domain.AbsCreds
 import com.github.jankoran90.showlyfin.data.abs.AbsAccountProgress
 import com.github.jankoran90.showlyfin.data.abs.AbsRepository
 import com.github.jankoran90.showlyfin.data.abs.model.AbsMediaProgress
@@ -27,12 +26,21 @@ import javax.inject.Inject
  * a polici Pokračovat děti na Domů. Načítá se až při potřebě. F8: průběh je MATYHO (jeho vlastní ABS účet
  * z profilu Děti), ne dospělého; [refreshMatyProgress] ho obnovuje, dokud je Domů vidět.
  */
+/**
+ * F8 / KO1: „›“ u police Pokračovat děti otevře Knihy rovnou s čipem Maty (celý Matyho obsah).
+ * Jednorázový požadavek přes přepnutí sekce; Knihy ho při zobrazení spotřebují.
+ */
+object KnihyOpenRequest {
+    @Volatile var maty: Boolean = false
+}
+
 @HiltViewModel
 class KnihyViewModel @Inject constructor(
     private val repo: AbsRepository,
     private val profiles: ProfileRepository,
     private val knihyDb: KnihyDbRepository,
     private val accountProgress: AbsAccountProgress,
+    private val kidAccount: KidAbsAccount,
 ) : ViewModel() {
     /** Knihy z Matyho knihoven (průběh dospělého) — základ, přes který se kreslí Matyho průběh. */
     private var matyBase: List<Audiobook> = emptyList()
@@ -56,9 +64,9 @@ class KnihyViewModel @Inject constructor(
         _matyLoading.value = true
         viewModelScope.launch {
             try {
-                val kids = profiles.getAll().filterNot { it.isAdmin }.map { ProfileConfig.fromJson(it.configJson) }
+                val kids = kidAccount.kidConfigs()
                 val ids = kids.flatMap { it.absLibraryWhitelist.orEmpty() }.distinct()
-                val creds = matyCreds(kids)
+                val creds = kidAccount.credsOf(kids)
                 matyOwnAccount = creds != null
                 val progress = async { creds?.let { accountProgress.bookProgress(it) } }
                 // Jedna nedostupná knihovna nesmí shodit ostatní (revize vzor reloadBooksQuietly).
@@ -80,18 +88,12 @@ class KnihyViewModel @Inject constructor(
     fun refreshMatyProgress() {
         if (_matyLoading.value || progressJob?.isActive == true || matyBase.isEmpty()) return
         progressJob = viewModelScope.launch {
-            val kids = profiles.getAll().filterNot { it.isAdmin }.map { ProfileConfig.fromJson(it.configJson) }
-            val fresh = matyCreds(kids)?.let { accountProgress.bookProgress(it) } ?: return@launch
+            val fresh = kidAccount.creds()?.let { accountProgress.bookProgress(it) } ?: return@launch
             if (fresh == matyProgress) return@launch
             matyProgress = fresh
             publishMaty()
         }
     }
-
-    /** Vlastní ABS účet dětského profilu; null = Děti sdílí účet přihlášeného (průběh už sedí). */
-    private fun matyCreds(kids: List<ProfileConfig>): AbsCreds? =
-        kids.mapNotNull { it.credentials.abs }
-            .firstOrNull { it.username.isNotBlank() && !accountProgress.isActiveAccount(it) }
 
     private fun publishMaty() {
         if (!matyOwnAccount) { _matyBooks.value = matyBase; return }

@@ -46,6 +46,8 @@ class AudiobookPlayerViewModel @Inject constructor(
     private val downloadManager: EpisodeDownloadManager,
     private val audiobookDownloads: AudiobookDownloadManager,
     private val absPrefs: com.github.jankoran90.showlyfin.data.abs.AbsPreferences,
+    private val accounts: com.github.jankoran90.showlyfin.data.abs.AbsAccountProgress,
+    private val kidAccount: com.github.jankoran90.showlyfin.feature.listen.books.KidAbsAccount,
     // ADAPT (2026-09-04, user screenshot „chybí mi tam přepínač na verzi audio/video přímo ve
     // frontě... v tu chvíli zůstane čas poslechu jak je při přepínání"): přepnutí AUDIO→VIDEO
     // uprostřed poslechu, se zachováním pozice.
@@ -161,8 +163,21 @@ class AudiobookPlayerViewModel @Inject constructor(
      * (single track, bez kapitol). [startSec] != null = skok na začátek vybrané kapitoly.
      * Pokud už totéž hraje (Activity-scoped VM), kapitolu řešíme přímým seekem bez restartu.
      */
-    fun open(itemId: String, fromStart: Boolean, startSec: Double? = null, episodeId: String? = null) {
-        val key = if (episodeId != null) "$itemId/$episodeId" else itemId
+    /**
+     * [asKid] (F8, police Pokračovat děti): audiokniha poběží pod Matyho ABS účtem — od jeho pozice
+     * a průběh se ukládá jemu. Nejde-li jeho session otevřít (offline), hraje se běžně od
+     * [kidFallbackSec] (jeho poslední známé pozice), ne od pozice dospělého.
+     */
+    fun open(
+        itemId: String,
+        fromStart: Boolean,
+        startSec: Double? = null,
+        episodeId: String? = null,
+        asKid: Boolean = false,
+        kidFallbackSec: Double? = null,
+    ) {
+        val kid = asKid && episodeId == null
+        val key = (if (kid) "kid:" else "") + if (episodeId != null) "$itemId/$episodeId" else itemId
         // Early-return (seek místo restartu) SMÍ nastat jen když connection SKUTEČNĚ hraje právě tuhle
         // položku. Dřív stačilo `openedFor == key`, jenže `openedFor` se nemění, když přehrávání převezme
         // jiná cesta než open() — offline podcast (playDirectEpisode), fronta, widget, auto-advance.
@@ -184,7 +199,11 @@ class AudiobookPlayerViewModel @Inject constructor(
         }
         openedFor = key
         viewModelScope.launch {
+            // Matyho session; null = sdílený účet nebo nejde → běžná cesta níž (u kid s jeho pozicí).
+            val kidPb = if (kid) kidAccount.creds()?.let { accounts.startPlaybackAs(itemId, it) } else null
+            val start = if (kid && kidPb == null && !fromStart) startSec ?: kidFallbackSec else startSec
             runCatching {
+                if (kidPb != null) return@runCatching kidPb
                 // Index stažených čteme JEDNOU do val (dřív se volalo 2× — guard + !! — a souběžná
                 // změna indexu mezi voláními mohla hodit NPE → tiché selhání přehrávání v runCatching).
                 val offlineBook = if (episodeId == null) audiobookDownloads.offlineAudiobookPlayback(itemId) else null
@@ -227,7 +246,7 @@ class AudiobookPlayerViewModel @Inject constructor(
                     val ep = if (episodeId != null) {
                         QueuedEpisode(itemId, episodeId, pb.title, pb.coverUrl)
                     } else null
-                    connection.playBook(pb, fromStart, startSec, ep, itemId)
+                    connection.playBook(pb, fromStart, start, ep, itemId)
                 }
                 .onFailure {
                     Timber.w(it, "[Listen] startPlayback selhal")

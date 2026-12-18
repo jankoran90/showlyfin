@@ -262,10 +262,13 @@ class HomeRowsState(
         else -> s.currentItemId?.let { "book:$it" }
     }
 
-    fun play(item: HomeRowItem) {
+    fun play(item: HomeRowItem, row: HomeRow? = null) {
         when (item) {
             is HomeRowItem.Episode -> timelineVm?.play(item.item)
-            is HomeRowItem.Book -> playerVm.open(item.book.id, fromStart = false)
+            // F8: z police Pokračovat děti pod Matyho účtem (od jeho místa, průběh jemu).
+            is HomeRowItem.Book -> if (row == HomeRow.MATY) {
+                playerVm.open(item.book.id, fromStart = false, asKid = true, kidFallbackSec = item.book.currentTimeSec)
+            } else playerVm.open(item.book.id, fromStart = false)
             is HomeRowItem.Favorite -> playerVm.playQueued(item.episode)
         }
     }
@@ -274,6 +277,7 @@ class HomeRowsState(
         item: HomeRowItem,
         onOpenBook: (String) -> Unit,
         onOpenSourceEpisode: (String, String, String, String) -> Unit,
+        row: HomeRow? = null,
     ): List<ListenEpisodeAction> = when (item) {
         is HomeRowItem.Episode -> {
             val t = item.item
@@ -284,7 +288,7 @@ class HomeRowsState(
                 onOpenShow = { onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key) },
             )
         }
-        is HomeRowItem.Book -> bookRowActions(onPlay = { play(item) }, onOpen = { onOpenBook(item.book.id) })
+        is HomeRowItem.Book -> bookRowActions(onPlay = { play(item, row) }, onOpen = { onOpenBook(item.book.id) })
         is HomeRowItem.Favorite -> listOf(
             ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát", onClick = { play(item) }),
             ListenEpisodeAction(Icons.Rounded.HeartBroken, "Odebrat z oblíbených", onClick = { playerVm.removeFavorite(item.episode.episodeId) }),

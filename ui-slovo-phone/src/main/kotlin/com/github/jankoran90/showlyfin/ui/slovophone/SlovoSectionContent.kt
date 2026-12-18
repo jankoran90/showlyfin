@@ -120,6 +120,7 @@ internal fun SlovoSectionContent(
                 showRows = true,
                 // Celý seznam řady: díly → Podcasty, knihy → Knihy.
                 onShowAllRow = { row ->
+                    if (row == HomeRow.MATY) com.github.jankoran90.showlyfin.feature.listen.books.KnihyOpenRequest.maty = true
                     onSelectSection(if (row == HomeRow.NEW_EPISODES || row == HomeRow.SHORT) SlovoSection.PORADY else SlovoSection.KNIHOVNA)
                 },
             )

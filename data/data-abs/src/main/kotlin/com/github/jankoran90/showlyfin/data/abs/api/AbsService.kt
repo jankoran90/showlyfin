@@ -64,11 +64,27 @@ interface AbsService {
     @POST
     suspend fun play(@Url url: String, @Header("Authorization") bearer: String, @Body request: AbsPlayRequest): AbsPlaySession
 
+    /** [noRelogin] ≠ null = session cizího účtu (F8), interceptor po 401 nepřihlašuje dospělého. */
     @POST
-    suspend fun syncProgress(@Url url: String, @Header("Authorization") bearer: String, @Body request: AbsSyncRequest): Response<ResponseBody>
+    suspend fun syncProgress(
+        @Url url: String,
+        @Header("Authorization") bearer: String,
+        @Header(NO_RELOGIN) noRelogin: String?,
+        @Body request: AbsSyncRequest,
+    ): Response<ResponseBody>
 
     @POST
-    suspend fun closeSession(@Url url: String, @Header("Authorization") bearer: String, @Body request: AbsSyncRequest): Response<ResponseBody>
+    suspend fun closeSession(
+        @Url url: String,
+        @Header("Authorization") bearer: String,
+        @Header(NO_RELOGIN) noRelogin: String?,
+        @Body request: AbsSyncRequest,
+    ): Response<ResponseBody>
+
+    /** F8 — play session pod Matyho účtem (bez reloginu dospělého). */
+    @POST
+    @Headers("$NO_RELOGIN: 1")
+    suspend fun playAs(@Url url: String, @Header("Authorization") bearer: String, @Body request: AbsPlayRequest): AbsPlaySession
 
     /** Označení epizody/položky přehráno/nepřehráno: PATCH /api/me/progress/{itemId}[/{episodeId}]. */
     @PATCH
