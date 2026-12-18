@@ -329,6 +329,8 @@ internal fun SlovoDetail(
             library = library,
             onBack = onPop,
             onOpenBook = { onPush(SlovoDetailEntry.Kniha(it)) },
+            // Katalog #20 AU1: nedostupná kniha → nahrávka z fóra ▶ = celá jako kniha s kapitolami a rovnou hraje.
+            onPlayForum = { r -> onPush(SlovoDetailEntry.RssPodcast(r.id, r.title, asBook = true, autoPlay = true)) },
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.Browse -> SpokenBrowsePage(

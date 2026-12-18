@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,18 +154,29 @@ internal fun InlineQueueList(
                 val isCur = q.episodeId == currentEpisodeId
                 val isDragging = q.episodeId == draggingId
                 val accent = MaterialTheme.colorScheme.primary
+                val actionFor: (SwipeToDismissBoxValue) -> Int = { v ->
+                    when (v) {
+                        SwipeToDismissBoxValue.EndToStart -> swipeLeft
+                        SwipeToDismissBoxValue.StartToEnd -> swipeRight
+                        else -> 0
+                    }
+                }
                 val dismissState = rememberSwipeToDismissBoxState(
                     positionalThreshold = { it * swipeReach },
-                    confirmValueChange = { v ->
-                        val action = when (v) {
-                            SwipeToDismissBoxValue.EndToStart -> swipeLeft
-                            SwipeToDismissBoxValue.StartToEnd -> swipeRight
-                            else -> 0
-                        }
-                        if (action != 0) onSwipe(q, action)
-                        action == 1 // jen „odebrat" nechá položku odjet; ostatní se vrátí na místo
-                    },
+                    confirmValueChange = { v -> v == SwipeToDismissBoxValue.Settled || actionFor(v) != 0 },
                 )
+                // User 2026-12-18 21:30 („swipe nefunguje“, řádek zaseklý v půlce s Odebrat): odmítnutá změna stavu
+                // v confirmValueChange nechá M3 řádek viset uprostřed. Proto stav vždy přijmout, akci provést tady
+                // a řádek vrátit — po skutečném odebrání zmizí z kompozice dřív, než se vrátí.
+                val swipedQ by rememberUpdatedState(q)
+                LaunchedEffect(dismissState.currentValue) {
+                    val v = dismissState.currentValue
+                    if (v != SwipeToDismissBoxValue.Settled) {
+                        actionFor(v).takeIf { it != 0 }?.let { onSwipe(swipedQ, it) }
+                        kotlinx.coroutines.delay(300)
+                        dismissState.reset()
+                    }
+                }
                 SwipeToDismissBox(
                     state = dismissState,
                     enableDismissFromStartToEnd = swipeRight != 0,
@@ -179,7 +191,9 @@ internal fun InlineQueueList(
                             .fillMaxWidth()
                             .background(
                                 when {
-                                    isCur -> accent.copy(alpha = 0.16f)
+                                    // Hrající řádek během tažení neprůhledně, jinak by jím prosvítalo pozadí akce (snímek 21:30).
+                                    isCur && dismissState.dismissDirection == SwipeToDismissBoxValue.Settled && !isDragging -> accent.copy(alpha = 0.16f)
+                                    isCur -> accent.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.background)
                                     // Průhledný řádek, ať barva z obalu v přehrávači projde až dolů (user 2026-11-21 21:02);
                                     // plné pozadí jen během tažení do strany, aby nebylo vidět barevné pozadí akce.
                                     dismissState.dismissDirection == SwipeToDismissBoxValue.Settled && !isDragging -> Color.Transparent

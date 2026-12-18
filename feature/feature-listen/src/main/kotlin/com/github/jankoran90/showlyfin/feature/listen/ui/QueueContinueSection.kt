@@ -23,6 +23,9 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,17 +62,28 @@ internal fun LazyListScope.continueSection(
         val left = swipeLeft.takeIf { it.appliesTo(item) } ?: ContinueSwipe.OFF
         val right = swipeRight.takeIf { it.appliesTo(item) } ?: ContinueSwipe.OFF
         val reach = QueuePrefs.swipeReach(LocalContext.current)
+        val actionFor: (SwipeToDismissBoxValue) -> ContinueSwipe = { v ->
+            when (v) {
+                SwipeToDismissBoxValue.StartToEnd -> right
+                SwipeToDismissBoxValue.EndToStart -> left
+                else -> ContinueSwipe.OFF
+            }
+        }
         val state = rememberSwipeToDismissBoxState(
             positionalThreshold = { it * reach },
-            confirmValueChange = { v ->
-                when (v) {
-                    SwipeToDismissBoxValue.StartToEnd -> if (right != ContinueSwipe.OFF) onSwipe(item, right)
-                    SwipeToDismissBoxValue.EndToStart -> if (left != ContinueSwipe.OFF) onSwipe(item, left)
-                    else -> Unit
-                }
-                false // položka se vždy vrátí; zmizí až po skutečné akci (fronta / ukončení)
-            },
+            confirmValueChange = { v -> v == SwipeToDismissBoxValue.Settled || actionFor(v) != ContinueSwipe.OFF },
         )
+        // User 2026-12-18 21:30: odmítnutý stav (false) nechá M3 řádek viset v půlce → přijmout, provést, vrátit.
+        // Položka se vždy vrátí; zmizí až po skutečné akci (fronta / ukončení).
+        val swiped by rememberUpdatedState(item)
+        LaunchedEffect(state.currentValue) {
+            val v = state.currentValue
+            if (v != SwipeToDismissBoxValue.Settled) {
+                actionFor(v).takeIf { it != ContinueSwipe.OFF }?.let { onSwipe(swiped, it) }
+                kotlinx.coroutines.delay(300)
+                state.reset()
+            }
+        }
         SwipeToDismissBox(
             state = state,
             enableDismissFromStartToEnd = right != ContinueSwipe.OFF,

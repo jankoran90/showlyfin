@@ -30,10 +30,15 @@ internal sealed interface HomeEntry {
 }
 
 /** [items] jsou seřazené od nejnovějšího poslechu → pořadí skupin = jejich nejnovější položka. */
-internal fun groupHomeItems(items: List<ContinueItem>, enabled: Boolean): List<HomeEntry> {
+internal fun groupHomeItems(
+    items: List<ContinueItem>,
+    enabled: Boolean,
+    /** Sledované zdroje „typ:ref“ ([HomeViewModel.followedSourceKeys]); nesledovaný YouTube kanál se nesdružuje. */
+    followedSources: Set<String> = emptySet(),
+): List<HomeEntry> {
     if (!enabled) return items.map { HomeEntry.Single(it) }
     val buckets = LinkedHashMap<String, MutableList<ContinueItem>>()
-    items.forEach { buckets.getOrPut(groupKeyOf(it) ?: "single:${continueItemKey(it)}") { mutableListOf() } += it }
+    items.forEach { buckets.getOrPut(groupKeyOf(it, followedSources) ?: "single:${continueItemKey(it)}") { mutableListOf() } += it }
     return buckets.map { (key, list) ->
         // User 2026-11-19 17:35: série knih / pořad se rozbalí i s jednou rozposlouchanou položkou (zbytek série).
         if (key.startsWith("single:")) return@map HomeEntry.Single(list.first())
@@ -59,11 +64,15 @@ internal fun groupHomeItems(items: List<ContinueItem>, enabled: Boolean): List<H
     }
 }
 
-private fun groupKeyOf(item: ContinueItem): String? = when (item) {
+private fun groupKeyOf(item: ContinueItem, followedSources: Set<String>): String? = when (item) {
     // Revize: stejný název série v jiné knihovně = jiná série (nesloučit).
     is ContinueItem.Book -> seriesBase(item.book.seriesName)?.lowercase()?.let { "series:${item.book.libraryId}:$it" }
     // Starší YouTube díl bez zdroje (sourceRef "") nesdružovat — nevím, ke kterému pořadu patří.
-    is ContinueItem.Episode -> item.sourceRef.takeIf { it.isNotBlank() }?.let { "show:${item.sourceType}:$it" }
+    // User 2026-12-18 21:31–21:34 (Pod cylindrem, Bookmarkcz): video z NESLEDOVANÉHO YouTube kanálu není díl
+    // pořadu — kanál nahrává různé knihy, skupina by tvrdila „série“ a rozbalení ukázalo celý kanál.
+    is ContinueItem.Episode -> item.sourceRef.takeIf { it.isNotBlank() }
+        ?.takeUnless { item.sourceType == "youtube" && "${item.sourceType}:$it" !in followedSources }
+        ?.let { "show:${item.sourceType}:$it" }
 }
 
 /** „Správná pětka #4" → „Správná pětka"; prázdná série = null. */

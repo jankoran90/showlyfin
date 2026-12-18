@@ -151,6 +151,16 @@ class HomeViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
+    /**
+     * User 2026-12-18 21:31 („Pod cylindrem… asi nemá být série, je to nějaký playlist, nejde vymazat“): sledované
+     * zdroje („typ:ref“). Rozposlouchaná videa NESLEDOVANÉHO YouTube kanálu se na Domů neseskupují — kanál není
+     * pořad, „Všechny díly“ by ukázaly celý kanál (desítky nesouvisejících videí).
+     */
+    val followedSourceKeys: StateFlow<Set<String>> =
+        sourcesRepo.sources
+            .map { list -> list.map { "${it.type}:${it.ref}" }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     fun isSourceSharedWith(keys: Set<String>, target: ProfileEntity): Boolean {
         val cfg = ProfileConfig.fromJson(target.configJson)
         return keys.any { it in cfg.sharedSourceKeys }

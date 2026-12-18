@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import com.github.jankoran90.showlyfin.feature.listen.HomeLayout
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.github.jankoran90.showlyfin.feature.listen.HomeGroupViewModel
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
@@ -77,8 +78,18 @@ fun HomeScreen(
     var shareEpisode by remember { mutableStateOf<HomeViewModel.ContinueItem.Episode?>(null) }
     var shareBook by remember { mutableStateOf<HomeViewModel.ContinueItem.Book?>(null) }
     // User 2026-11-19: rozposlouchané jednoho pořadu / série knih pod jednou hlavní kartou (Nastavení → Zobrazení Domů).
-    val entries = remember(items, layout.groupContinue) { groupHomeItems(items, layout.groupContinue) }
+    val followedSources by vm.followedSourceKeys.collectAsStateWithLifecycle()
+    val entries = remember(items, layout.groupContinue, followedSources) { groupHomeItems(items, layout.groupContinue, followedSources) }
     var expandedGroups by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // User 2026-12-18 21:32 („snaží se to zobrazovat přes sebe“): v řadě Pokračovat je rozbalená vždy jen JEDNA
+    // skupina (další ťuk ji vymění), stejné tlačítko ji zase sbalí.
+    val toggleGroup: (String) -> Unit = { key ->
+        expandedGroups = when {
+            key in expandedGroups -> expandedGroups - key
+            layout.continueRow -> setOf(key)
+            else -> expandedGroups + key
+        }
+    }
     val rows = rememberHomeRowsState(showRows, playerVm)
 
     Box(modifier.fillMaxSize()) {
@@ -156,9 +167,10 @@ fun HomeScreen(
                     entry is HomeEntry.Group && entry.items.size == 1 -> Column {
                         // Jedna rozposlouchaná ze série: běžná karta + „Celá série“ (rozbalí zbytek).
                         one(entry.latest)
-                        TextButton(onClick = { expandedGroups = expandedGroups + entry.key }) {
-                            Icon(Icons.Rounded.ExpandMore, contentDescription = null)
-                            Text(if (entry.isBooks) "Celá série" else "Všechny díly")
+                        val open = entry.key in expandedGroups
+                        TextButton(onClick = { toggleGroup(entry.key) }) {
+                            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
+                            Text(if (open) "Sbalit" else if (entry.isBooks) "Celá série" else "Všechny díly")
                         }
                     }
                     entry is HomeEntry.Group -> {
@@ -176,8 +188,16 @@ fun HomeScreen(
                             latestLoaded = latestLoaded,
                             playing = latestLoaded && playerState.isPlaying,
                             playerState = playerState,
-                            onToggle = {
-                                expandedGroups = if (expanded) expandedGroups - entry.key else expandedGroups + entry.key
+                            onToggle = { toggleGroup(entry.key) },
+                            // User 2026-12-18 21:31 („nejde vymazat z Pokračovat“): ✕ ukončí poslech všech dílů skupiny.
+                            onEndListening = {
+                                entry.items.forEach { gi ->
+                                    when (gi) {
+                                        is HomeViewModel.ContinueItem.Book -> vm.resetBookProgress(gi.book)
+                                        is HomeViewModel.ContinueItem.Episode -> vm.resetEpisodeProgress(gi)
+                                    }
+                                }
+                                expandedGroups = expandedGroups - entry.key
                             },
                             onPlayPause = {
                                 when {

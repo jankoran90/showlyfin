@@ -61,6 +61,8 @@ internal fun HomeGroupCard(
     playerState: PlayerState,
     onToggle: () -> Unit,
     onPlayPause: () -> Unit,
+    /** ✕ = ukončit poslech všech rozposlouchaných položek skupiny (zmizí z Pokračovat). */
+    onEndListening: (() -> Unit)? = null,
 ) {
     val count = group.items.size
     val countLine = "Rozposlouchané: " + if (group.isBooks) knihyCz(count) else dilyCz(count)
@@ -94,6 +96,7 @@ internal fun HomeGroupCard(
             isPlaying = latestLoaded,
             playing = playing,
             onPlayPause = onPlayPause,
+            onEndListening = onEndListening,
         )
         ExpandHint(expanded, onToggle)
     } else {
@@ -131,6 +134,13 @@ internal fun HomeGroupCard(
                         contentDescription = if (expanded) "Sbalit" else "Rozbalit",
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (onEndListening != null) {
+                    EndListeningButton(
+                        compact = true,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                        onConfirm = onEndListening,
                     )
                 }
                 FilledIconButton(
