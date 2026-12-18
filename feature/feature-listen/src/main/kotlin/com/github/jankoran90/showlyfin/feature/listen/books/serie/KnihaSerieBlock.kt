@@ -101,12 +101,13 @@ fun KnihaSerieBlock(
 internal fun seedOf(title: String, author: String?, book: Audiobook?): KnihaSeed =
     book?.let { KnihaSeed.of(it) } ?: KnihaSeed(title, author)
 
-/** Řádek série v Hledat › Série. */
+/** Řádek série v Hledat › Série (pod nadpisem „Série“ → název bez předpony, tester: „Série X“ dvakrát); s obalem. */
 @Composable
-fun SerieResultRow(serie: Serie, onClick: () -> Unit) {
+fun SerieResultRow(serie: Serie, cover: String?, onClick: () -> Unit) {
     com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaRow(
         model = com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaModel(
-            title = "Série ${serie.nazev}",
+            title = serie.nazev,
+            coverUrl = cover,
             subtitle = listOfNotNull(serie.autor, dilu(serie.pocet), "tvoje úprava".takeIf { serie.upraveno || serie.userSerie })
                 .joinToString(" · "),
             placeholder = androidx.compose.material.icons.Icons.Rounded.LibraryBooks,

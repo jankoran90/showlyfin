@@ -100,7 +100,8 @@ fun AutorScreen(
                         if (life.isNotBlank()) Text(life, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val a = st.books.sumOf { it.audio }
                         val d = st.books.sumOf { it.drama }
-                        Text(
+                        // Tester: než se knihy načtou, svítilo ~1 s „0 knih k poslechu“ → při načítání se nula neukáže (načítání ukazuje proužek níž)
+                        if (!st.loading || availableCount > 0) Text(
                             listOfNotNull(
                                 "${knih(availableCount)} k poslechu",
                                 st.books.size.takeIf { it > availableCount }?.let { "celkem ${knih(it)}" },
@@ -122,7 +123,7 @@ fun AutorScreen(
                         chips = listOf(FilterChipSpec(VSE, "I nedostupné", toggle = true, hideWhenEmpty = false)),
                         sorts = listOf(SortOption(SORT_YEAR, "Rok"), SortOption(SORT_TITLE, "Název")),
                         searchHint = "Hledat v knihách autora",
-                        count = shown.size,
+                        count = shown.size.takeIf { !st.loading || it > 0 },
                     )
                 }
                 if (st.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) }

@@ -52,7 +52,8 @@ import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
 import com.github.jankoran90.showlyfin.feature.listen.books.VerzeZdroj
-import com.github.jankoran90.showlyfin.feature.listen.books.popis
+import com.github.jankoran90.showlyfin.feature.listen.books.delkaLabel
+import com.github.jankoran90.showlyfin.feature.listen.books.peopleLabel
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieBlock
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieMenu
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieViewModel
@@ -114,6 +115,13 @@ fun KnihaDetailScreen(
     }
 
     val best = st.versions.firstOrNull()
+    // Přehrát u dílu série (user 2026-12-18): až hledání verzí doběhne, pustí doporučenou; jednou na ťuk (i po návratu).
+    LaunchedEffect(seed.autoPlay, st.searching, best?.key) {
+        if (seed.autoPlay != 0L && !st.searching && best != null && viewModel.autoPlayed != seed.autoPlay) {
+            viewModel.autoPlayed = seed.autoPlay
+            open(best, true)
+        }
+    }
     // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
     // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
     val otherVersions = if (st.versions.size > 1) st.versions else emptyList()
@@ -223,7 +231,8 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit)
                 }
                 Text(
                     // User 17:21 (Ignis fatuus): u Pustit vidět, jestli hraje audiokniha, nebo dramatizace
-                    listOf(if (best.druh == KnihaDruh.DRAMA) "Dramatizace" else "Audiokniha", best.popis(), best.zdroj.label)
+                    listOfNotNull(if (best.druh == KnihaDruh.DRAMA) "Dramatizace" else "Audiokniha", best.zdroj.label, best.year,
+                        best.durationSec?.let(::delkaLabel))
                         .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -232,6 +241,10 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit)
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // User 2026-12-18: kdo knihu čte, na vlastním řádku pod „Audiokniha · fórum“
+                best.peopleLabel()?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             searching -> {
                 Text("Hledám, kde je kniha k poslechu…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -262,7 +275,8 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
         )
         Column(Modifier.weight(1f).padding(start = Spacing.m)) {
             Text(
-                v.people ?: when (v.zdroj) {
+                // Kdo čte („namluvil …“ / „hrají …“); neuvádí-li to zdroj, název nahrávky
+                v.peopleLabel() ?: when (v.zdroj) {
                     VerzeZdroj.KNIHOVNA -> "Audiokniha z knihovny"
                     VerzeZdroj.FORUM -> v.forum?.title ?: "Nahrávka"
                     else -> v.work?.title ?: "Nahrávka"
@@ -278,7 +292,7 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
                 "úryvek".takeIf { !v.complete },
             )
             Text(
-                (listOf(v.year, v.durationSec?.let { com.github.jankoran90.showlyfin.feature.listen.books.delkaLabel(it) }, v.zdroj.label) + tags)
+                (listOf(v.year, v.durationSec?.let(::delkaLabel), v.zdroj.label) + tags)
                     .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (recommended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

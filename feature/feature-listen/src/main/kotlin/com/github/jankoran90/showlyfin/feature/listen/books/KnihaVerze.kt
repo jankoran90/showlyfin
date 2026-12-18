@@ -31,6 +31,8 @@ data class KnihaSeed(
     val year: Int? = null,
     /** FOLIANT F5: stálé ID knihy z Databáze knih (`dk-kniha:…`) — verze se stejným ID patří k ní bez hádání. */
     val knihaId: String? = null,
+    /** Otevřít a rovnou pustit doporučenou verzi (Přehrát u dílu série); čas ťuku, 0 = jen otevřít. */
+    val autoPlay: Long = 0L,
 ) {
     /** Druh, který user otevřel (dramatizace z Procházet → nejdřív dramatizace); null = neví se. */
     val druh: KnihaDruh?
@@ -233,12 +235,13 @@ fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
     )
 }
 
-/** „namluvil Vladimír Čech · 3 h 47“ — popisek pod Pustit (role čtenáře = Namluvil, user 13:58). */
-fun KnihaVerze.popis(): String = listOfNotNull(
-    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else if (it.contains(", ")) "namluvili " else "namluvil ") + shortPeople(it) },
-    year,
-    durationSec?.let(::delkaLabel),
-).joinToString(" · ")
+/**
+ * „namluvil Vladimír Čech“ / „hrají …“ — kdo nahrávku čte, pod Pustit i u každé verze (role čtenáře = Namluvil,
+ * user 13:58 a 2026-12-18); null = zdroj to neuvádí.
+ */
+fun KnihaVerze.peopleLabel(): String? = people?.let {
+    (if (druh == KnihaDruh.DRAMA) "hrají " else if (it.contains(", ")) "namluvili " else "namluvil ") + shortPeople(it)
+}
 
 /** Tester F4 (Boží trest): dlouhý výčet herců zabral 4 řádky → první tři a „a další“; celé obsazení je v kartě verze. */
 fun shortPeople(people: String, max: Int = 3): String {

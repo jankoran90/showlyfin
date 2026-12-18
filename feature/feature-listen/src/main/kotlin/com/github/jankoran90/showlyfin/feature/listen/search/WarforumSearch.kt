@@ -32,7 +32,8 @@ internal fun WarforumRow(rec: WfRecording, onOpen: () -> Unit, onAddToLibrary: (
         model = SlovoMediaModel(
             title = rec.title,
             subtitle = listOfNotNull(rec.author, rec.interpret?.let { "čte $it" }).joinToString(" · ").ifBlank { null },
-            coverUrl = rec.cover,
+            // Obal knihy z Databáze knih (jisté párování) má přednost před náhledem z příspěvku.
+            coverUrl = rec.bookCover ?: rec.cover,
             meta = listOfNotNull(
                 if (rec.kind == "dramatizace") "hra" else "audiokniha",
                 rec.duration, rec.year,

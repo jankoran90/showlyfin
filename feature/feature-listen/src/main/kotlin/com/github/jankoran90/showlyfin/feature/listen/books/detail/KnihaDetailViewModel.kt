@@ -58,6 +58,8 @@ class KnihaDetailViewModel @Inject constructor(
     private var seed: KnihaSeed? = null
     private val found = LinkedHashMap<String, KnihaVerze>()
     private var loadJob: kotlinx.coroutines.Job? = null
+    /** [KnihaSeed.autoPlay] už spuštěný (Přehrát u dílu série) — po návratu z přehrávače se znovu nepouští. */
+    var autoPlayed: Long = 0L
 
     fun load(seed: KnihaSeed, library: List<Audiobook>) {
         if (loaded == seed) {

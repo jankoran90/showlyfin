@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,6 +66,8 @@ fun SerieScreen(
     modifier: Modifier = Modifier,
     /** Proklik jména autora na jeho stránku (user 18:29 „ze série nejde proklik na autora“). */
     onOpenPerson: ((String, String) -> Unit)? = null,
+    /** Díl z knihovny: rovnou přehrát (user 2026-12-18 „u dostupného dílu přímo Přehrát“); null = jen otevřít. */
+    onPlayBook: ((itemId: String) -> Unit)? = null,
     viewModel: SerieViewModel = hiltViewModel(key = "serie-$id"),
 ) {
     val ctx = LocalContext.current
@@ -113,7 +116,8 @@ fun SerieScreen(
             LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
                 val own = s?.dily.orEmpty().map { it.inLibrary(s!!.nazev, library) }
                 item {
-                    val cover = own.firstNotNullOfOrNull { it?.coverUrl } ?: s?.dily?.firstNotNullOfOrNull { it.obal }
+                    // Obal prvního dílu, který obal má (z knihovny, jinak z Databáze knih / fóra), jinak obal série.
+                    val cover = s?.let { x -> x.dily.indices.firstNotNullOfOrNull { own[it]?.coverUrl ?: x.dily[it].obal } ?: x.obal }
                     SourceHero(coverUrl = cover, title = s?.nazev ?: nazev, subtitle = null, placeholder = Icons.Rounded.LibraryBooks) {
                         if (s != null) {
                             val ready = s.dily.indices.count { own[it] != null || s.dily[it].forum > 0 || s.dily[it].youtube }
@@ -165,7 +169,16 @@ fun SerieScreen(
                         ),
                         onClick = { onOpenKniha(seedOf(d.nazev, d.autor ?: s.autor, book)) },
                         modifier = Modifier.alpha(if (available) 1f else 0.6f),
-                        trailing = if (available) null else ({ Icon(Icons.Rounded.Search, contentDescription = "Hledat nahrávku") }),
+                        // Dostupný díl = Přehrát (z knihovny hned, jinak detail knihy, který doporučenou verzi sám pustí);
+                        // nedostupný = lupa „hledat, kde je k poslechu“ (ťuk na řádek otevře detail jako dosud).
+                        trailing = {
+                            if (available) IconButton(onClick = {
+                                if (book != null && onPlayBook != null) onPlayBook(book.id)
+                                else onOpenKniha(seedOf(d.nazev, d.autor ?: s.autor, book).copy(autoPlay = System.currentTimeMillis()))
+                            }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Přehrát", tint = MaterialTheme.colorScheme.primary)
+                            } else Icon(Icons.Rounded.Search, contentDescription = "Hledat nahrávku")
+                        },
                     )
                 }
             }
