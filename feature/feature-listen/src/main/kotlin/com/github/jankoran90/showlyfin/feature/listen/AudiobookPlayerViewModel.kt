@@ -136,7 +136,7 @@ class AudiobookPlayerViewModel @Inject constructor(
             // Dřív ČT díl spadl do větve Podcast (ABS) → u dětí pojistka nic neotevřela.
             epId != null && epId.startsWith("ctv:") -> ListenSourceTarget.Ctv(sourceRef("ctv", itemId), title, episodeKey = epId)
             s.isPodcastEpisode -> ListenSourceTarget.Podcast(itemId)
-            else -> ListenSourceTarget.Audiobook(itemId)
+            else -> ListenSourceTarget.Audiobook(itemId, asKid = connection.playingAsKid)
         }
     }
 

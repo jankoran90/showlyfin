@@ -12,7 +12,8 @@ package com.github.jankoran90.showlyfin.feature.listen
  *  - YouTube        → [Youtube]   (channel handle/id)
  */
 sealed interface ListenSourceTarget {
-    data class Audiobook(val itemId: String) : ListenSourceTarget
+    /** [asKid] = kniha hraje pod Matyho účtem → karta se otevře v Matyho režimu (revize 2.0.4 P1). */
+    data class Audiobook(val itemId: String, val asKid: Boolean = false) : ListenSourceTarget
     data class Podcast(val itemId: String) : ListenSourceTarget
     /** [episodeKey] = klíč právě hrané epizody (`rss:`/`yt:`) → zvýraznění + scroll v obsahu zdroje. */
     data class Rss(val feedUrl: String, val title: String, val episodeKey: String? = null) : ListenSourceTarget

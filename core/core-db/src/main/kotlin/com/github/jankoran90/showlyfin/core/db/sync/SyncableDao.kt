@@ -19,4 +19,12 @@ interface SyncableDao {
     suspend fun applyServerRows(profileKey: String, rows: List<DeltaRow>)
 
     suspend fun clearDirty(profileKey: String, versions: Map<String, Long>)
+
+    /**
+     * Po ACK pushe: jako [clearDirty], ale dostane i odeslané řádky ([pushed]) → doména, jejíž tabulku zapisuje
+     * víc míst souběžně (playback-state: audio i video pozice), shodí `dirty` jen u řádku, který se od odeslání
+     * nezměnil (revize Slova 2.0.4 P2). Výchozí = beze změny chování.
+     */
+    suspend fun clearDirtyPushed(profileKey: String, versions: Map<String, Long>, pushed: List<DeltaRow>) =
+        clearDirty(profileKey, versions)
 }

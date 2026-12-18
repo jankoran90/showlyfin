@@ -62,6 +62,16 @@ class PlaybackStateSyncableDao @Inject constructor(
         versions.forEach { (rid, version) -> dao.clearDirtyRow(profileKey, rid, version) }
     }
 
+    /** Tabulku zapisují audio (DirectResumeStore) i video pozice se dvěma zámky → novější zápis během syncu nepotvrdit. */
+    override suspend fun clearDirtyPushed(profileKey: String, versions: Map<String, Long>, pushed: List<DeltaRow>) {
+        val sentAt = pushed.associate { it.rowId to it.updatedAt }
+        versions.forEach { (rid, version) ->
+            val at = sentAt[rid]
+            if (at == null) dao.clearDirtyRow(profileKey, rid, version)
+            else dao.clearDirtyRowIfUnchanged(profileKey, rid, version, at)
+        }
+    }
+
     /** Identita = mediaKey. Přednostně z payloadu, fallback z rowId (celý = mediaKey). */
     private fun identity(row: DeltaRow): String? =
         payloadItem(row)?.mediaKey?.takeIf { it.isNotBlank() } ?: row.rowId.takeIf { it.isNotBlank() }

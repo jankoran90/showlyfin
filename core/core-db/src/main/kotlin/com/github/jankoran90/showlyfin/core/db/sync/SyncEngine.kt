@@ -46,7 +46,7 @@ class SyncEngine @Inject constructor(
             val resp = uploaderDs.postProfileDelta(baseUrl, cookie, profileKey, domain, dirty)
             if (resp != null) {
                 val versions = resp.rows.associate { it.rowId to it.version }
-                dao.clearDirty(profileKey, versions)
+                dao.clearDirtyPushed(profileKey, versions, dirty)
                 Timber.i("[SUBSTRATE] %s push: %d řádků → verze %d", domain, resp.applied, resp.version)
             } else {
                 Timber.w("[SUBSTRATE] %s push selhal (offline?) — dirty zůstává", domain)

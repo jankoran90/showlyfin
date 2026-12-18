@@ -192,6 +192,10 @@ class AudiobookPlayerConnection @Inject constructor(
      */
     private var localBookProgress = true
 
+    /** true = právě hraje kniha pod Matyho účtem (asKid) — obal v přehrávači otevře kartu v jeho režimu. */
+    var playingAsKid = false
+        private set
+
     /** Sleep „do konce kapitoly/epizody": cílový čas kapitoly (book ms) nebo -1 = do konce epizody. */
     private var sleepEndChapterMs: Long? = null
     private var sleepEndOfEpisode = false
@@ -380,6 +384,7 @@ class AudiobookPlayerConnection @Inject constructor(
         ownedMediaIds = emptySet()
         currentEpisode = null
         localBookProgress = false
+        playingAsKid = false
         sleepEndChapterMs = null
         sleepEndOfEpisode = false
         _chapters.value = emptyList()
@@ -405,6 +410,7 @@ class AudiobookPlayerConnection @Inject constructor(
         startGen++
         currentEpisode = episode
         localBookProgress = localProgress
+        playingAsKid = !localProgress
         ownedMediaIds = pb.tracks.mapTo(HashSet()) { "${pb.sessionId}_${it.index}" }
         ownSwitchSince = System.currentTimeMillis()
         // Časovač „do konce kapitoly / epizody“ patří odcházející položce (prohlídka P1).
@@ -505,6 +511,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = episode
         advancing = false
         localBookProgress = true
+        playingAsKid = false
         ownedMediaIds = setOf(mediaId)
         ownSwitchSince = System.currentTimeMillis()
         clearEndTimers()

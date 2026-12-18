@@ -275,7 +275,7 @@ internal fun SlovoDetail(
                 listenVm.openOfflinePodcast(target.showTitle, target.episodeKey)
                 onGoToPoslech()
             }
-            is ListenSourceTarget.Audiobook -> onPush(knihaEntry(target.itemId, library, audioOnly))
+            is ListenSourceTarget.Audiobook -> onPush(knihaEntry(target.itemId, library, audioOnly, asKid = target.asKid))
             is ListenSourceTarget.Podcast -> onPush(SlovoDetailEntry.PodcastDetail(target.itemId))
             is ListenSourceTarget.Rss -> onPush(linkedOrPlain(podcastLinkLookup, "rss", target.feedUrl, target.title, target.episodeKey))
             is ListenSourceTarget.Youtube -> onPush(linkedOrPlain(podcastLinkLookup, "youtube", target.handle, target.title, target.episodeKey))

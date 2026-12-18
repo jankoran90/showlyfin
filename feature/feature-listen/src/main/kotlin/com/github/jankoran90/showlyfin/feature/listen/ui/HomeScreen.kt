@@ -109,6 +109,7 @@ fun HomeScreen(
                     item = item, vm = vm, playerVm = playerVm, bookVm = bookVm, playerState = playerState,
                     layout = layout, seriesRules = seriesRules, otherAdultProfiles = otherAdultProfiles,
                     kidsLibraryIds = kidsLibraryIds, onOpenBook = onOpenBook, onOpenSourceEpisode = onOpenSourceEpisode,
+                    followedSources = followedSources,
                     onPlayVideo = onPlayVideo, onPlayJfVideo = onPlayJfVideo,
                     onShareBook = { shareBook = it }, onShareEpisode = { shareEpisode = it },
                 )
@@ -120,6 +121,7 @@ fun HomeScreen(
                     item = item, vm = vm, playerVm = playerVm, bookVm = bookVm, playerState = playerState,
                     layout = tileLayout, seriesRules = seriesRules, otherAdultProfiles = otherAdultProfiles,
                     kidsLibraryIds = kidsLibraryIds, onOpenBook = onOpenBook, onOpenSourceEpisode = onOpenSourceEpisode,
+                    followedSources = followedSources,
                     onPlayVideo = onPlayVideo, onPlayJfVideo = onPlayJfVideo,
                     onShareBook = { shareBook = it }, onShareEpisode = { shareEpisode = it },
                 )

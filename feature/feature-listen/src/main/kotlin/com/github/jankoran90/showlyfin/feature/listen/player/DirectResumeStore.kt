@@ -225,11 +225,19 @@ class DirectResumeStore @Inject constructor(
         val mark = remember(mediaId, posMs, durMs) ?: _marks.value[mediaId] ?: return
         val key = activeKey() ?: return
         // Prohlídka: přes sériový zapisovač — dřív zařazený starší zápis nesmí doběhnout až po tomhle.
-        kotlinx.coroutines.withContext(writer) {
-            syncMutex.withLock {
-                runCatching { dao.upsert(entity(key, mediaId, mark)) }
-                    .onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+        // Revize 2.0.4 (P2): běžící sync drží zámek po celé síťové volání → na pomalé síti by předání do Filmů
+        // stálo. Po limitu se zápis zařadí do fronty (pořadí drží) a předání jede dál.
+        val done = kotlinx.coroutines.withTimeoutOrNull(SAVE_NOW_LOCK_MS) {
+            kotlinx.coroutines.withContext(writer) {
+                syncMutex.withLock {
+                    runCatching { dao.upsert(entity(key, mediaId, mark)) }
+                        .onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+                }
             }
+        }
+        if (done == null) {
+            Timber.w("[SPOJKA] sync drží zámek — pozice se zapíše ve frontě")
+            write { dao.upsert(entity(key, mediaId, mark)) }
         }
     }
 
@@ -288,6 +296,7 @@ class DirectResumeStore @Inject constructor(
         const val MIN_RESUME_MS = 5_000L
         const val FINISH_TAIL_MS = 15_000L
         private const val DEFAULT_FINISH_DUR_MS = 60_000L
+        private const val SAVE_NOW_LOCK_MS = 2_000L
         private const val DOMAIN = "playback-state"
         private const val LEGACY_KEY = "marks"
         private const val KEY_MIGRATED = "substrate_playback_migrated"

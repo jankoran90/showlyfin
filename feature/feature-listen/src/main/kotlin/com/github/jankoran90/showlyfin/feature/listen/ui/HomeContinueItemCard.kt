@@ -4,7 +4,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.github.jankoran90.showlyfin.core.data.entity.ProfileEntity
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel
 import com.github.jankoran90.showlyfin.feature.listen.HomeLayout
@@ -30,6 +33,8 @@ internal fun HomeContinueItemCard(
     onPlayJfVideo: (jfItemId: String, title: String, resumeKey: String) -> Unit,
     onShareBook: (HomeViewModel.ContinueItem.Book) -> Unit,
     onShareEpisode: (HomeViewModel.ContinueItem.Episode) -> Unit,
+    /** Sledované zdroje „typ:ref“ — video z nesledovaného YouTube kanálu otevře kartu videa, ne kanál. */
+    followedSources: Set<String> = emptySet(),
 ) {
         when (item) {
             is HomeViewModel.ContinueItem.Book -> {
@@ -119,7 +124,29 @@ internal fun HomeContinueItemCard(
                 // Starší YouTube díl mimo načtené okno nemá zdroj (sourceRef "") → nelze otevřít pořad,
                 // ťuk ho přehraje jako dřív (Codex review).
                 val opensShow = layout.episodeTapOpensShow && item.sourceRef.isNotBlank()
-                val onClick = if (opensShow) {
+                // Dozor za usera 18. 12. 22:45 (volba 1): video z NESLEDOVANÉHO YouTube kanálu → jen karta videa.
+                val unfollowedVideo = item.sourceType == "youtube" && !item.sourceRef.startsWith("ytkniha:") &&
+                    "${item.sourceType}:${item.sourceRef}" !in followedSources
+                var videoCard by remember { mutableStateOf(false) }
+                if (videoCard) {
+                    HomeVideoCardSheet(
+                        title = item.episode.title,
+                        channel = item.sourceTitle,
+                        imageUrl = item.episode.imageUrl,
+                        description = homeDescription(item.episode.description),
+                        progress = item.progress,
+                        remaining = remainingLabel(item.posMs, item.durMs),
+                        onPlay = play,
+                        onOpenChannel = {
+                            onOpenSourceEpisode(item.sourceType, item.sourceRef, item.sourceTitle, item.episode.resumeKey ?: item.episode.id)
+                        },
+                        onEndListening = { vm.resetEpisodeProgress(item) },
+                        onDismiss = { videoCard = false },
+                    )
+                }
+                val onClick = if (opensShow && unfollowedVideo) {
+                    { videoCard = true }
+                } else if (opensShow) {
                     {
                         onOpenSourceEpisode(
                             item.sourceType, item.sourceRef, item.sourceTitle,

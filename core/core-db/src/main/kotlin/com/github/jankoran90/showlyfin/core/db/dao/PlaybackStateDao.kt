@@ -39,6 +39,10 @@ interface PlaybackStateDao {
     @Query("UPDATE playback_state SET dirty = 0, syncVersion = :version WHERE profileKey = :profileKey AND mediaKey = :mediaKey")
     suspend fun clearDirtyRow(profileKey: String, mediaKey: String, version: Long)
 
+    /** Verzi uloží vždy, `dirty` shodí jen když řádek od odeslání nikdo nepřepsal (updatedAt beze změny). */
+    @Query("UPDATE playback_state SET syncVersion = :version, dirty = CASE WHEN updatedAt = :sentUpdatedAt THEN 0 ELSE dirty END WHERE profileKey = :profileKey AND mediaKey = :mediaKey")
+    suspend fun clearDirtyRowIfUnchanged(profileKey: String, mediaKey: String, version: Long, sentUpdatedAt: Long)
+
     @Query("SELECT * FROM playback_state WHERE profileKey = :profileKey")
     suspend fun getAll(profileKey: String): List<PlaybackStateEntity>
 }
