@@ -157,8 +157,10 @@ internal fun SlovoSectionContent(
                                 contentDescription = "Zpět na Podcasty",
                             )
                         }
+                        // Tester 2.0.3: přehled ukazuje VŠECHNY novinky (Včera, Tento týden, Minulý týden…), ne jen
+                        // „Nové za týden“ z hlavní stránky — nadpis stejný jako odkaz „Všechny nové díly ›“, který sem vede.
                         Text(
-                            "Nové díly",
+                            "Všechny nové díly",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,

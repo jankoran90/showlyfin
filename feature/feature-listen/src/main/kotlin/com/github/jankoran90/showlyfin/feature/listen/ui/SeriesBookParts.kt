@@ -110,6 +110,9 @@ internal fun SeriesBookDownloadRow(
     }
 }
 
+/** Název dílu, který začíná vlastním číslem „N/M“ („1/12 Odjedeme?“) — pořadí appky se nepřidává. */
+private val OWN_NUMBER = Regex("^\\s*\\d+\\s*/\\s*\\d+")
+
 /** Kapitola = díl: číslo, název, délka / zbývá, progres poslechu, stav stažení, ⋮ menu (i dlouhý stisk). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -147,7 +150,8 @@ internal fun SeriesBookChapterRow(
         )
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(
-                "%02d  %s".format(number, chapter.title),
+                // Tester 2.0.3: ČT díl „1/12 Odjedeme?“ už číslo nese — bez druhého čísla („01  1/12 …“)
+                if (OWN_NUMBER.containsMatchIn(chapter.title)) chapter.title else "%02d  %s".format(number, chapter.title),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,

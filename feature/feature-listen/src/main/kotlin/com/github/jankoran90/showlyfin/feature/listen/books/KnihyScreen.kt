@@ -104,6 +104,7 @@ fun KnihyScreen(
     val matyWorks by worksVm.matyWorks.collectAsStateWithLifecycle()
     val matyBooks by knihyVm.matyBooks.collectAsStateWithLifecycle()
     val matyLoading by knihyVm.matyLoading.collectAsStateWithLifecycle()
+    val matyOwnAccount by knihyVm.matyOwnAccountFlow.collectAsStateWithLifecycle()
     val kidsLibs by viewModel.kidsLibraryIds.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val batch by viewModel.batchDownloadProgress.collectAsStateWithLifecycle()
@@ -178,8 +179,9 @@ fun KnihyScreen(
     var actionBook by remember { mutableStateOf<Audiobook?>(null) }
     var finishedForMaty by remember { mutableStateOf<String?>(null) }
     // MA2: ťuk s čipem Maty pustí knihu pod jeho účtem; dohranou až po potvrzení.
+    // Tester 2.0.3: bez vlastního Matyho účtu nese matyBooks průběh dospělého → dialog „Maty má knihu dohranou“ by lhal.
     val playForMaty: (String) -> Unit = { id ->
-        if (books.firstOrNull { it.id == id }?.isFinished == true) finishedForMaty = id
+        if (matyOwnAccount && books.firstOrNull { it.id == id }?.isFinished == true) finishedForMaty = id
         else playerVm.open(id, fromStart = false, asKid = true)
     }
     var actionWork by remember { mutableStateOf<KnihyItem.Work?>(null) }

@@ -277,7 +277,9 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
             Text(
                 // Kdo čte („namluvil …“ / „hrají …“); neuvádí-li to zdroj, název nahrávky
                 v.peopleLabel() ?: when (v.zdroj) {
-                    VerzeZdroj.KNIHOVNA -> "Audiokniha z knihovny"
+                    // Tester 2.0.3: kniha z knihovny se žánrem dramatizace (ABS „Rozhlasová dramatizace…“)
+                    // je v záložce Dramatizace s ikonou masek — popisek nesmí tvrdit „Audiokniha“.
+                    VerzeZdroj.KNIHOVNA -> if (v.druh == KnihaDruh.DRAMA) "Dramatizace z knihovny" else "Audiokniha z knihovny"
                     VerzeZdroj.FORUM -> v.forum?.title ?: "Nahrávka"
                     else -> v.work?.title ?: "Nahrávka"
                 },

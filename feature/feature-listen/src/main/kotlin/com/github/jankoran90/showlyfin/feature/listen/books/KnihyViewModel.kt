@@ -47,7 +47,12 @@ class KnihyViewModel @Inject constructor(
     /** Poslední přečtený Matyho průběh; null = zatím nepřečten (nebo nemá vlastní účet). */
     private var matyProgress: Map<String, AbsMediaProgress>? = null
     /** Děti mají vlastní ABS účet → průběh dospělého na jejich knihách neukazovat nikdy. */
-    private var matyOwnAccount = false
+    private val _matyOwnAccount = MutableStateFlow(false)
+    /** Tester 2.0.3: jen s vlastním účtem je „dohráno“ v [matyBooks] Matyho průběh (jinak dospělého). */
+    val matyOwnAccountFlow: StateFlow<Boolean> = _matyOwnAccount.asStateFlow()
+    private var matyOwnAccount: Boolean
+        get() = _matyOwnAccount.value
+        set(v) { _matyOwnAccount.value = v }
     private var progressJob: Job? = null
     private val _matyBooks = MutableStateFlow<List<Audiobook>>(emptyList())
     val matyBooks: StateFlow<List<Audiobook>> = _matyBooks.asStateFlow()
