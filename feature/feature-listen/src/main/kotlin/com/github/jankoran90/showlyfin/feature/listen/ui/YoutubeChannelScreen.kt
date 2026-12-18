@@ -278,6 +278,7 @@ fun YoutubeChannelScreen(
             scopeLabel = chTitle,
             audioOnly = audioOnly,
             onPlayVideo = onPlayVideo,
+            initialQuery = showBar.query,
             modifier = modifier.fillMaxSize(),
         )
         return

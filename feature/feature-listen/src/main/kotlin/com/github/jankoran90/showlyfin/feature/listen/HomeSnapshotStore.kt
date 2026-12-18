@@ -15,9 +15,12 @@ import timber.log.Timber
  * zastaralý → [HomeViewModel.playEpisode] si URL staví znovu s aktuálním klíčem.
  */
 internal object HomeSnapshotStore {
-    private fun key(profileUuid: String?) = "slovo_home_snapshot_${profileUuid ?: "none"}"
+    // Dozor 2.0.3 (záměna účtu): snímek je vázaný i na ABS účet — po změně přihlášení se starý (cizí knihy)
+    // neukáže ani na okamžik; profil+účet = jiný klíč, starý snímek se prostě nenačte.
+    private fun key(profileUuid: String?, absUser: String?) =
+        "slovo_home_snapshot_${profileUuid ?: "none"}" + (absUser?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { "_$it" } ?: "")
 
-    fun save(prefs: SharedPreferences, profileUuid: String?, items: List<HomeViewModel.ContinueItem>) {
+    fun save(prefs: SharedPreferences, profileUuid: String?, absUser: String?, items: List<HomeViewModel.ContinueItem>) {
         val arr = JSONArray()
         items.forEach { item ->
             when (item) {
@@ -30,11 +33,11 @@ internal object HomeSnapshotStore {
                 )
             }
         }
-        prefs.edit().putString(key(profileUuid), arr.toString()).apply()
+        prefs.edit().putString(key(profileUuid, absUser), arr.toString()).apply()
     }
 
-    fun load(prefs: SharedPreferences, profileUuid: String?): List<HomeViewModel.ContinueItem> = runCatching {
-        val raw = prefs.getString(key(profileUuid), null) ?: return emptyList()
+    fun load(prefs: SharedPreferences, profileUuid: String?, absUser: String?): List<HomeViewModel.ContinueItem> = runCatching {
+        val raw = prefs.getString(key(profileUuid, absUser), null) ?: return emptyList()
         val arr = JSONArray(raw)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)

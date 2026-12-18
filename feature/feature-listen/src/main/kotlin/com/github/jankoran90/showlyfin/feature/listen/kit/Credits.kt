@@ -37,6 +37,12 @@ fun splitPeople(raw: String?): List<String> =
         .filter { it.isNotBlank() && !it.equals("další", ignoreCase = true) && !it.equals("a další", ignoreCase = true) }
         .distinct()
 
+/** Tester 2.0.3 (Boj o ostrov „Namluvil Arthur Ransome“): ABS má u části knih v čtenáři autora → autora vynech. */
+fun readersOf(narrator: String?, author: String?): List<String> {
+    val authors = splitPeople(author).map { it.lowercase() }.toSet()
+    return splitPeople(narrator).filter { it.lowercase() !in authors }
+}
+
 /**
  * Řádek „Čte Jan Pivec, Hana Maciuchová“ — každé jméno je odkaz na stránku člověka
  * ([onOpenPerson] (cid, jméno)); bez [onOpenPerson] jen text. Prázdné jméno → nic.

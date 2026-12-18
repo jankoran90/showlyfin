@@ -39,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
+import com.github.jankoran90.showlyfin.feature.listen.kit.readersOf
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
@@ -177,7 +178,7 @@ private fun DetailContent(
             // FOLIANT C1: autor a čtenář jsou klikací → stránka člověka (dřív jen text „Čte:“).
             SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = null) {
                 CreditsLine(CreditRole.AUTHOR, splitPeople(book.author), onOpenBrowse, showLabel = false, textAlign = TextAlign.Center)
-                CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
+                CreditsLine(CreditRole.READS, readersOf(book.narrator, book.author), onOpenBrowse, textAlign = TextAlign.Center)
                 val lines = buildList {
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
                     book.seriesName?.let { s -> add("Série: " + (if (book.seriesSequence != null) s.substringBefore(" #") else s) + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }
@@ -246,20 +247,6 @@ private fun DetailContent(
             }
         }
 
-        if (onOpenAudioteka != null) {
-            item(key = "audioteka") {
-                AudiotekaSuggestions(
-                    title = book.title,
-                    author = book.author,
-                    currentItemId = book.id,
-                    hideOwned = hideOwnedAt,
-                    onOpen = onOpenAudioteka,
-                    onOpenBrowse = onOpenBrowse,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            }
-        }
-
         // AMPHORA F5 / PR2: záložky knihy (ťuk = přehrát odtud), nad kapitolami.
         item(key = "bookmarks") {
             val openers = remember(onPlay) {
@@ -287,7 +274,21 @@ private fun DetailContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             }
         }
-        // User 19:58: kapitoly patří hned pod Přehrát, související police až za ně.
+        // User 19:58: kapitoly patří hned pod Přehrát, související police (i Audioteka, tester 2.0.3) až za ně.
+        if (onOpenAudioteka != null) {
+            item(key = "audioteka") {
+                AudiotekaSuggestions(
+                    title = book.title,
+                    author = book.author,
+                    currentItemId = book.id,
+                    hideOwned = hideOwnedAt,
+                    onOpen = onOpenAudioteka,
+                    onOpenBrowse = onOpenBrowse,
+                    modifier = Modifier.padding(top = 18.dp),
+                )
+            }
+        }
+
         if (related != null) item(key = "related") {
             Spacer(Modifier.height(Spacing.l))
             related(book.title, book.author, listOfNotNull(book.narrator).flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() })

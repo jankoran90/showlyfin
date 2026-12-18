@@ -239,9 +239,17 @@ fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
  * „namluvil Vladimír Čech“ / „hrají …“ — kdo nahrávku čte, pod Pustit i u každé verze (role čtenáře = Namluvil,
  * user 13:58 a 2026-12-18); null = zdroj to neuvádí.
  */
-fun KnihaVerze.peopleLabel(): String? = people?.let {
+fun KnihaVerze.peopleLabel(): String? = people?.let(::realPeople)?.let {
     (if (druh == KnihaDruh.DRAMA) "hrají " else if (it.contains(", ")) "namluvili " else "namluvil ") + shortPeople(it)
 }
+
+/** Tester 2.0.3: YouTube dával jako čtenáře typ nahrávky („namluvil Audiokniha“) → jen skutečná jména. */
+private val NOT_PEOPLE = setOf("audiokniha", "audioknihy", "kniha", "cetba", "četba", "rozhlas", "cesky rozhlas", "český rozhlas",
+    "mluvene slovo", "mluvené slovo", "neznamy", "neznámý", "unknown", "various", "ruzni", "různí", "youtube")
+
+internal fun realPeople(people: String): String? =
+    people.split(", ").map { it.trim() }.filter { it.isNotBlank() && it.lowercase() !in NOT_PEOPLE }
+        .joinToString(", ").ifBlank { null }
 
 /** Tester F4 (Boží trest): dlouhý výčet herců zabral 4 řádky → první tři a „a další“; celé obsazení je v kartě verze. */
 fun shortPeople(people: String, max: Int = 3): String {

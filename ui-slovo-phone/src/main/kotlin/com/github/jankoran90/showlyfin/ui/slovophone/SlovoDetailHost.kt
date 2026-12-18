@@ -273,7 +273,16 @@ internal fun SlovoDetail(
         if (!audioOnly && cid.startsWith(SpokenBrowseViewModel.AUTHOR_PREFIX)) onPush(SlovoDetailEntry.Autor(t))
         else onPush(SlovoDetailEntry.Browse(cid, t))
     }
-    val library = listenVm.uiState.collectAsStateWithLifecycle().value.books
+    val listenBooks = listenVm.uiState.collectAsStateWithLifecycle().value.books
+    // Tester 2.0.3: Knihy ukazují i dětské knihovny (Harry Potter), ListenViewModel drží jen vybranou knihovnu →
+    // karta knihy / série / autora je doplní, ať najde verzi „Moje knihovna“ (dospělým; dítě má svou vybranou).
+    val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
+        if (audioOnly) null else androidx.hilt.navigation.compose.hiltViewModel()
+    val kidsLibrary = knihyVm?.kidsLibrary?.collectAsStateWithLifecycle()?.value.orEmpty()
+    androidx.compose.runtime.LaunchedEffect(knihyVm) { if (knihyVm != null && knihyVm.kidsLibrary.value.isEmpty()) knihyVm.loadMaty() }
+    val library = androidx.compose.runtime.remember(listenBooks, kidsLibrary) {
+        if (kidsLibrary.isEmpty()) listenBooks else (listenBooks + kidsLibrary).distinctBy { it.id }
+    }
     val related: @Composable (title: String, author: String?, people: List<String>, ref: String?, free: Boolean) -> Unit =
         { t, a, ppl, ref, free ->
             SpokenRelated(

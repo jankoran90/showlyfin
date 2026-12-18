@@ -322,6 +322,7 @@ fun RssPodcastScreen(
             scopeLabel = fallbackTitle,
             audioOnly = audioOnly,
             onPlayVideo = onPlayYoutubeVideo,
+            initialQuery = showBar.query,
             modifier = modifier.fillMaxSize(),
         )
         return

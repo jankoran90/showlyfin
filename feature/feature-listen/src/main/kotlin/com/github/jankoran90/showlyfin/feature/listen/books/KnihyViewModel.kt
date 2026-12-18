@@ -51,6 +51,10 @@ class KnihyViewModel @Inject constructor(
     private var progressJob: Job? = null
     private val _matyBooks = MutableStateFlow<List<Audiobook>>(emptyList())
     val matyBooks: StateFlow<List<Audiobook>> = _matyBooks.asStateFlow()
+    private val _kidsLibrary = MutableStateFlow<List<Audiobook>>(emptyList())
+    /** Knihy dětských knihoven s průběhem DOSPĚLÉHO — karta knihy / série v nich hledá verze „Moje knihovna“
+     *  (tester 2.0.3: Harry Potter je v knihovně děti, Knihy dospělého ho ukazují, karta série ne). */
+    val kidsLibrary: StateFlow<List<Audiobook>> = _kidsLibrary.asStateFlow()
 
     // Hraje jinde: Maty právě teď poslouchá na svém telefonu (user 18. 12. 19:58).
     private val _matyLiveIds = MutableStateFlow<Set<String>>(emptySet())
@@ -79,7 +83,10 @@ class KnihyViewModel @Inject constructor(
                     async { runCatching { repo.getAudiobooks(id) }.onFailure { Timber.w(it, "[Knihy] Matyho knihovna %s", id) }.getOrNull() }
                 }.awaitAll()
                 // Všechny selhaly (offline) → nechat, co už je, ne vyprázdnit polici.
-                if (parts.any { it != null } || ids.isEmpty()) matyBase = parts.filterNotNull().flatten()
+                if (parts.any { it != null } || ids.isEmpty()) {
+                    matyBase = parts.filterNotNull().flatten()
+                    _kidsLibrary.value = matyBase
+                }
                 progress.await()?.let { matyProgress = it }
                 publishMaty()
             } finally {

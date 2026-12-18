@@ -452,7 +452,8 @@ class HomeViewModel @Inject constructor(
         val myGeneration = refreshGeneration
         // User (2026-09-29, „zkrať dobu načítání") — cold start: hned poslední známý obsah, čerstvý doběhne.
         val profileUuid = profileRepository.activeProfile.value?.profileUuid
-        if (_items.value.isEmpty()) _items.value = HomeSnapshotStore.load(prefs, profileUuid)
+        val absUser = absPrefs.username
+        if (_items.value.isEmpty()) _items.value = HomeSnapshotStore.load(prefs, profileUuid, absUser)
         coroutineScope {
             _isLoading.value = true
             val booksDeferred = async {
@@ -499,7 +500,7 @@ class HomeViewModel @Inject constructor(
             // vlastní běh dopíše čerstvá data sám; tenhle by je jen přepsal starými.
             if (refreshGeneration == myGeneration) {
                 _items.value = result
-                HomeSnapshotStore.save(prefs, profileUuid, result)
+                HomeSnapshotStore.save(prefs, profileUuid, absUser, result)
             }
             _isLoading.value = false
         }

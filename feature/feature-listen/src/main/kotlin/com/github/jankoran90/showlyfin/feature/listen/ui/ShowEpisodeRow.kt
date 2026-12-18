@@ -156,14 +156,18 @@ internal fun ShowEpisodeRow(
                 isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
                 else -> Icons.Rounded.Headphones to "Poslech"
             }
-            FilledTonalButton(onClick = onAudio, modifier = Modifier.weight(1f)) {
+            // Tester 2.0.3: velké písmo zalomilo „Pokračov/at“ → jeden řádek, užší okraje, širší místo pro poslech.
+            val btnPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            FilledTonalButton(onClick = onAudio, modifier = Modifier.weight(1.3f), contentPadding = btnPadding) {
                 Icon(playIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(playLabel, Modifier.padding(start = 6.dp))
+                Text(playLabel, Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             if (hasVideo) {
-                OutlinedButton(onClick = onVideo, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onVideo, modifier = Modifier.weight(1f), contentPadding = btnPadding) {
                     Icon(Icons.Rounded.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp))
+                    Text("Video", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             if (canResume && !isFinished && onEndListening != null) {

@@ -88,13 +88,18 @@ fun PodcastSearchScreen(
     audioOnly: Boolean = false,
     /** BUG (2026-09-04, user screenshot): chybělo úplně, hledání nabízelo jen audio. */
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit = { _, _, _ -> },
+    /** Tester 2.0.3: „Hledat v celém archivu“ z lišty dílů předá zadaný text, ať se nepíše znovu. */
+    initialQuery: String? = null,
     viewModel: PodcastSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // BUG (2026-09-04, user „nevidím pokračovat"): resume stav řeší [EpisodeSearchResult].
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    LaunchedEffect(scopeSource) { viewModel.setScope(scopeSource) }
+    LaunchedEffect(scopeSource) {
+        viewModel.setScope(scopeSource)
+        initialQuery?.trim()?.takeIf { it.isNotEmpty() }?.let(viewModel::setQuery)
+    }
 
     // BUG (2026-09-03, user screenshot): obrazovka běží bez Scaffoldu (overlay přes celou plochu,
     // ne přes topBar) → bez vlastního odsazení lišta kolidovala se stavovým řádkem Androidu a
