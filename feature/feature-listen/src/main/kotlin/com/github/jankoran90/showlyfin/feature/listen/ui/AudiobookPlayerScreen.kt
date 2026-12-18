@@ -1,5 +1,8 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
+import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,6 +86,8 @@ fun AudiobookPlayerScreen(
     // ADAPT (2026-09-04, user screenshot „chybí mi tam přepínač na verzi audio/video přímo ve
     // frontě"): přepnutí PRÁVĚ HRANÉ epizody z poslechu na video, se zachováním pozice.
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit = { _, _, _ -> },
+    /** FOLIANT C1: klik na autora knihy → stránka člověka (cid `autor:…`, jméno). */
+    onOpenPerson: ((String, String) -> Unit)? = null,
     viewModel: AudiobookPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -258,6 +263,10 @@ fun AudiobookPlayerScreen(
                     )
                 }
             }
+            if (!state.isPodcastEpisode) CreditsLine(
+                CreditRole.AUTHOR, splitPeople(state.author), onOpenPerson,
+                modifier = Modifier.fillMaxWidth(), showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
+            )
             state.currentChapterTitle?.let {
                 Text(
                     it,

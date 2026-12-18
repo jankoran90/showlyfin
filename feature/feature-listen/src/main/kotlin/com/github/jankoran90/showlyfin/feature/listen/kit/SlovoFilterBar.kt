@@ -1,0 +1,203 @@
+package com.github.jankoran90.showlyfin.feature.listen.kit
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.uploader.model.BrowseFacet
+import com.github.jankoran90.showlyfin.feature.listen.search.FacetSheet
+import com.github.jankoran90.showlyfin.feature.listen.search.multiLabel
+
+/**
+ * Čip lišty filtrů. [options] prázdné + [toggle] = přepínač bez výběru (Maty, V telefonu, Nepřehrané;
+ * hodnota „1“). Jinak klep otevře výběr zespodu (víc hodnot naráz, když [multi]).
+ * [hideWhenEmpty] = čip bez voleb a bez zvolené hodnoty se neukáže.
+ */
+data class FilterChipSpec(
+    val key: String,
+    val label: String,
+    val options: List<BrowseFacet> = emptyList(),
+    val multi: Boolean = true,
+    val toggle: Boolean = false,
+    val hideWhenEmpty: Boolean = true,
+)
+
+data class SortOption(val key: String, val label: String)
+
+const val TOGGLE_ON = "1"
+
+/**
+ * FOLIANT (SHW-125) FL1 — JEDNA lišta filtrů pro celou appku: lupa (hledá jen v téhle obrazovce) ·
+ * čipy (aktivní oranžový s ✕) · řazení vpravo; pod ní řádek „Pamatuju si …“ se zrušením všeho.
+ * Stav a paměť drží [FilterBarState] (rememberFilterBarState(klíč obrazovky)).
+ */
+@Composable
+fun SlovoFilterBar(
+    state: FilterBarState,
+    chips: List<FilterChipSpec>,
+    modifier: Modifier = Modifier,
+    sorts: List<SortOption> = emptyList(),
+    searchHint: String = "Hledat tady",
+    /** Počet výsledků vlevo (null = neukazovat). */
+    count: Int? = null,
+) {
+    val ctx = LocalContext.current
+    val showMemory = remember { FilterMemoryPrefs.showMemoryRow(ctx) }
+    var searching by rememberSaveable { mutableStateOf(state.query.isNotBlank()) }
+    var open by remember { mutableStateOf<String?>(null) }
+    val accent = MaterialTheme.colorScheme.primary
+
+    Column(modifier.fillMaxWidth()) {
+        if (searching) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { if (state.query.isBlank()) focus.requestFocus() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = state::setQuery,
+                    placeholder = { Text(searchHint) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                )
+                IconButton(onClick = { state.setQuery(""); searching = false }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Zavřít hledání")
+                }
+            }
+        } else Row(
+            Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { searching = true }) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = "Hledat",
+                    tint = if (state.query.isNotBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            count?.let {
+                Text("$it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                chips.forEach { c ->
+                    val v = state.value(c.key)
+                    if (c.hideWhenEmpty && !c.toggle && c.options.isEmpty() && v == null) return@forEach
+                    val on = v != null && v != state.defaults[c.key]
+                    FilterChip(
+                        selected = on,
+                        onClick = {
+                            if (c.toggle) state.set(c.key, if (v == TOGGLE_ON) null else TOGGLE_ON) else open = c.key
+                        },
+                        label = {
+                            Text(
+                                if (c.toggle || v == null) c.label else (multiLabel(v) ?: c.label),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = if (on && !c.toggle) ({
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Zrušit ${c.label}",
+                                modifier = Modifier.size(Spacing.l).clickable { state.set(c.key, null) },
+                            )
+                        }) else null,
+                    )
+                }
+            }
+            if (sorts.isNotEmpty()) {
+                val cur = sorts.firstOrNull { it.key == state.sort } ?: sorts.first()
+                TextButton(onClick = { open = SORT }) {
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(Spacing.l))
+                    Text(cur.label, modifier = Modifier.padding(start = Spacing.xs), maxLines = 1)
+                }
+            }
+        }
+        if (showMemory && state.active) MemoryRow(state, chips, sorts)
+    }
+
+    when (val k = open) {
+        null -> Unit
+        SORT -> FacetSheet(
+            "Řazení",
+            sorts.map { BrowseFacet(it.label, 0) },
+            (sorts.firstOrNull { it.key == state.sort } ?: sorts.firstOrNull())?.label,
+            { open = null },
+            { l -> state.setSort(sorts.firstOrNull { it.label == l }?.key) },
+            allowAll = false,
+        )
+        else -> chips.firstOrNull { it.key == k }?.let { c ->
+            FacetSheet(c.label, c.options, state.value(c.key), { open = null }, { state.set(c.key, it) }, multi = c.multi)
+        }
+    }
+}
+
+private const val SORT = "\u0000sort"
+
+/** „Pamatuju si: Autor Steinbeck · Žánr Romány · hledám „myš“   ✕“ */
+@Composable
+private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts: List<SortOption>) {
+    val parts = buildList {
+        chips.forEach { c ->
+            val v = state.snapshot.values[c.key] ?: return@forEach
+            add(if (c.toggle) c.label else "${c.label} ${multiLabel(v) ?: v}")
+        }
+        state.snapshot.sort?.let { s -> sorts.firstOrNull { it.key == s }?.let { add(it.label) } }
+        if (state.query.isNotBlank()) add("„${state.query.trim()}“")
+    }
+    if (parts.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Pamatuju si: " + parts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = state::clear) {
+            Icon(Icons.Rounded.Close, contentDescription = "Zrušit všechny filtry", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

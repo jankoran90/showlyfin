@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speaker
@@ -148,6 +149,11 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
         "Hledání", Icons.Rounded.Search, SlovoSettingsCategory.HOME,
         "hledat vyhledávání audioteka nové pořady díly nedávná hledání",
     ) { SlovoSearchSettingsSection() },
+    SlovoSettingEntry(
+        "Lišta filtrů", Icons.Rounded.FilterList, SlovoSettingsCategory.HOME,
+        "filtr lišta čipy řazení paměť pamatovat pamatuju si hledat v obrazovce lupa zrušit",
+        adultOnly = false,
+    ) { SlovoFilterBarSettingsSection() },
 
     // ── Knihovna a zdroje
     SlovoSettingEntry(

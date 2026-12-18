@@ -306,6 +306,7 @@ internal fun SlovoDetail(
             onOpenSource = onOpenSource,
             audioOnly = audioOnly,
             onPlayVideo = playYoutubeVideo,
+            onOpenPerson = openBrowse,
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.YoutubeChannel -> YoutubeChannelScreen(

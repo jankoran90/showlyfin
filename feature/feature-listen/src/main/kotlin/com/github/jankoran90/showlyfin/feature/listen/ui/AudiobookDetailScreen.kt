@@ -34,6 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
+import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -167,9 +172,11 @@ private fun DetailContent(
     LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         item {
             // AMPHORA F8 (DS2): obal jako hrdina — velký obal, pod ním název, autor, čte, série, údaje.
-            SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = book.author) {
+            // FOLIANT C1: autor a čtenář jsou klikací → stránka člověka (dřív jen text „Čte:“).
+            SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = null) {
+                CreditsLine(CreditRole.AUTHOR, splitPeople(book.author), onOpenBrowse, showLabel = false, textAlign = TextAlign.Center)
+                CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
                 val lines = buildList {
-                    book.narrator?.let { add("Čte: $it") }
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
                     book.seriesName?.let { s -> add("Série: $s" + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }
                     buildList {
@@ -286,7 +293,7 @@ private fun DetailContent(
 
 /**
  * Řádek stažení CELÉ audioknihy (dole v hlavičce). NONE/FAILED = klik stáhne; DOWNLOADING = progres +
- * klik zruší; DOWNLOADED = „Staženo" + dlouhý stisk smaže.
+ * klik zruší; DOWNLOADED = „Staženo" + ťuk / podržení se zeptá a smaže.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -298,10 +305,19 @@ private fun AudiobookDownloadRow(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // FOLIANT C3: podržení nesmí tiše mazat → ťuk i podržení na „Staženo“ se zeptá.
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Odstranit z telefonu?") },
+        text = { Text("Stažená kniha se smaže z telefonu. Na serveru zůstane, poslouchat jde dál online.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Odstranit") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Ponechat") } },
+    )
     val clickMod = when (state.status) {
         DownloadStatus.NONE, DownloadStatus.FAILED -> Modifier.clickable(onClick = onDownload)
         DownloadStatus.DOWNLOADING -> Modifier.clickable(onClick = onCancel)
-        DownloadStatus.DOWNLOADED -> Modifier.combinedClickable(onClick = {}, onLongClick = onDelete)
+        DownloadStatus.DOWNLOADED -> Modifier.combinedClickable(onClick = { confirmDelete = true }, onLongClick = { confirmDelete = true })
     }
     Row(
         clickMod.padding(vertical = 4.dp),

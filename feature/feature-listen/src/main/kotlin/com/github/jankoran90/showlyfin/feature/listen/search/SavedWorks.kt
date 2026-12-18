@@ -1,7 +1,5 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -148,15 +146,16 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
     val ctx = LocalContext.current
     val columns = remember { SearchPrefs.browseColumns(ctx) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    // Podržení neodebírá hned (user 2026-12-15 14:19: „dlouhý stisk odebral z knihovny, to nechci“) → potvrzení.
-    var removing by remember { mutableStateOf<SourceSearchResult?>(null) }
-    removing?.let { w ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Odebrat z knihovny?") },
-            text = { Text(w.title) },
-            confirmButton = { TextButton(onClick = { removing = null; vm.remove(w) }) { Text("Odebrat") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Ponechat") } },
+    // Podržení neodebírá hned (user 2026-12-15 14:19: „dlouhý stisk odebral z knihovny, to nechci“) →
+    // FOLIANT C3: nabídka Otevřít / Odebrat (odebrání s potvrzením). Matyho díla jen Otevřít.
+    var menuFor by remember { mutableStateOf<Pair<SourceSearchResult, Boolean>?>(null) }
+    menuFor?.let { (w, own) ->
+        WorkActionSheet(
+            work = w,
+            saved = true,
+            onOpen = { menuFor = null; onOpenWork(w) },
+            onToggleSave = if (own && toggle != null) ({ menuFor = null; vm.remove(w) }) else null,
+            onDismiss = { menuFor = null },
         )
     }
     if (works.isEmpty() && maty.isEmpty()) {
@@ -204,7 +203,7 @@ fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifi
                         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
                         imageUrl = w.thumbnail,
                         onClick = { onOpenWork(w) },
-                        onLongClick = { if (toggle != null && filter != MATY && works.isNotEmpty()) removing = w },
+                        onLongClick = { menuFor = w to (filter != MATY && works.any { it.ref == w.ref }) },
                         modifier = m,
                         placeholder = Icons.Rounded.TheaterComedy,
                         titleLines = if (columns == 2) 3 else 2,

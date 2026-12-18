@@ -150,17 +150,17 @@ internal const val KIDS_PICK = "deti"
 /** Víc hodnot jedné fasety (user 2026-12-17 „multiple values from same filter“): server bere „A|B“ = A nebo B. */
 private const val SEP = "|"
 
-private fun splitMulti(v: String?): List<String> = v?.split(SEP)?.filter { it.isNotBlank() }.orEmpty()
+internal fun splitMulti(v: String?): List<String> = v?.split(SEP)?.filter { it.isNotBlank() }.orEmpty()
 
 /** „Krimi“, „Krimi + 2“; null = nic nevybráno. */
-private fun multiLabel(v: String?): String? = splitMulti(v).let { l ->
+internal fun multiLabel(v: String?): String? = splitMulti(v).let { l ->
     when (l.size) { 0 -> null; 1 -> l[0]; else -> "${l[0]} + ${l.size - 1}" }
 }
 
 /** Výběr zespodu: „Vše“ + volby s počtem; zvolená má fajfku. [multi] = klep přidá / odebere a výběr zůstane otevřený. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FacetSheet(
+internal fun FacetSheet(
     title: String,
     facets: List<BrowseFacet>,
     selected: String?,

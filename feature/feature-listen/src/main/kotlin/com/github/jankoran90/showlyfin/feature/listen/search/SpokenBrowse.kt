@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +120,7 @@ internal fun SpokenBrowseHome(
             }
         }
         if (home.actors.isNotEmpty()) {
-            item(key = "actors-h") { ShelfHeader("Herci a čtenáři", null, false, onOpenActors) }
+            item(key = "actors-h") { ShelfHeader(com.github.jankoran90.showlyfin.feature.listen.kit.PEOPLE_INDEX_LABEL, null, false, onOpenActors) }
             item(key = "actors") {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
@@ -224,17 +226,25 @@ internal fun SpokenCategoryContent(
 
 @Composable
 internal fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int = 2, onClick: () -> Unit) {
-    // Podržení = uložit hru / humor do Domů › Hry a humor (user 2026-12-14 19:35); jiné kategorie nic nenabízí.
+    // FOLIANT C3: podržení = nabídka (Otevřít, Uložit / Odebrat), nikdy tichá akce.
     val save = if (SavedWorksStore.canSave(w)) rememberWorkSaver() else null
     val saved = save != null && isSavedIn(rememberSavedRefs(), w)
     val ctx = LocalContext.current
     val aboutLines = remember { SearchPrefs.browseAboutLines(ctx) }
+    var menu by remember { mutableStateOf(false) }
+    if (menu) WorkActionSheet(
+        work = w,
+        saved = saved,
+        onOpen = { menu = false; onClick() },
+        onToggleSave = save?.let { s -> { menu = false; s(w) } },
+        onDismiss = { menu = false },
+    )
     CoverCard(
         title = w.title,
         subtitle = w.subtitle?.takeIf { it.isNotBlank() },
         imageUrl = w.thumbnail,
         onClick = onClick,
-        onLongClick = save?.let { s -> { s(w) } },
+        onLongClick = { menu = true },
         modifier = modifier,
         placeholder = Icons.Rounded.TheaterComedy,
         titleLines = titleLines,

@@ -79,7 +79,8 @@ fun SlovoMediaCard(
         modifier
             .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
             .clip(MaterialTheme.shapes.medium)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            // FOLIANT C3: podržení = stejná nabídka jako ⋮ (nikdy tichá akce).
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: onMore),
     ) {
         MediaCover(model, Modifier.fillMaxWidth().aspectRatio(if (model.wide) 16f / 9f else 1f), overlay = overlay)
         Row(verticalAlignment = Alignment.Top) {

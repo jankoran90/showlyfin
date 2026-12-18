@@ -116,7 +116,7 @@ private fun BookHeader(d: AtBookDetail, sample: AtSampleState, onOpen: (AtBook) 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(b.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (b.authors.isNotEmpty()) Text(b.authors.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
-                if (b.lectors.isNotEmpty()) Meta("Čte: " + b.lectors.joinToString(", "))
+                if (b.lectors.isNotEmpty()) Meta("Čte " + b.lectors.joinToString(", "))
                 b.minutes?.let { Meta(formatMinutes(it)) }
                 b.publisher?.let { Meta(it) }
                 b.rating?.let { Meta("Hodnocení %.1f / 5".format(it)) }
