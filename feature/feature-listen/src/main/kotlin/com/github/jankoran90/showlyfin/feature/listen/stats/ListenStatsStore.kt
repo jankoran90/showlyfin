@@ -91,7 +91,16 @@ class ListenStatsStore @Inject constructor(
             return
         }
         val profile = activeKey() ?: LOCAL
-        if (pendingItem != null && (item?.key != pendingItem?.key || profile != pendingProfile)) flush(sync = false)
+        if (pendingItem != null && (item?.key != pendingItem?.key || profile != pendingProfile)) {
+            flush(sync = false)
+            // Prohlídka Slova 19. 12.: úsek od posledního tiku i zbytek pod sekundu patří PŘEDCHOZÍ položce
+            // a profilu → nový poslech se počítá až od dalšího tiku (jako start po pauze).
+            wasPlaying = false
+            pendingMs = 0L; pendingSavedMs = 0.0
+        }
+        if (profile != pendingProfile) lastFinishedUnit = null
+        // Dohrání stejného dílu se znovu započítá, jakmile mezitím hrálo něco jiného.
+        if (playing && item != null && item.unitId != lastFinishedUnit) lastFinishedUnit = null
         pendingProfile = profile
         if (playing && item != null) {
             // Jen úsek mezi dvěma tiky, kdy hrálo celou dobu (start po pauze se počítá až od dalšího tiku).

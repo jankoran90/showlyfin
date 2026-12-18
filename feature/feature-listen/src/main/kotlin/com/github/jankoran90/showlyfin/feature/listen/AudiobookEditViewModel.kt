@@ -81,7 +81,7 @@ class AudiobookEditViewModel @Inject constructor(
                             )
                         }
                     } else {
-                        val msg = if (r.error.isNullOrBlank()) "Audiolibrix knihu nenašel" else "Dohledání se nepovedlo uložit: ${r.error}"
+                        val msg = if (r.error.isNullOrBlank()) "Audiolibrix knihu nenašel" else r.error
                         _state.update { it.copy(isWorking = false, message = msg) }
                     }
                 }

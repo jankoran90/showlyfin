@@ -89,13 +89,17 @@ internal fun AudiobookPlayerConnection.pushState() {
     }
     lastFailedItem = failedItem
 
-    listenStats.tick(listenItemNow(), c.isPlaying, c.playbackParameters.speed)
     forumAutoSave.tick(currentEpisode?.episodeId, c.isPlaying)
 
     // Prohlídka (P1): aktivní profil se už přepnul, ale zastavení přehrávání ještě nedoběhlo → pozice
     // patří starému posluchači a nesmí se zapsat novému profilu.
     val activeUuid = profileRepository.activeProfile.value?.profileUuid?.takeIf { it.isNotBlank() }
-    if (queueProfileUuid != null && activeUuid != null && activeUuid != queueProfileUuid) return
+    if (queueProfileUuid != null && activeUuid != null && activeUuid != queueProfileUuid) {
+        // Prohlídka 19. 12.: ani čas poslechu — dopiš mezisoučet starému profilu a dál nepočítej.
+        listenStats.tick(null, false, 1f)
+        return
+    }
+    listenStats.tick(listenItemNow(), c.isPlaying, c.playbackParameters.speed)
     // Vlastní přepnutí ještě nedoběhlo → přehrávač hlásí odcházející položku, identita už je nová.
     if (!consistent) return
 

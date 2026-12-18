@@ -9,10 +9,14 @@ import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -25,6 +29,7 @@ import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -124,9 +129,16 @@ class OfflineDownloadManager @Inject constructor(
         addPending(req)
         setState(key, OfflineState(OfflineStatus.QUEUED))
         OfflineDownloadService.start(context)
-        jobs[key] = scope.launch {
-            runCatching { gate.withPermit { doDownload(req) } }
+        // LAZY: úloha se spustí až po zápisu do [jobs] → i okamžité selhání pozná, že je pořád ta aktuální.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val me = coroutineContext.job
+            val result = runCatching { gate.withPermit { doDownload(req) } }
+            // Prohlídka Slova 19. 12.: úloha zrušená a hned znovu zařazená („zombie“) nesmí po doběhnutí
+            // přepsat stav ani odebrat handle NOVÉ úlohy téhož klíče (vznikly by dva běhy do jednoho `.part`).
+            val current = jobs[key] === me
+            result
                 .onSuccess { dl ->
+                    if (!isActive) return@onSuccess
                     index[key] = dl
                     persistIndex()
                     setState(key, OfflineState(OfflineStatus.DOWNLOADED, 1f, dl.sizeBytes, dl.sizeBytes))
@@ -134,17 +146,24 @@ class OfflineDownloadManager @Inject constructor(
                     refreshDownloads()
                 }
                 .onFailure { e ->
-                    if (e is CancellationException) {
-                        setState(key, OfflineState(OfflineStatus.NONE))
-                        removePending(key)
-                    } else {
+                    // Zrušení přeruší i OkHttp volání → přijde IOException „Canceled“, ne CancellationException.
+                    if (e is CancellationException || !isActive) {
+                        if (current) {
+                            setState(key, OfflineState(OfflineStatus.NONE))
+                            removePending(key)
+                        }
+                    } else if (current) {
                         Timber.w(e, "[NOMAD] stažení '%s' selhalo", req.title)
                         setState(key, OfflineState(OfflineStatus.FAILED, error = e.message))
                     }
                 }
-            jobs.remove(key)
-            requests.remove(key)
+            if (current) {
+                jobs.remove(key)
+                requests.remove(key)
+            }
         }
+        jobs[key] = job
+        job.start()
     }
 
     private suspend fun doDownload(req: OfflineRequest): OfflineDownload = withContext(Dispatchers.IO) {
@@ -156,61 +175,81 @@ class OfflineDownloadManager @Inject constructor(
         req.headers.forEach { (k, v) -> builder.header(k, v) }
         if (existing > 0) builder.header("Range", "bytes=$existing-")
 
-        // Slovo 2026-10-13: 202 = server soubor teprve skládá (ČT díl) → čekej Retry-After a zkus znovu.
-        val prepDeadline = System.currentTimeMillis() + PREPARE_TIMEOUT_MS
-        var call = client.newCall(builder.build()).execute()
-        while (call.code == 202) {
-            val wait = (call.header("Retry-After")?.toLongOrNull() ?: 4L).coerceIn(1L, 30L)
-            call.close()
-            if (System.currentTimeMillis() > prepDeadline) error("Server soubor nepřipravil včas.")
-            setState(req.key, OfflineState(OfflineStatus.DOWNLOADING, 0f, existing, 0L, preparing = true))
-            delay(wait * 1000)
-            call = client.newCall(builder.build()).execute()
-        }
-        call.use { resp ->
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            val partial = resp.code == 206
-            val append = partial && existing > 0
-            val body = resp.body ?: error("Prázdná odpověď serveru.")
-            val remaining = body.contentLength()
-            val grandTotal = if (append && remaining > 0) existing + remaining else remaining
-            if (!append) tmp.delete()
-            setState(req.key, OfflineState(OfflineStatus.DOWNLOADING, 0f, if (append) existing else 0L, grandTotal))
-            FileOutputStream(tmp, append).use { os ->
-                body.byteStream().use { ins ->
-                    val buf = ByteArray(128 * 1024)
-                    var done = if (append) existing else 0L
-                    // Rychlost = klouzavý průměr po ~1 s oknech (jednotlivé read() jsou příliš trhané).
-                    var windowStart = System.currentTimeMillis()
-                    var windowBytes = 0L
-                    var speed = 0L
-                    var read = ins.read(buf)
-                    while (read != -1) {
-                        os.write(buf, 0, read)
-                        done += read
-                        windowBytes += read
-                        val now = System.currentTimeMillis()
-                        if (now - windowStart >= 1000) {
-                            val inst = windowBytes * 1000 / (now - windowStart)
-                            speed = if (speed == 0L) inst else (speed * 7 + inst * 3) / 10
-                            windowStart = now
-                            windowBytes = 0L
+        // Prohlídka Slova 19. 12.: zrušení korutiny (Zrušit, Smazat, dětský telefon přešel na mobilní data)
+        // dřív blokující čtení OkHttp nezastavilo a díl se stáhl celý. Teď zrušení zavře i síťové volání.
+        var okCall = client.newCall(builder.build())
+        val cancelHook = coroutineContext.job.invokeOnCompletion { okCall.cancel() }
+        try {
+            // Slovo 2026-10-13: 202 = server soubor teprve skládá (ČT díl) → čekej Retry-After a zkus znovu.
+            val prepDeadline = System.currentTimeMillis() + PREPARE_TIMEOUT_MS
+            var call = okCall.execute()
+            while (call.code == 202) {
+                val wait = (call.header("Retry-After")?.toLongOrNull() ?: 4L).coerceIn(1L, 30L)
+                call.close()
+                if (System.currentTimeMillis() > prepDeadline) error("Server soubor nepřipravil včas.")
+                setState(req.key, OfflineState(OfflineStatus.DOWNLOADING, 0f, existing, 0L, preparing = true))
+                delay(wait * 1000)
+                okCall = client.newCall(builder.build())
+                call = okCall.execute()
+            }
+            // `.part` je už celý (proces skončil těsně před přejmenováním) → server na Range vrátí 416.
+            // Délku nejde ověřit, takže stáhnout znovu od začátku místo trvalého „HTTP 416“.
+            if (call.code == 416 && existing > 0) {
+                call.close()
+                tmp.delete()
+                builder.removeHeader("Range")
+                okCall = client.newCall(builder.build())
+                call = okCall.execute()
+            }
+            call.use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val partial = resp.code == 206
+                val append = partial && existing > 0
+                val body = resp.body ?: error("Prázdná odpověď serveru.")
+                val remaining = body.contentLength()
+                val grandTotal = if (append && remaining > 0) existing + remaining else remaining
+                if (!append) tmp.delete()
+                setState(req.key, OfflineState(OfflineStatus.DOWNLOADING, 0f, if (append) existing else 0L, grandTotal))
+                FileOutputStream(tmp, append).use { os ->
+                    body.byteStream().use { ins ->
+                        val buf = ByteArray(128 * 1024)
+                        var done = if (append) existing else 0L
+                        // Rychlost = klouzavý průměr po ~1 s oknech (jednotlivé read() jsou příliš trhané).
+                        var windowStart = System.currentTimeMillis()
+                        var windowBytes = 0L
+                        var speed = 0L
+                        var read = ins.read(buf)
+                        while (read != -1) {
+                            ensureActive()
+                            os.write(buf, 0, read)
+                            done += read
+                            windowBytes += read
+                            val now = System.currentTimeMillis()
+                            if (now - windowStart >= 1000) {
+                                val inst = windowBytes * 1000 / (now - windowStart)
+                                speed = if (speed == 0L) inst else (speed * 7 + inst * 3) / 10
+                                windowStart = now
+                                windowBytes = 0L
+                            }
+                            if (grandTotal > 0) {
+                                val eta = if (speed > 0) (grandTotal - done).coerceAtLeast(0L) / speed else null
+                                setState(
+                                    req.key,
+                                    OfflineState(
+                                        OfflineStatus.DOWNLOADING, (done.toFloat() / grandTotal).coerceIn(0f, 1f), done, grandTotal,
+                                        bytesPerSec = speed, etaSec = eta,
+                                    ),
+                                )
+                            }
+                            read = ins.read(buf)
                         }
-                        if (grandTotal > 0) {
-                            val eta = if (speed > 0) (grandTotal - done).coerceAtLeast(0L) / speed else null
-                            setState(
-                                req.key,
-                                OfflineState(
-                                    OfflineStatus.DOWNLOADING, (done.toFloat() / grandTotal).coerceIn(0f, 1f), done, grandTotal,
-                                    bytesPerSec = speed, etaSec = eta,
-                                ),
-                            )
-                        }
-                        read = ins.read(buf)
                     }
                 }
             }
+        } finally {
+            cancelHook.dispose()
         }
+        ensureActive()  // zrušeno během dotažení → nepřejmenovat smazaný `.part` na hotový soubor
         if (!tmp.renameTo(out)) {
             tmp.copyTo(out, overwrite = true)
             tmp.delete()
@@ -298,6 +337,8 @@ class OfflineDownloadManager @Inject constructor(
      */
     fun deleteAll(types: Set<String>) {
         index.values.filter { it.type in types }.map { it.key }.forEach { delete(it) }
+        // Prohlídka Slova 19. 12.: i rozpracovaná a zařazená stažení těch typů, jinak se po „Smazat vše“ za chvíli vrátí.
+        _pending.value.filter { it.type in types }.map { it.key }.forEach { cancel(it) }
     }
 
     /** Typ položky (z indexu nebo z čekajícího requestu) — pro typové filtrování sekcí. */
@@ -354,7 +395,18 @@ class OfflineDownloadManager @Inject constructor(
     private fun sortedDownloads(): List<OfflineDownload> =
         index.values.sortedByDescending { it.addedAt }
 
-    private fun safe(key: String) = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    /**
+     * Název souboru z klíče. Prohlídka Slova 19. 12.: dřív ztrátové nahrazení (`ep.1` i `ep_1` → `ep_1`) dalo dvěma
+     * dílům jeden soubor. Klíč, který se nahrazováním změní, dostane otisk; jednoduchý klíč zůstává beze změny.
+     * Stažené soubory se dohledávají cestou z indexu, takže starší stažení dál fungují.
+     */
+    private fun safe(key: String): String {
+        val plain = key.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        if (plain == key) return key
+        val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
+        val hash = digest.take(6).joinToString("") { "%02x".format(it) }
+        return plain.take(100) + "_" + hash
+    }
     private fun videoFile(key: String) = File(videoDir, "${safe(key)}.video")
     private fun partFile(key: String) = File(videoDir, "${safe(key)}.part")
     private fun subFile(key: String) = File(subDir, "${safe(key)}.srt")
