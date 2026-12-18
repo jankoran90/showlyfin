@@ -313,6 +313,7 @@ class HomeRowsState(
                 onOpenShow = { onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key) },
             )
         }
+        // Matyho police: menu „Otevřít“ volá stejnou kartu jako ťuk (onOpenBook už je v Matyho režimu z HomeScreen).
         is HomeRowItem.Book -> bookRowActions(onPlay = { play(item, row) }, onOpen = { onOpenBook(item.book.id) })
         is HomeRowItem.Favorite -> listOf(
             ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát", onClick = { play(item) }),

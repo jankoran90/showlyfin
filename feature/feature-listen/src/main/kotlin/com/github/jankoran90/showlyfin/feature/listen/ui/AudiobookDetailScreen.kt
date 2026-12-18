@@ -89,7 +89,27 @@ fun AudiobookDetailScreen(
     onOpenBrowse: ((String, String) -> Unit)? = null,
     /** Související z katalogu Procházet (název, autor, čtenáři) — null = nic. */
     related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)? = null,
+    /** Otevřeno pro Matyho — Pustit jde pod jeho účtem, karta to řekne. */
+    asKid: Boolean = false,
     viewModel: AudiobookDetailViewModel = hiltViewModel(),
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalKidPlay provides asKid) { AudiobookDetailBody(itemId, onBack, onPlay, modifier, onOpenAudioteka, onOpenBrowse, related, viewModel) }
+}
+
+/** Matyho režim karty (štítek u Pustit). */
+internal val LocalKidPlay = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AudiobookDetailBody(
+    itemId: String,
+    onBack: () -> Unit,
+    onPlay: (itemId: String, fromStart: Boolean, startSec: Double?) -> Unit,
+    modifier: Modifier,
+    onOpenAudioteka: ((AtBook) -> Unit)?,
+    onOpenBrowse: ((String, String) -> Unit)?,
+    related: (@Composable (title: String, author: String?, people: List<String>) -> Unit)?,
+    viewModel: AudiobookDetailViewModel,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -178,6 +198,12 @@ private fun DetailContent(
             SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = null) {
                 CreditsLine(CreditRole.AUTHOR, splitPeople(book.author), onOpenBrowse, showLabel = false, textAlign = TextAlign.Center)
                 CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
+                if (LocalKidPlay.current) Text(
+                    "Pro Matyho · pustí se pod jeho účtem, od jeho místa",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                )
                 val lines = buildList {
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
                     book.seriesName?.let { s -> add("Série: " + (if (book.seriesSequence != null) s.substringBefore(" #") else s) + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }

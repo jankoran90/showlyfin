@@ -76,6 +76,8 @@ fun AudiobookPlayerScreen(
     modifier: Modifier = Modifier,
     startSec: Double? = null,
     episodeId: String? = null,
+    /** Matyho režim: audiokniha pod jeho ABS účtem (police Pokračovat děti / čip Maty). */
+    asKid: Boolean = false,
     // PERCH (SHW-69): klik na cover → seznam dílů rodičovského pořadu/knihy (cíl odvodí VM ze zdroje).
     onOpenSource: (com.github.jankoran90.showlyfin.feature.listen.ListenSourceTarget) -> Unit = {},
     // SLOVO-KIDS-EPISODE: dětský profil = žádný přepínač na video (parita se zdrojovými obrazovkami).
@@ -99,7 +101,7 @@ fun AudiobookPlayerScreen(
     LaunchedEffect(itemId, episodeId, startSec) {
         if (itemId != null && !opened) {
             opened = true
-            viewModel.open(itemId, fromStart, startSec, episodeId)
+            viewModel.open(itemId, fromStart, startSec, episodeId, asKid = asKid)
         }
     }
 

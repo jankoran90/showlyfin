@@ -43,7 +43,8 @@ import com.github.jankoran90.showlyfin.feature.playback.ui.PlaybackScreen
  * ve [SlovoShellContent]: push = přidej, back = odeber poslední; „rodič" = předchozí prvek stacku.
  */
 sealed interface SlovoDetailEntry {
-    data class AudiobookDetail(val itemId: String) : SlovoDetailEntry
+    /** [asKid] = otevřeno z Matyho police / čipu Maty → Pustit poběží pod jeho účtem (dozor 21:21, třída záměny účtu). */
+    data class AudiobookDetail(val itemId: String, val asKid: Boolean = false) : SlovoDetailEntry
     /** DROPSHIP F2c — úprava metadata + cover u stávající audioknihy (long press v seznamu). */
     data class AudiobookEdit(val itemId: String, val title: String, val author: String? = null) : SlovoDetailEntry
     data class PodcastDetail(val itemId: String) : SlovoDetailEntry
@@ -52,6 +53,7 @@ sealed interface SlovoDetailEntry {
         val fromStart: Boolean,
         val startSec: Double? = null,
         val episodeId: String? = null,
+        val asKid: Boolean = false,
     ) : SlovoDetailEntry
     data class YoutubeChannel(
         val handle: String,
@@ -345,8 +347,9 @@ internal fun SlovoDetail(
             itemId = entry.itemId,
             onBack = onPop,
             onPlay = { itemId, fromStart, startSec ->
-                onPush(SlovoDetailEntry.AudiobookPlayer(itemId, fromStart, startSec))
+                onPush(SlovoDetailEntry.AudiobookPlayer(itemId, fromStart, startSec, asKid = entry.asKid))
             },
+            asKid = entry.asKid,
             modifier = Modifier.fillMaxSize(),
             onOpenAudioteka = { b: AtBook -> onPush(audiotekaEntry(b)) }
                 .takeIf { activeProfile?.isAdmin == true && AudiotekaPrefs.suggestionsInBook(ctxHost) },
@@ -394,6 +397,7 @@ internal fun SlovoDetail(
             fromStart = entry.fromStart,
             startSec = entry.startSec,
             episodeId = entry.episodeId,
+            asKid = entry.asKid,
             onBack = onPop,
             onOpenSource = onOpenSource,
             audioOnly = audioOnly,

@@ -80,6 +80,8 @@ internal fun SlovoSectionContent(
     val listenState by listenVm.uiState.collectAsStateWithLifecycle()
     val podcastDownloads by listenVm.offlinePodcasts.collectAsStateWithLifecycle()
     val onOpenBook: (String) -> Unit = { onPush(SlovoDetailEntry.AudiobookDetail(it)) }
+    // Dozor 21:21: kniha z Matyho police / čipu Maty → karta v Matyho režimu (Pustit pod jeho účtem).
+    val onOpenKidBook: (String) -> Unit = { onPush(SlovoDetailEntry.AudiobookDetail(it, asKid = true)) }
     // FOLIANT F4 / KD1 + tester ZD3 (P2): kniha z knihovny se dospělému otevře jako DETAIL KNIHY (verze, autor ›)
     // i z Hledat a Domů, ne starý detail audioknihy; knihy mimo načtený seznam a dětský profil jako dřív.
     val onOpenLibraryBook: (String) -> Unit = { id ->
@@ -115,6 +117,7 @@ internal fun SlovoSectionContent(
         } else SlovoSectionScaffold("Slovo", onMenu) {
             HomeScreen(
                 onOpenBook = onOpenLibraryBook,
+                onOpenKidBook = onOpenKidBook,
                 onOpenSourceEpisode = onOpenSourceEpisode,
                 onPlayVideo = playExternalVideo,
                 onPlayJfVideo = playJfVideo,
@@ -134,6 +137,7 @@ internal fun SlovoSectionContent(
                 viewModel = listenVm,
                 // FOLIANT F4 / KD1: kniha z knihovny → detail knihy s verzemi (Matyho knihy, které tu nejsou, jako dřív).
                 onOpenBook = onOpenLibraryBook,
+                onOpenKidBook = onOpenKidBook,
                 onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
                 onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },

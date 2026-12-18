@@ -49,6 +49,8 @@ fun HomeScreen(
     onOpenBook: (String) -> Unit,
     onOpenSourceEpisode: (sourceType: String, ref: String, title: String, episodeKey: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Kniha z police Pokračovat děti → karta v Matyho režimu (Pustit pod jeho účtem, dozor 21:21). */
+    onOpenKidBook: (String) -> Unit = onOpenBook,
     // ADAPT (2026-09-04, user „když spustím video a ukončím to, návratem z Domů se na video
     // nenaváže, jakoby náš přehrávač fronty neuměl spouštět video"): dřív „Pokračovat" VŽDY pustilo
     // jen audio frontu, i když video vedlo (delší pozice). Teď [HomeViewModel.videoLaunch] rozhodne
@@ -214,8 +216,8 @@ fun HomeScreen(
                             liveKeys = if (row == HomeRow.MATY) rows.liveKeys else emptySet(),
                             // Oblíbené díly nemají vlastní seznam (celé jsou ve Frontě) → bez „celý seznam“.
                             onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
-                            onPlay = { rows.open(it, onOpenBook, onOpenSourceEpisode) },
-                            actionsFor = { rows.actionsFor(it, onOpenBook, onOpenSourceEpisode, row) },
+                            onPlay = { rows.open(it, if (row == HomeRow.MATY) onOpenKidBook else onOpenBook, onOpenSourceEpisode) },
+                            actionsFor = { rows.actionsFor(it, if (row == HomeRow.MATY) onOpenKidBook else onOpenBook, onOpenSourceEpisode, row) },
                             asList = row == HomeRow.NEW_EPISODES && rows.newAsList,
                             listCount = rows.listCount,
                         )

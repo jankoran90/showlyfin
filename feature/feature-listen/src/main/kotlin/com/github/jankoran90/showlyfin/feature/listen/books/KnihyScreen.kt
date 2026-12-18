@@ -87,6 +87,8 @@ fun KnihyScreen(
     onOpenAuthorPage: ((String) -> Unit)? = null,
     /** Moje kolekce (⋮ v liště); null = bez položky. */
     onOpenCollections: (() -> Unit)? = null,
+    /** S čipem Maty → karta v Matyho režimu (Pustit pod jeho účtem, dozor 21:21). */
+    onOpenKidBook: (String) -> Unit = onOpenBook,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
     LifecycleResumeEffect(Unit) {
@@ -229,7 +231,7 @@ fun KnihyScreen(
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
                 // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
                 // User 18. 12. 20:02: ťuk otevře kartu knihy i s čipem Maty; Pustit pro Matyho je v ⋮.
-                onOpenBook = onOpenBook,
+                onOpenBook = if (maty) onOpenKidBook else onOpenBook,
                 onBookActions = { actionBook = it },
                 onEndListening = { viewModel.resetBookProgress(it) },
                 onOpenSeries = { openSeries = it },
@@ -272,7 +274,7 @@ fun KnihyScreen(
         SeriesVolumesSheet(
             group = group,
             downloadedBookIds = state.downloadedBookIds,
-            onOpenBook = { id -> openSeries = null; onOpenBook(id) },
+            onOpenBook = { id -> openSeries = null; if (maty) onOpenKidBook(id) else onOpenBook(id) },
             onLongClickBook = { book -> openSeries = null; actionBook = book },
             onDismiss = { openSeries = null },
             playingId = playerState.currentItemId.takeIf { playerState.isActive },
@@ -285,7 +287,7 @@ fun KnihyScreen(
                 ListenEpisodeAction(Icons.Rounded.ChildCare, "Pustit pro Matyho") {
                     actionBook = null; playForMaty(book.id)
                 },
-                ListenEpisodeAction(Icons.Rounded.OpenInNew, "Otevřít detail") { actionBook = null; onOpenBook(book.id) },
+                ListenEpisodeAction(Icons.Rounded.OpenInNew, "Otevřít detail") { actionBook = null; if (maty) onOpenKidBook(book.id) else onOpenBook(book.id) },
             ),
         )
     }
