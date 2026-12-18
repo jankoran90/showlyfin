@@ -45,7 +45,8 @@ fun PodcastyNewWeek(
             else -> null
         },
         onShowAll = onShowAll,
-        onPlay = { (it as? HomeRowItem.Episode)?.let { e -> timelineVm.play(e.item) } },
+        // User 18. 12. 20:02: ťuk otevře pořad s tím dílem, přehrát jde z menu.
+        onPlay = { (it as? HomeRowItem.Episode)?.item?.let { t -> onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key) } },
         actionsFor = { item ->
             val t = (item as HomeRowItem.Episode).item
             episodeRowActions(

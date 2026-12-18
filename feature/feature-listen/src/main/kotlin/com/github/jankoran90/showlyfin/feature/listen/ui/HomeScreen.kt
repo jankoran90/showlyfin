@@ -214,7 +214,7 @@ fun HomeScreen(
                             liveKeys = if (row == HomeRow.MATY) rows.liveKeys else emptySet(),
                             // Oblíbené díly nemají vlastní seznam (celé jsou ve Frontě) → bez „celý seznam“.
                             onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
-                            onPlay = { rows.play(it, row) },
+                            onPlay = { rows.open(it, onOpenBook, onOpenSourceEpisode) },
                             actionsFor = { rows.actionsFor(it, onOpenBook, onOpenSourceEpisode, row) },
                             asList = row == HomeRow.NEW_EPISODES && rows.newAsList,
                             listCount = rows.listCount,

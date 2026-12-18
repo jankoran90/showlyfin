@@ -226,7 +226,8 @@ fun KnihyScreen(
                 state = state,
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
                 // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
-                onOpenBook = if (maty) ({ id -> playForMaty(id) }) else onOpenBook,
+                // User 18. 12. 20:02: ťuk otevře kartu knihy i s čipem Maty; Pustit pro Matyho je v ⋮.
+                onOpenBook = onOpenBook,
                 onBookActions = { actionBook = it },
                 onEndListening = { viewModel.resetBookProgress(it) },
                 onOpenSeries = { openSeries = it },
