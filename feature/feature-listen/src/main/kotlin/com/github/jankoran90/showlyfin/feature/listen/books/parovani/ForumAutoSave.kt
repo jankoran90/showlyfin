@@ -174,11 +174,11 @@ class ForumAutoSave @Inject constructor(
     }
 }
 
-/** Nastavení › Knihovna: „Uložit nahrávku z fóra do knihovny po“ 5 / 10 / 30 min / nikdy (0). */
+/** Nastavení › Knihovna: „Přidat knihu z fóra do knihovny po“ 5 / 10 / 30 min / nikdy (0, výchozí — user 14:15). */
 object ForumAutoSavePrefs {
     private const val PREFS = "forum_autosave_prefs"
     val OPTIONS = listOf(5, 10, 30, 0)
-    fun minutes(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("minutes", 10)
+    fun minutes(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("minutes", 0)
     fun setMinutes(ctx: Context, v: Int) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("minutes", v).apply()
     /** Naposledy ručně zvolená knihovna (dialog Uložit do knihovny) — automat ukládá tam. */
     fun libraryId(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("library", null)
