@@ -31,7 +31,11 @@ fun PodcastyNewWeek(
         val from = System.currentTimeMillis() - days * DAY_MS
         newEpisodesRow(tl.buckets.flatMap { it.items }.filter { it.timestampMs >= from }, marks)
     }
-    if (items.isEmpty()) return
+    // Revize 2.0.2 P2: bez nových dílů za období zůstane aspoň odkaz na celý přehled novinek.
+    if (items.isEmpty()) {
+        androidx.compose.material3.TextButton(onClick = onShowAll) { androidx.compose.material3.Text("Všechny nové díly ›") }
+        return
+    }
     HomeRowStrip(
         title = if (days == 7) "Nové za týden" else "Nové za $days dny",
         items = items,

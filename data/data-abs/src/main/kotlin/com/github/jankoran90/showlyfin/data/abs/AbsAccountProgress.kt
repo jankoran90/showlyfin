@@ -76,7 +76,9 @@ class AbsAccountProgress @Inject constructor(
 
     /** Účet je ten, pod kterým je appka přihlášená → jeho průběh už nese běžný seznam knih. */
     fun isActiveAccount(creds: AbsCreds): Boolean =
-        creds.username.isNotBlank() && creds.username.equals(prefs.username, ignoreCase = true)
+        creds.username.isNotBlank() && creds.username.equals(prefs.username, ignoreCase = true) &&
+            // Revize 2.0.2 P1: stejné jméno na jiném serveru je jiný účet.
+            baseOf(creds).equals(prefs.baseUrl.trimEnd('/'), ignoreCase = true)
 
     /**
      * Průběh audioknih účtu [creds] (klíč = libraryItemId, bez epizod podcastů).
