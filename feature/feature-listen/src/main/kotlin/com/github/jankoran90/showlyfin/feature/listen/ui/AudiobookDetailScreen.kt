@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -257,9 +259,6 @@ private fun DetailContent(
                 )
             }
         }
-        if (related != null) item(key = "related") {
-            related(book.title, book.author, listOfNotNull(book.narrator).flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() })
-        }
 
         // AMPHORA F5 / PR2: záložky knihy (ťuk = přehrát odtud), nad kapitolami.
         item(key = "bookmarks") {
@@ -287,6 +286,11 @@ private fun DetailContent(
                 ChapterRow(ch, isCurrent = ch.index == playingChapterIndex, onClick = { onPlay(false, ch.startSec) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             }
+        }
+        // User 19:58: kapitoly patří hned pod Přehrát, související police až za ně.
+        if (related != null) item(key = "related") {
+            Spacer(Modifier.height(Spacing.l))
+            related(book.title, book.author, listOfNotNull(book.narrator).flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() })
         }
     }
 }
