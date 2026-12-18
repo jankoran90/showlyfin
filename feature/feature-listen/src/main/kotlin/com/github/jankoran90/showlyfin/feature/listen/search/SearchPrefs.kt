@@ -64,7 +64,7 @@ object SearchPrefs {
     fun showCatalogBooks(ctx: Context) = p(ctx).getBoolean("show_catalog_books", true)
     fun setShowCatalogBooks(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_catalog_books", v).apply()
     /** Prázdné Hledat: „Zkus“ — autoři a žánry z tvé knihovny. */
-    fun showTry(ctx: Context) = p(ctx).getBoolean("show_try", true)
+    fun showTry(ctx: Context) = p(ctx).getBoolean("show_try", false)
     fun setShowTry(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_try", v).apply()
     /** Prázdné Hledat: kategorie jako police s obaly (staré) místo kompaktních čipů. */
     fun browseShelves(ctx: Context) = p(ctx).getBoolean("browse_shelves", false)
