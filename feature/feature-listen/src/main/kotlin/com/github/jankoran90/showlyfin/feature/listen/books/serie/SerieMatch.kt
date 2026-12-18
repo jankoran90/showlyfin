@@ -49,6 +49,8 @@ fun shortDil(nazev: String, serie: String): String {
     return stripped.replaceFirstChar { it.titlecase(Locale("cs")) }.ifBlank { nazev }
 }
 
-/** Je kniha v kolekci? (název + autor, tolerantně jako server) */
-fun KolekceKniha.sameBook(title: String, author: String?): Boolean =
-    dilMatchesTitle(nazev, title, "") && (autor.isNullOrBlank() || author.isNullOrBlank() || authorMatches(autor, author))
+/** Je kniha v kolekci? Stejná kniha z knihovny, jinak stejná slova názvu VČETNĚ čísel („Kniha 1“ ≠ „Kniha 2“) + autor. */
+fun KolekceKniha.sameBook(title: String, author: String?, id: String? = null): Boolean =
+    (id != null && bookId == id) ||
+        (tokens(nazev).isNotEmpty() && tokens(nazev) == tokens(title) &&
+            (autor.isNullOrBlank() || author.isNullOrBlank() || authorMatches(autor, author)))

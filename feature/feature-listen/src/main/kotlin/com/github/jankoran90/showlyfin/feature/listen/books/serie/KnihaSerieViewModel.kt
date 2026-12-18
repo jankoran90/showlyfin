@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,16 +43,28 @@ class KnihaSerieViewModel @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
     val kolekce: StateFlow<List<Kolekce>?> = repo.kolekce
     private var loadedFor: String? = null
+    private var query: Triple<String, String?, String?>? = null
     private var searchJob: Job? = null
+
+    init {
+        // Revize P2: série upravená jinde (karta série) → detail ukáže nový pás dílů a následující díl.
+        viewModelScope.launch { repo.changes.drop(1).collect { query?.let { (t, a, h) -> fetch(t, a, h) } } }
+    }
 
     fun load(title: String, author: String?, hint: String?) {
         val key = "$title|$author|$hint"
         if (loadedFor == key) return
         loadedFor = key
+        query = Triple(title, author, hint)
+        fetch(title, author, hint)
+    }
+
+    private fun fetch(title: String, author: String?, hint: String?) {
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
             val hit = repo.forBook(title, author, hint)
-            _state.update { it.copy(serie = hit?.serie, n = hit?.n, loading = false) }
+            if (hit == null) loadedFor = null   // výpadek → příští load to zkusí znovu (revize P2)
+            _state.update { if (hit == null) it.copy(loading = false) else it.copy(serie = hit.serie, n = hit.n, loading = false) }
         }
     }
 
@@ -87,9 +100,15 @@ class KnihaSerieViewModel @Inject constructor(
         }
     }
 
-    /** Vloží knihu do série na pozici [position] (1…); kniha už v sérii → jen přesun. */
+    /** Vloží knihu do série na pozici [position] (1…); kniha už v sérii → jen přesun; z jiné série se vyřadí. */
     fun addToSerie(target: Serie, position: Int, title: String, author: String?) {
         viewModelScope.launch {
+            val old = _state.value.serie?.takeIf { it.id != target.id }
+            if (old != null) {   // revize P2: přesun = vyřadit i z původní série
+                val src = repo.detail(old.id) ?: return@launch say("Původní sérii se nepodařilo načíst")
+                repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) })
+                    ?: return@launch say("Z původní série se nepodařilo vyřadit")
+            }
             val full = repo.detail(target.id) ?: return@launch say("Sérii se nepodařilo načíst")
             val rest = full.dily.filterNot { dilMatches(it, full.nazev, title, author) }
             val at = (position - 1).coerceIn(0, rest.size)

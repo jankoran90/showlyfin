@@ -98,7 +98,7 @@ fun KolekceScreen(
                     open != null -> {
                         if (open.knihy.isEmpty()) item { Hint("Kolekce je prázdná. Knihy přidáš v detailu knihy přes ⋮ › Přidat do kolekce.") }
                         itemsIndexed(open.knihy, key = { i, k -> "$i|${k.nazev}|${k.autor}" }) { i, k ->
-                            val book = library.firstOrNull { it.id == k.bookId } ?: library.firstOrNull { k.sameBook(it.title, it.author) }
+                            val book = library.firstOrNull { it.id == k.bookId } ?: library.firstOrNull { k.sameBook(it.title, it.author, it.id) }
                             SlovoMediaRow(
                                 model = SlovoMediaModel(
                                     title = k.nazev,

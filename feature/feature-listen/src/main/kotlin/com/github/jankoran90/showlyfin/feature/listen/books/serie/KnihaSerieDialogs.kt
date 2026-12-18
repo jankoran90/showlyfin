@@ -93,7 +93,7 @@ private fun KolekceDialog(vm: KnihaSerieViewModel, kniha: KolekceKniha, onDismis
                     )
                 }
                 kolekce.orEmpty().forEach { k ->
-                    val member = k.knihy.any { it.sameBook(kniha.nazev, kniha.autor) }
+                    val member = k.knihy.any { it.sameBook(kniha.nazev, kniha.autor, kniha.bookId) }
                     Row(
                         Modifier.fillMaxWidth().clickable { vm.setInKolekce(k, kniha, !member) },
                         verticalAlignment = Alignment.CenterVertically,

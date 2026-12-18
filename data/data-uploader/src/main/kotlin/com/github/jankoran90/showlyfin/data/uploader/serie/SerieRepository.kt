@@ -41,6 +41,12 @@ class SerieRepository @Inject constructor(
     /** Poslední načtené kolekce (null = ještě nenačteno) — detail knihy i obrazovka kolekcí z nich čtou naráz. */
     val kolekce: StateFlow<List<Kolekce>?> = _kolekce.asStateFlow()
 
+    private val _changes = MutableStateFlow(0)
+    /** Stoupne po každé úpravě série (uložení, nová, vrácení) → otevřené detaily se znovu načtou. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    private fun <T : Any> T?.changed(): T? = this?.also { _changes.value++ }
+
     /** Série, ve které kniha je, a pořadí dílu; [hint] = název série z knihovny („Harry Potter #2“). */
     suspend fun forBook(title: String, author: String?, hint: String?): SerieHit? =
         call("GET", "/api/serie/ke-knize?title=${enc(title)}&author=${enc(author.orEmpty())}&hint=${enc(hint.orEmpty())}")
@@ -53,14 +59,14 @@ class SerieRepository @Inject constructor(
 
     /** Userova úprava: celý seznam dílů v pořadí (má přednost před databází). */
     suspend fun saveEdit(id: String, nazev: String?, dily: List<SerieDil>): Serie? =
-        call("PUT", "/api/serie", JSONObject().put("id", id).put("nazev", nazev).put("dily", dily.toJson()))?.let(::parseSerie)
+        call("PUT", "/api/serie", JSONObject().put("id", id).put("nazev", nazev).put("dily", dily.toJson()))?.let(::parseSerie).changed()
 
     suspend fun create(nazev: String, autor: String?, dily: List<SerieDil>): Serie? =
-        call("POST", "/api/serie", JSONObject().put("nazev", nazev).put("autor", autor).put("dily", dily.toJson()))?.let(::parseSerie)
+        call("POST", "/api/serie", JSONObject().put("nazev", nazev).put("autor", autor).put("dily", dily.toJson()))?.let(::parseSerie).changed()
 
     /** Série z databáze → bez úpravy (vrátí ji); userova série → smazaná (vrátí [Serie] = null v [ResetResult]). */
     suspend fun reset(id: String): ResetResult? =
-        call("DELETE", "/api/serie?id=${enc(id)}")?.let { o -> ResetResult(o.optJSONObject("serie")?.let(::parseSerie)) }
+        call("DELETE", "/api/serie?id=${enc(id)}")?.let { o -> ResetResult(o.optJSONObject("serie")?.let(::parseSerie)) }.changed()
 
     // ── kolekce ─────────────────────────────────────────────────────────────
     suspend fun loadKolekce(): List<Kolekce>? =
