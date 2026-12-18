@@ -318,19 +318,6 @@ class OfflineDownloadManager @Inject constructor(
         refreshDownloads()
     }
 
-    /** Smaže všechna stažení. */
-    fun deleteAll() {
-        jobs.values.forEach { it.cancel() }
-        jobs.clear()
-        requests.clear()
-        _pending.value = emptyList()
-        index.clear()
-        listOf(videoDir, subDir, posterDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
-        persistIndex()
-        _states.value = emptyMap()
-        refreshDownloads()
-    }
-
     /**
      * LEVER (SHW-61) L3: smaže jen stažení daných [types] (FILMY/EPIZODY vs. PODCASTY sdílí jeden
      * manager → „Smazat vše" v jedné sekci nesmí smazat druhou). Ostatní typy nechá být.
@@ -343,14 +330,6 @@ class OfflineDownloadManager @Inject constructor(
 
     /** Typ položky (z indexu nebo z čekajícího requestu) — pro typové filtrování sekcí. */
     fun typeOf(key: String): String? = index[key]?.type ?: requests[key]?.type
-
-    /** Uloží pozici přehrávání stažené položky (offline resume). */
-    fun updateResume(key: String, positionMs: Long) {
-        val dl = index[key] ?: return
-        index[key] = dl.copy(lastPlayedAt = System.currentTimeMillis(), resumePositionMs = positionMs)
-        persistIndex()
-        refreshDownloads()
-    }
 
     /**
      * RESONANCE (SHW-81) D: doplní popis + datum vydání + klíč zdroje u UŽ stažené epizody, pokud je
