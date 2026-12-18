@@ -72,6 +72,8 @@ class SpokenBrowseViewModel @Inject constructor(
         val audioteka: List<com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook> = emptyList(),
         /** Herec nemá v katalogu vlastní stránku (server 404) → stránka hledá jeho jméno ve všech dílech. */
         val searchFallback: Boolean = false,
+        /** Původní id herce, kterého hledání jména nahradilo (revize: návrat ani „Vše“ se s ním nesmí plést). */
+        val fallbackFor: String? = null,
     )
 
     private val _home = MutableStateFlow(Home())
@@ -123,7 +125,10 @@ class SpokenBrowseViewModel @Inject constructor(
 
     /** Otevře kategorii nebo herce (`herec:<jméno>`); titulek z police, po obnově procesu ho doplní server. */
     fun open(id: String, title: String? = null) {
-        if (_category.value.id == id) return
+        val cur = _category.value
+        // Náhradní hledání herce má id `vse`: návrat na stránku herce ho nespouští znovu (filtry zůstanou),
+        // ale skutečné „Vše“ se otevře čistě (revize 2.0.3).
+        if (if (cur.searchFallback) cur.fallbackFor == id else cur.id == id) return
         _category.value = Category(
             id = id,
             title = title ?: id.substringAfter(':').takeIf { id.startsWith(ACTOR_PREFIX) || id.startsWith(AUTHOR_PREFIX) }
@@ -204,7 +209,7 @@ class SpokenBrowseViewModel @Inject constructor(
                     Timber.i("[PROCHAZET] %s nemá stránku → hledám jméno ve všech dílech", id)
                     _category.update {
                         if (it.id != id) it else Category(
-                            id = ALL_ID, title = it.title, query = id.removePrefix(ACTOR_PREFIX), searchFallback = true,
+                            id = ALL_ID, title = it.title, query = id.removePrefix(ACTOR_PREFIX), searchFallback = true, fallbackFor = id,
                         )
                     }
                     reload(0)

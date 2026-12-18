@@ -285,7 +285,10 @@ class HomeRowsState(
     /** User 18. 12. 20:02: ťuk kdekoli otevře kartu (kniha / pořad s dílem), pouští se jen ▶ a menu. */
     fun open(item: HomeRowItem, onOpenBook: (String) -> Unit, onOpenSourceEpisode: (String, String, String, String) -> Unit) {
         when (item) {
-            is HomeRowItem.Episode -> item.item.let { t -> onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key) }
+            // Bez zdroje (kanál se nepodařilo zjistit) by karta skončila chybou → záloha přehrání (revize 2.0.3).
+            is HomeRowItem.Episode -> item.item.let { t ->
+                if (t.sourceRef.isBlank()) play(item) else onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key)
+            }
             is HomeRowItem.Book -> onOpenBook(item.book.id)
             // Oblíbený díl nenese zdroj pořadu → zůstává přehrání (menu nabízí i odebrání).
             is HomeRowItem.Favorite -> play(item)

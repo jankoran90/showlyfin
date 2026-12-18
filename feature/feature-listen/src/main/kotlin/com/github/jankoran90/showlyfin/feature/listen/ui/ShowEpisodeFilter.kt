@@ -1,6 +1,8 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +75,14 @@ internal fun ShowFilterEmpty(onSearchArchive: (() -> Unit)? = null) {
         if (onSearchArchive != null) {
             TextButton(onClick = onSearchArchive) { Text("Hledat v celém archivu") }
         }
+    }
+}
+
+/** Revize 2.0.3: hledání v celém archivu i když filtr něco našel v načtených dílech (starší díly jsou jen v archivu). */
+@Composable
+internal fun ShowArchiveSearchLink(onSearchArchive: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onSearchArchive) { Text("Hledat v celém archivu") }
     }
 }
 

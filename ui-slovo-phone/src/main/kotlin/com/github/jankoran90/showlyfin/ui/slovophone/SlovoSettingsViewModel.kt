@@ -63,6 +63,14 @@ class SlovoSettingsViewModel @Inject constructor(
     fun absLogin(url: String, username: String, password: String) {
         _account.update { it.copy(absLoading = true, absError = null) }
         viewModelScope.launch {
+            // Pojistka (revize 2.0.3): účet Dětí v dospělém profilu odmítni PŘED přihlášením — login by ho jinak
+            // uložil do místních údajů a zařízení by dál hrálo a ukládalo průběh pod Matyho účtem.
+            if (isKidsAccountForAdult(username)) {
+                _account.update {
+                    it.copy(absLoading = false, absError = "Účet $username patří profilu Děti. Přihlas se v profilu Děti.")
+                }
+                return@launch
+            }
             absRepo.login(url, username, password)
                 .onSuccess {
                     persistAbsCredsToProfile()
@@ -123,15 +131,8 @@ class SlovoSettingsViewModel @Inject constructor(
             return
         }
         val previousUser = ProfileConfig.fromJson(active.configJson).credentials.abs?.username
-        // Pojistka (2.0.2, profil dospělého měl na serveru Matyho účet): vlastní ABS účet Dětí se nikdy
-        // nezapíše do dospělého profilu — jinak by ho převzala i ostatní zařízení dospělého.
-        val kidsOwnUser = profileRepository.getAll().firstOrNull { !it.isAdmin && it.id != active.id }
-            ?.let { ProfileConfig.fromJson(it.configJson).credentials.abs?.username }
-        // Příčina 18. 12. 13:37: tester na emulátoru se v dospělém profilu přihlásil jako maty a appka to
-        // poslala na server. Účet Dětí smí dospělý profil mít jen, když ho už měl (zděděný stejný účet).
-        if (active.isAdmin && kidsOwnUser != null &&
-            kidsOwnUser.equals(creds.username, ignoreCase = true) && !kidsOwnUser.equals(previousUser, ignoreCase = true)
-        ) {
+        // Druhá pojistka (první je v [absLogin] před přihlášením): účet Dětí se do dospělého profilu nezapíše.
+        if (isKidsAccountForAdult(creds.username)) {
             Timber.w("[SLOVO] persistAbsCreds: účet Dětí %s se do dospělého profilu nezapisuje", creds.username)
             return
         }
@@ -144,6 +145,29 @@ class SlovoSettingsViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Je [username] vlastní ABS účet Dětí, který aktivní dospělý profil dosud neměl? Příčina 18. 12. 13:37: tester
+     * na emulátoru se v dospělém profilu přihlásil jako maty a appka to poslala na server. Účet Dětí smí dospělý
+     * profil mít jen, když ho už měl (zděděný stejný účet). Účet Dětí se čte ze SERVERU — identická transformace
+     * přes [ProfileRepository.updateConfigIfChanged] stáhne čerstvý config a nic nezapíše (místní kopie
+     * neaktivních Dětí může být pahýl čerstvé instalace — revize); bez spojení záloha na místní kopii.
+     */
+    private suspend fun isKidsAccountForAdult(username: String): Boolean {
+        val active = profileRepository.activeProfile.value ?: return false
+        if (!active.isAdmin || username.isBlank()) return false
+        val kids = profileRepository.getAll().firstOrNull { !it.isAdmin && it.id != active.id } ?: return false
+        var kidsUser: String? = null
+        runCatching {
+            profileRepository.updateConfigIfChanged(kids.id) { c -> kidsUser = c.credentials.abs?.username; c }
+        }.onFailure { Timber.w(it, "[SLOVO] účet Dětí ze serveru nezjištěn") }
+        val kidsOwnUser = kidsUser
+            ?: profileRepository.getAll().firstOrNull { it.id == kids.id }
+                ?.let { ProfileConfig.fromJson(it.configJson).credentials.abs?.username }
+            ?: return false
+        val previousUser = ProfileConfig.fromJson(active.configJson).credentials.abs?.username
+        return kidsOwnUser.equals(username, ignoreCase = true) && !kidsOwnUser.equals(previousUser, ignoreCase = true)
     }
 
     /** Děti dědí ABS účet dospělého (bez vlastního, nebo se stejným uživatelem) → smí se jim zrcadlit. */

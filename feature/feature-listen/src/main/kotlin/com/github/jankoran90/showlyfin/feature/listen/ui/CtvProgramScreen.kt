@@ -372,6 +372,8 @@ fun CtvProgramScreen(
                 // Tester 2.0.2: filtr bez výsledku = hláška; lupa je jen v liště, hledání v celém archivu odsud.
                 if (filteredEpisodes.isEmpty() && state.episodes.isNotEmpty()) item(key = "show_filter_empty") {
                     ShowFilterEmpty(onSearchArchive = if (seriesFilter == null && showBar.query.isNotBlank()) ({ showSearch = true }) else null)
+                } else if (seriesFilter == null && showBar.query.isNotBlank()) item(key = "show_archive_search") {
+                    ShowArchiveSearchLink { showSearch = true }
                 }
                 if (shelfItems == null) {
                     items(orderedEpisodes, key = { it.id }) { ep -> EpisodeRowFor(ep) }
