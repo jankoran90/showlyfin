@@ -1,8 +1,5 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
-import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
-import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
-import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
@@ -217,7 +213,7 @@ fun AudiobookPlayerScreen(
                     .fillMaxWidth(if (wideCover) 0.72f else 0.42f)
                     .aspectRatio(if (wideCover) 16f / 9f else 1f)
                     .then(collapseDrag)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable { viewModel.currentSourceTarget()?.let(onOpenSource) },
                 contentAlignment = Alignment.Center,
@@ -270,9 +266,11 @@ fun AudiobookPlayerScreen(
                     )
                 }
             }
-            if (!state.isPodcastEpisode) CreditsLine(
-                CreditRole.AUTHOR, splitPeople(state.author), onOpenPerson,
-                modifier = Modifier.fillMaxWidth(), showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
+            PlayerBookCredits(
+                state, onOpenPerson,
+                onOpenVersions = viewModel.currentSourceTarget()
+                    ?.takeIf { it is com.github.jankoran90.showlyfin.feature.listen.ListenSourceTarget.Audiobook }
+                    ?.let { t -> { onOpenSource(t) } },
             )
             state.currentChapterTitle?.let {
                 Text(

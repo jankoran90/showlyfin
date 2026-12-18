@@ -6,6 +6,10 @@ data class PlayerState(
     val isBuffering: Boolean = false,
     val title: String = "",
     val author: String? = null,
+    /** F9: kdo knihu čte (z ABS relace), série a číslo dílu — řádek pod autorem v přehrávači. */
+    val narrator: String? = null,
+    val seriesName: String? = null,
+    val seriesSequence: String? = null,
     val coverUrl: String? = null,
     /** Vyparsovaný host (+profese) právě hrané epizody — poutač v přehrávači/mini-playeru. */
     val guest: String? = null,

@@ -22,10 +22,15 @@ class AutoTabsPrefs @Inject constructor(
         BOOKMARKS("Záložky"),
     }
 
-    /** Zapnuté karty v pořadí. Výchozí: Pokračovat · Nové díly · Podcasty · Knihy (záložky uvnitř Pokračovat). */
+    /**
+     * Zapnuté karty v pořadí. Výchozí (katalog #20 DE2): Pokračovat · Knihy · Podcasty; Nové díly jsou
+     * první položkou v Podcastech, záložky uvnitř Pokračovat. Uložené staré výchozí pořadí = nevybrané
+     * userem, proto se čte jako nové výchozí (vlastní volba v Nastavení zůstává).
+     */
     var tabs: List<Tab>
         get() {
             val saved = prefs.getString(KEY_TABS, null) ?: return DEFAULT
+            if (saved == OLD_DEFAULT) return DEFAULT
             return saved.split(",").mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }.distinct()
         }
         set(v) = prefs.edit { putString(KEY_TABS, v.distinct().joinToString(",") { it.name }) }
@@ -39,6 +44,7 @@ class AutoTabsPrefs @Inject constructor(
         const val MAX_TABS = 4
         private const val KEY_TABS = "slovo_auto_tabs"
         private const val KEY_LIB_TABS = "slovo_auto_libraries_as_tabs"
-        val DEFAULT = listOf(Tab.CONTINUE, Tab.NEW, Tab.PODCASTS, Tab.BOOKS)
+        val DEFAULT = listOf(Tab.CONTINUE, Tab.BOOKS, Tab.PODCASTS)
+        private const val OLD_DEFAULT = "CONTINUE,NEW,PODCASTS,BOOKS"
     }
 }

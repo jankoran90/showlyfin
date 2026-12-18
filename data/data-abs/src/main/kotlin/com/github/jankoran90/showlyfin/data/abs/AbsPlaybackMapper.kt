@@ -36,6 +36,11 @@ internal fun AbsPlaySession.toPlayback(baseUrl: String, token: String, coverUrl:
         startPositionSec = currentTime ?: 0.0,
         durationSec = duration ?: tracks.sumOf { it.durationSec },
         chapters = parsedChapters.ifEmpty { chaptersFromTracks(audioTracks) },
+        narrator = mediaMetadata?.narratorName?.takeIf { it.isNotBlank() }
+            ?: mediaMetadata?.narrators?.filter { it.isNotBlank() }?.joinToString(", ")?.takeIf { it.isNotBlank() },
+        seriesName = mediaMetadata?.series?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+            ?: mediaMetadata?.seriesName?.substringBefore(" #")?.takeIf { it.isNotBlank() },
+        seriesSequence = mediaMetadata?.series?.firstOrNull()?.sequence?.takeIf { it.isNotBlank() },
     )
 }
 

@@ -110,6 +110,8 @@ data class AbsMetadata(
     val authorName: String? = null,
     val author: String? = null,              // podcast metadata používá `author`
     val narratorName: String? = null,
+    /** Plný (ne-minified) tvar metadat, např. mediaMetadata v play session: čtenáři jako pole. */
+    val narrators: List<String>? = null,
     val seriesName: String? = null,
     /** DROPSHIP série: expanded=1 vrací i plné series[] s číslem dílu. */
     val series: List<AbsSeriesRef>? = null,
@@ -235,6 +237,8 @@ data class AbsPlaySession(
     val currentTime: Double? = null,    // uložená pozice ze serveru
     val chapters: List<AbsChapter> = emptyList(),
     val audioTracks: List<AbsAudioTrack> = emptyList(),
+    /** F9 přehrávač: metadata knihy v session (čte, série) — ABS je posílá spolu s relací. */
+    val mediaMetadata: AbsMetadata? = null,
 )
 
 data class AbsAudioTrack(

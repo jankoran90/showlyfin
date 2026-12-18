@@ -84,7 +84,7 @@ internal fun SlovoAutoSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = hilt
     fun save() { ap.tabs = order.filter { it in enabled } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(
-            "Auto ukáže nahoře nejvýš ${AutoTabsPrefs.MAX_TABS} karty, další se schovají. Záložky bez vlastní karty jsou na začátku Pokračovat. Změna se projeví po novém připojení k autu.",
+            "Auto ukáže nahoře nejvýš ${AutoTabsPrefs.MAX_TABS} karty, další se schovají. Záložky bez vlastní karty jsou na začátku Pokračovat, Nové díly na začátku Podcastů. Změna se projeví po novém připojení k autu.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         order.forEachIndexed { i, tab ->

@@ -11,8 +11,8 @@ import com.github.jankoran90.showlyfin.data.uploader.model.SourceEpisode
 // položek jsou v AudiobookAutoMedia.kt (top-level internal, stejný balíček).
 
 /**
- * Root = karty nahoře (AMPHORA F5 / IN2, Nastavení › Android Auto): výchozí **Pokračovat | Nové díly |
- * Podcasty | Knihy**, volitelně Záložky a knihovny jako samostatné karty. AA ukáže nejvýš ~4 (bez „víc“),
+ * Root = karty nahoře (AMPHORA F5 / IN2, Nastavení › Android Auto): výchozí **Pokračovat | Knihy |
+ * Podcasty** (DE2; Nové díly uvnitř Podcastů), volitelně Záložky a knihovny jako samostatné karty. AA ukáže nejvýš ~4 (bez „víc“),
  * proto se bere [AutoTabsPrefs.MAX_TABS] prvních. Kapitoly (jen při hrané knize s kapitolami) jdou ÚPLNĚ
  * NAKONEC — kdyby přetekly, schová se nepodstatná Kapitoly, ne hlavní karty.
  */
@@ -67,7 +67,7 @@ internal suspend fun AudiobookPlayerService.podcastSection(): List<MediaItem> {
     if (custom.isEmpty() && absLibs.size == 1) return libraryPodcasts(absLibs.first().id)
     // CRUISE: „Nejnovější epizody" (čerstvé napříč zdroji) jako PRVNÍ položka v Podcasty (5. věc, co se
     // nevejde jako 5. záložka nahoře → AA strop ~4). Jen když máme custom zdroje, ze kterých agregovat.
-    val latest = if (custom.isNotEmpty() && AutoTabsPrefs.Tab.NEW !in autoTabs.tabs) listOf(browsableNode(AudiobookPlayerService.NODE_LATEST, "🆕 Nejnovější epizody")) else emptyList()
+    val latest = if (custom.isNotEmpty() && AutoTabsPrefs.Tab.NEW !in autoTabs.tabs) listOf(browsableNode(AudiobookPlayerService.NODE_LATEST, "Nové díly")) else emptyList()
     return latest + custom + absLibs.map { browsableNode("${AudiobookPlayerService.PREFIX_PLIB}${it.id}", it.name) }
 }
 

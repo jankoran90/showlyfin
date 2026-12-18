@@ -71,4 +71,8 @@ data class AbsPlayback(
     val startPositionSec: Double,// uložená pozice ze serveru (čas celé knihy)
     val durationSec: Double,     // délka celé knihy
     val chapters: List<Chapter>, // kapitoly v čase celé knihy
+    /** F9 přehrávač: kdo čte, série a číslo dílu (null = neznámo, offline / epizoda). */
+    val narrator: String? = null,
+    val seriesName: String? = null,
+    val seriesSequence: String? = null,
 )
