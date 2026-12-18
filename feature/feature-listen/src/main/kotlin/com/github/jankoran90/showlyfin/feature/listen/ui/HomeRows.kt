@@ -51,8 +51,8 @@ enum class HomeRow(val label: String) {
     /** Díly označené srdíčkem v přehrávači (user 2026-12-14 19:26 „sekci, kde uvidím, co jsou moje oblíbené“). */
     FAVORITES("Oblíbené díly"),
     /**
-     * Katalog #20 KO1 / MA1: knihy z Matyho police (ABS knihovny dětských profilů), nově přidané první.
-     * Živá Matyho pozice a přehrávání pod jeho účtem přijdou s F8 (Pokračovat děti).
+     * Katalog #20 KO1 / MA1: co Maty poslouchá — jeho knihy (ABS účet Dětí) i díly (Hry a četba, YouTube,
+     * podcasty; pozice profilu Děti ze serveru) podle posledního poslechu, pak nově přidané ([matyRow]).
      */
     MATY("Pokračovat děti"),
 }
@@ -98,6 +98,10 @@ sealed interface HomeRowItem {
     data class Episode(val item: TimelineItem) : HomeRowItem { override val key get() = "ep:" + item.key }
     data class Book(val book: Audiobook) : HomeRowItem { override val key get() = "book:" + book.id }
     data class Favorite(val episode: QueuedEpisode) : HomeRowItem { override val key get() = "ep:" + episode.episodeId }
+    /** Katalog #20 KO1 (dozor 21:21): Matyho rozposlouchaný díl (jen police Pokračovat děti, jeho průběh). */
+    data class KidEpisode(val ep: com.github.jankoran90.showlyfin.feature.listen.books.KidEpisodeProgress.KidEpisode) : HomeRowItem {
+        override val key get() = "kep:" + ep.key
+    }
 }
 
 private fun TimelineItem.notStarted(marks: Map<String, DirectResumeStore.Mark>): Boolean {
@@ -193,6 +197,7 @@ fun HomeRowStrip(
                 is HomeRowItem.Episode -> item.item.episode.title
                 is HomeRowItem.Book -> item.book.title
                 is HomeRowItem.Favorite -> item.episode.title
+                is HomeRowItem.KidEpisode -> item.ep.episode.title
             },
             actions = actionsFor(item),
             onDismiss = { actionItem = null },
@@ -202,6 +207,7 @@ fun HomeRowStrip(
 
 private fun rowModel(item: HomeRowItem, playing: Boolean): SlovoMediaModel = when (item) {
     is HomeRowItem.Book -> bookModel(item.book, playing = playing)
+    is HomeRowItem.KidEpisode -> kidEpisodeModel(item.ep)
     is HomeRowItem.Favorite -> {
         val ep = item.episode
         val durMs = ((ep.direct?.durationSec ?: 0.0) * 1000).toLong()
@@ -279,6 +285,8 @@ class HomeRowsState(
                 playerVm.open(item.book.id, fromStart = false, asKid = true)
             } else playerVm.open(item.book.id, fromStart = false)
             is HomeRowItem.Favorite -> playerVm.playQueued(item.episode)
+            // Dozor 21:21: Matyho díl se odsud NEPOUŠTÍ — přehrávač dílů by průběh zapsal dospělému, ne Matymu.
+            is HomeRowItem.KidEpisode -> Unit
         }
     }
 
@@ -295,6 +303,8 @@ class HomeRowsState(
             is HomeRowItem.Favorite -> playerVm.favoriteSource(item.episode)
                 ?.let { src -> onOpenSourceEpisode(src.type, src.ref, src.title, item.episode.episodeId) }
                 ?: play(item)
+            // Katalog #20 KO1: Matyho díl → karta pořadu / díla se zvýrazněným dílem (bez zdroje se do police nedostane).
+            is HomeRowItem.KidEpisode -> item.ep.let { e -> onOpenSourceEpisode(e.sourceType, e.sourceRef, e.sourceTitle, e.key) }
         }
     }
 
@@ -319,6 +329,7 @@ class HomeRowsState(
             ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát", onClick = { play(item) }),
             ListenEpisodeAction(Icons.Rounded.HeartBroken, "Odebrat z oblíbených", onClick = { playerVm.removeFavorite(item.episode.episodeId) }),
         )
+        is HomeRowItem.KidEpisode -> kidEpisodeActions(onOpenShow = { open(item, onOpenBook, onOpenSourceEpisode) })
     }
 }
 
@@ -337,6 +348,7 @@ fun rememberHomeRowsState(
         if (HomeRow.MATY in order) androidx.hilt.navigation.compose.hiltViewModel() else null
     val matyBooks = knihyVm?.matyBooks?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
     val matyLiveIds = knihyVm?.matyLiveIds?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    val matyEpisodes = knihyVm?.matyEpisodes?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
     val liveKeys = remember(matyLiveIds) { matyLiveIds.mapTo(HashSet()) { "book:$it" } }
     // F8: knihy jednou za vstup, Matyho živá pozice při návratu na Domů a pak každých 30 s, dokud je Domů vidět.
     androidx.compose.runtime.LaunchedEffect(knihyVm) { knihyVm?.loadMaty() }
@@ -349,6 +361,7 @@ fun rememberHomeRowsState(
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
                 vm.refreshMatyProgress()
+                vm.refreshMatyEpisodes()  // katalog #20 KO1: i Matyho díly (pozice profilu Děti ze serveru)
                 kotlinx.coroutines.delay(MATY_REFRESH_MS)
             }
         }
@@ -367,7 +380,7 @@ fun rememberHomeRowsState(
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
     val favorites by playerVm.favorites.collectAsStateWithLifecycle()
     val timeline = remember(tl?.buckets) { tl?.buckets?.flatMap { it.items }.orEmpty() }
-    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks) {
+    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks, matyEpisodes) {
         order.associateWith { row ->
             when (row) {
                 HomeRow.CONTINUE -> emptyList()
@@ -376,7 +389,7 @@ fun rememberHomeRowsState(
                 HomeRow.NEXT_IN_SERIES -> nextInSeriesRow(books)
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
                 HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }
-                HomeRow.MATY -> matyRow(matyBooks)
+                HomeRow.MATY -> matyRow(matyBooks, matyEpisodes)
             }
         }
     }
@@ -386,10 +399,3 @@ fun rememberHomeRowsState(
 }
 
 private const val MATY_REFRESH_MS = 30_000L
-
-/** F8: co Maty rozposlouchal (naposled poslouchané první), pak nově přidané. */
-private fun matyRow(books: List<Audiobook>): List<HomeRowItem> {
-    val listening = books.filter { it.progress > 0.0 && !it.isFinished }.sortedByDescending { it.lastUpdate ?: 0L }
-    val rest = (books - listening.toSet()).sortedByDescending { it.addedAt ?: 0L }
-    return (listening + rest).take(ROW_LIMIT).map { HomeRowItem.Book(it) }
-}
