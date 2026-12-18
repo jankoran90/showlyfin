@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSavePrefs
 import com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookFilter
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookSort
@@ -105,6 +106,25 @@ fun SlovoLibrarySection() {
             labelOf = { "$it" },
             onSelect = { SearchPrefs.setBrowseColumns(ctx, it); browseCols = it },
         )
+        // FOLIANT ZD3: nahrávka z fóra se po N min poslechu sama uloží do knihovny Audiobookshelf (s pozicí).
+        var autoSaveMin by remember { mutableStateOf(ForumAutoSavePrefs.minutes(ctx)) }
+        SettingChips(
+            label = "Knihu z fóra přidat do knihovny po poslechu (natrvalo na server, do telefonu nestahuje)",
+            options = ForumAutoSavePrefs.OPTIONS,
+            selected = autoSaveMin,
+            labelOf = { if (it == 0) "nikdy" else "$it min" },
+            onSelect = { ForumAutoSavePrefs.setMinutes(ctx, it); autoSaveMin = it },
+        )
+        if (autoSaveMin > 0) {
+            var autoDownload by remember { mutableStateOf(ForumAutoSavePrefs.downloadAfter(ctx)) }
+            SettingChips(
+                label = "Po přidání do knihovny knihu stáhnout i do telefonu (poslech bez signálu)",
+                options = listOf(false, true),
+                selected = autoDownload,
+                labelOf = { if (it) "stáhnout" else "nestahovat" },
+                onSelect = { ForumAutoSavePrefs.setDownloadAfter(ctx, it); autoDownload = it },
+            )
+        }
         SettingChips(
             label = "Výchozí řazení knih (lišta v Knihách si pamatuje vlastní)",
             options = BookSort.entries.toList(),

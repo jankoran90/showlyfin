@@ -26,6 +26,8 @@ class WarforumSearchViewModel @Inject constructor(
     private val repo: WarforumRepository,
     private val absRepo: AbsRepository,
     private val profileRepository: ProfileRepository,
+    private val autoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     data class State(val loading: Boolean = false, val failed: Boolean = false, val results: List<WfRecording> = emptyList())
@@ -103,6 +105,9 @@ class WarforumSearchViewModel @Inject constructor(
         viewModelScope.launch {
             val ok = repo.addToLibrary(rec.id, library.id, profileRepository.activeProfile.value?.profileUuid)
             if (!ok) { _message.value = "Přidání do knihovny se nepodařilo."; return@launch }
+            // ZD3: ručně uložená se automaticky neukládá podruhé; automat pak ukládá do stejné knihovny.
+            autoSave.markSaved(rec.id)
+            com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSavePrefs.setLibraryId(appContext, library.id)
             _message.value = "„${rec.title}“ se stahuje do knihovny ${library.name}, objeví se za pár minut."
             // Server ukládá na pozadí → sleduj výsledek a ohlas konec i chybu (revize P2).
             repeat(600) {

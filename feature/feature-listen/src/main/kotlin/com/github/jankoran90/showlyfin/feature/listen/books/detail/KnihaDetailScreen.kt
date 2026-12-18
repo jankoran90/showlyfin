@@ -267,7 +267,7 @@ private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, on
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Pustit") }, onClick = { menu = false; onPlay() })
                 DropdownMenuItem(text = { Text("Kapitoly a podrobnosti") }, onClick = { menu = false; onDetail() })
-                onSaveToLibrary?.let { save -> DropdownMenuItem(text = { Text("Uložit do knihovny") }, onClick = { menu = false; save() }) }
+                onSaveToLibrary?.let { save -> DropdownMenuItem(text = { Text("Přidat do knihovny") }, onClick = { menu = false; save() }) }
             }
         }
     }

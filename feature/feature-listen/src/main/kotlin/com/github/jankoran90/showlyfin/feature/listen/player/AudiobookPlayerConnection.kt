@@ -60,6 +60,10 @@ class AudiobookPlayerConnection @Inject constructor(
     internal val listenPrefs: ListenPlayerPrefs,
     /** AMPHORA F8 (CH2): statistiky poslechu (opravdu přehraný čas, viz [ListenStatsHook]). */
     private val listenStats: com.github.jankoran90.showlyfin.feature.listen.stats.ListenStatsStore,
+    /** FOLIANT ZD3: nahrávka z fóra se po N min poslechu sama uloží do knihovny. */
+    private val forumAutoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
+    /** User 14:12: po návratu signálu poslat stav poslechu, i když už nehraje. */
+    networkReturnSync: NetworkReturnSync,
 ) {
     // Internal (ne private) = čtou/píší je extension funkce fronty v AudiobookPlayerQueue.kt.
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -95,6 +99,7 @@ class AudiobookPlayerConnection @Inject constructor(
     private var advancing = false
 
     init {
+        networkReturnSync.start()
         // PROFIL (2026-08-16, user „vse per profile") — fronta přehrávání byla GLOBÁLNÍ napříč
         // profily (Nel by po přepnutí uviděla rozehrané věci Honzy). AudiobookPlayerConnection je
         // @Singleton (přežije i re-create Activity při přepnutí profilu), takže se sama nepřenačte —
@@ -255,6 +260,7 @@ class AudiobookPlayerConnection @Inject constructor(
         }
 
         listenStats.tick(listenItemNow(), c.isPlaying, c.playbackParameters.speed)
+        forumAutoSave.tick(currentEpisode?.episodeId, c.isPlaying)
 
         // L2b: periodicky ulož pozici DIRECT epizody (RSS/YT) do lokálního resume storu (ekvivalent
         // serverového ABS progresu). Throttle ~4 s, ať netlučeme do SharedPreferences každých 500 ms.

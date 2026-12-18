@@ -56,6 +56,7 @@ class WarforumRepository @Inject constructor(
                 tracks = o.optInt("tracks"),
                 libraryState = lib?.str("state"),
                 libraryError = lib?.str("error"),
+                libraryItemId = lib?.str("item_id"),
             )
         }
 
@@ -137,4 +138,6 @@ data class WfStatus(
     val tracks: Int,
     val libraryState: String?,
     val libraryError: String?,
+    /** Položka v ABS po uložení (FOLIANT ZD3: převzetí pozice). */
+    val libraryItemId: String? = null,
 )

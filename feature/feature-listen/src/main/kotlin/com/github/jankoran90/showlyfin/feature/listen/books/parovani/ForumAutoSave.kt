@@ -1,0 +1,189 @@
+package com.github.jankoran90.showlyfin.feature.listen.books.parovani
+
+import android.content.Context
+import android.os.SystemClock
+import android.widget.Toast
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.data.abs.AbsRepository
+import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
+import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
+import com.github.jankoran90.showlyfin.feature.listen.player.DirectResumeStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * FOLIANT F5 ZD3 — nahrávka z fóra se po [ForumAutoSavePrefs.minutes] minutách poslechu sama uloží do knihovny
+ * Audiobookshelf (server ji stáhne z Webshare a uloží) a do knihovní knihy se přenese pozice, kde user skončil.
+ * Do telefonu se nic nestahuje. Dětský profil nic neukládá. Každá nahrávka se pokusí nejvýš [MAX_ATTEMPTS]×.
+ *
+ * Klíč epizody z fóra je `rss:wf:<téma>.<příspěvek>.<n>#<stopa>` → nahrávka = část před `#`.
+ */
+@Singleton
+class ForumAutoSave @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val forum: WarforumRepository,
+    private val abs: AbsRepository,
+    private val profiles: ProfileRepository,
+    private val sources: PodcastSourcesRepository,
+    private val resume: DirectResumeStore,
+    private val downloads: com.github.jankoran90.showlyfin.data.abs.download.AudiobookDownloadManager,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private var lastTickAt = 0L
+    private var wasPlaying = false
+    private var pendingId: String? = null
+    private var pendingMs = 0L
+    private val running = mutableSetOf<String>()
+
+    /** Volá přehrávač každý tik (~500 ms) s klíčem právě hrané epizody. */
+    fun tick(episodeId: String?, playing: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val delta = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, MAX_GAP_MS)
+        lastTickAt = now
+        val rid = recordingOf(episodeId)
+        if (rid != pendingId) flush()
+        pendingId = rid
+        if (rid != null && playing && wasPlaying) pendingMs += delta
+        wasPlaying = playing && rid != null
+        if (rid != null && pendingMs >= FLUSH_MS) flush()
+    }
+
+    /** Ruční „Uložit do knihovny“ → automat už tuhle nahrávku neukládá podruhé. */
+    fun markSaved(rid: String) {
+        prefs.edit().putString(STATE + rid, SAVED).apply()
+    }
+
+    private fun flush() {
+        val rid = pendingId ?: return
+        if (pendingMs <= 0L) return
+        val total = prefs.getLong(LISTENED + rid, 0L) + pendingMs
+        pendingMs = 0L
+        prefs.edit().putLong(LISTENED + rid, total).apply()
+        val minutes = ForumAutoSavePrefs.minutes(context)
+        if (minutes <= 0 || total < minutes * 60_000L) return
+        if (prefs.getString(STATE + rid, null) == SAVED || rid in running) return
+        if (prefs.getInt(ATTEMPTS + rid, 0) >= MAX_ATTEMPTS) return
+        if (profiles.activeProfile.value?.isAdmin == false) return
+        running += rid
+        scope.launch {
+            try {
+                save(rid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "[ZD3] %s", rid)
+            } finally {
+                withContext(Dispatchers.Main) { running -= rid }
+            }
+        }
+    }
+
+    private suspend fun save(rid: String) {
+        val libraries = runCatching { abs.getAudiobookLibraries() }.getOrDefault(emptyList())
+        val lib = libraries.firstOrNull { it.id == ForumAutoSavePrefs.libraryId(context) } ?: libraries.firstOrNull()
+        if (lib == null) { Timber.w("[ZD3] %s: žádná knihovna", rid); return }
+        val feed = runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()
+        val name = feed?.title?.substringBefore(" — připravuji")?.takeIf { it.isNotBlank() } ?: "Nahrávka z fóra"
+        if (!forum.addToLibrary(rid, lib.id, profiles.activeProfile.value?.profileUuid)) {
+            Timber.w("[ZD3] %s: server odmítl nebo není signál", rid); return
+        }
+        // Pokus se počítá, až ho server přijme (bez signálu se jen zkusí znovu při dalším poslechu).
+        prefs.edit().putInt(ATTEMPTS + rid, prefs.getInt(ATTEMPTS + rid, 0) + 1).apply()
+        toast("„$name“ posloucháš už chvíli, přidávám ji do knihovny ${lib.name}.")
+        var itemId: String? = null
+        var done = false
+        for (i in 0 until POLL_ROUNDS) {
+            delay(POLL_MS)
+            val st = forum.status(rid, start = false) ?: continue
+            when (st.libraryState) {
+                "hotovo" -> { itemId = st.libraryItemId; done = true; break }
+                "chyba" -> { toast("„$name“ se do knihovny nepřidala: ${st.libraryError ?: "neznámá chyba"}"); return }
+                null -> { Timber.w("[ZD3] %s: server úlohu nezná (restart?)", rid); return }
+            }
+        }
+        if (!done) { Timber.w("[ZD3] %s: ukládání nedoběhlo do hodiny", rid); return }
+        prefs.edit().putString(STATE + rid, SAVED).apply()
+        val moved = itemId != null && takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
+        val download = itemId != null && ForumAutoSavePrefs.downloadAfter(context)
+        if (download) downloads.download(itemId!!, name, author = null, coverUrl = feed?.image, libraryId = lib.id)
+        toast(
+            buildString {
+                append("„$name“ je v knihovně ${lib.name}")
+                if (moved) append(", pokračuje tam, kde jsi skončil")
+                if (download) append(", stahuju ji do telefonu")
+                append(".")
+            },
+        )
+    }
+
+    /** Pozice v knihovní knize = délky předchozích stop + pozice v naposledy hrané stopě (stopy jdou v pořadí souborů). */
+    private suspend fun takeOverPosition(rid: String, itemId: String, durations: List<Double>): Boolean {
+        if (durations.isEmpty() || durations.any { it <= 0.0 }) return false
+        val marks = resume.marks.value
+        val last = durations.indices
+            .mapNotNull { i -> marks["rss:$rid#$i"]?.let { i to it } }
+            .maxByOrNull { it.second.updatedAt } ?: return false
+        val pos = durations.take(last.first).sum() + last.second.posMs / 1000.0
+        val total = durations.sum()
+        // ABS knihu po uložení teprve načítá → pár pokusů, než položka existuje.
+        repeat(PROGRESS_TRIES) {
+            val ok = runCatching { abs.pushBookProgress(itemId, pos, total, isFinished = false, serverFinished = false) }.getOrDefault(false)
+            if (ok) return true
+            delay(PROGRESS_RETRY_MS)
+        }
+        return false
+    }
+
+    private suspend fun toast(text: String) = withContext(Dispatchers.Main) {
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
+
+    companion object {
+        private const val PREFS = "forum_autosave"
+        private const val LISTENED = "ms:"
+        private const val STATE = "st:"
+        private const val ATTEMPTS = "n:"
+        private const val SAVED = "ulozeno"
+        private const val MAX_ATTEMPTS = 2
+        private const val MAX_GAP_MS = 5_000L
+        private const val FLUSH_MS = 30_000L
+        private const val POLL_MS = 10_000L
+        private const val POLL_ROUNDS = 360          // 1 h (velký archiv z Webshare)
+        private const val PROGRESS_TRIES = 6
+        private const val PROGRESS_RETRY_MS = 10_000L
+
+        /** `rss:wf:1728568.5102174.0#3` → `wf:1728568.5102174.0`; jiné epizody null. */
+        internal fun recordingOf(episodeId: String?): String? =
+            episodeId?.removePrefix("rss:")?.takeIf { it.startsWith("wf:") }?.substringBefore('#')
+
+        /** „1:02:03“ / „12:30“ / „95“ → sekundy. */
+        internal fun durationSec(d: String?): Double {
+            val parts = d?.trim()?.split(":")?.map { it.toDoubleOrNull() ?: return 0.0 } ?: return 0.0
+            return parts.fold(0.0) { acc, p -> acc * 60 + p }
+        }
+    }
+}
+
+/** Nastavení › Knihovna: „Uložit nahrávku z fóra do knihovny po“ 5 / 10 / 30 min / nikdy (0). */
+object ForumAutoSavePrefs {
+    private const val PREFS = "forum_autosave_prefs"
+    val OPTIONS = listOf(5, 10, 30, 0)
+    fun minutes(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("minutes", 10)
+    fun setMinutes(ctx: Context, v: Int) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("minutes", v).apply()
+    /** Naposledy ručně zvolená knihovna (dialog Uložit do knihovny) — automat ukládá tam. */
+    fun libraryId(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("library", null)
+    /** Po uložení do knihovny rovnou stáhnout do telefonu (user 14:14, výchozí vypnuto). */
+    fun downloadAfter(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("download", false)
+    fun setDownloadAfter(ctx: Context, v: Boolean) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("download", v).apply()
+    fun setLibraryId(ctx: Context, id: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("library", id).apply()
+}
