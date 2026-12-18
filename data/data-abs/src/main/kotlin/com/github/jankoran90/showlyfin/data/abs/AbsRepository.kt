@@ -485,10 +485,10 @@ class AbsRepository @Inject constructor(
     /** Periodický sync pozice na server (drží Continue Listening). */
     suspend fun syncProgress(sessionId: String, currentTimeSec: Double, listenedSec: Double, durationSec: Double) {
         runCatching {
-            // F8: session otevřená Matyho účtem se synchronizuje jeho tokenem (bez reloginu dospělého).
-            val foreign = accounts.sessionToken(sessionId)
+            // F8: session otevřená Matyho účtem jde na jeho server jeho tokenem (bez reloginu dospělého).
+            val foreign = accounts.sessionAccount(sessionId)
             service.syncProgress(
-                api("/api/session/$sessionId/sync"), foreign?.let { "Bearer $it" } ?: bearer(), foreign?.let { "1" },
+                sessionUrl(foreign, "/api/session/$sessionId/sync"), foreign?.let { "Bearer ${it.token}" } ?: bearer(), foreign?.let { "1" },
                 AbsSyncRequest(currentTime = currentTimeSec, timeListening = listenedSec, duration = durationSec),
             )
         }.onFailure { Timber.w(it, "[ABS] sync selhal") }
@@ -497,13 +497,15 @@ class AbsRepository @Inject constructor(
     /** Zavře session (na pauze/odchodu) — uloží finální pozici. */
     suspend fun closeSession(sessionId: String, currentTimeSec: Double, listenedSec: Double, durationSec: Double) {
         runCatching {
-            val foreign = accounts.sessionToken(sessionId)
+            val foreign = accounts.sessionAccount(sessionId)
             service.closeSession(
-                api("/api/session/$sessionId/close"), foreign?.let { "Bearer $it" } ?: bearer(), foreign?.let { "1" },
+                sessionUrl(foreign, "/api/session/$sessionId/close"), foreign?.let { "Bearer ${it.token}" } ?: bearer(), foreign?.let { "1" },
                 AbsSyncRequest(currentTime = currentTimeSec, timeListening = listenedSec, duration = durationSec),
             )
         }.onFailure { Timber.w(it, "[ABS] close selhal") }
     }
+
+    private fun sessionUrl(foreign: AbsAccountProgress.SessionAccount?, path: String) = foreign?.let { it.baseUrl + path } ?: api(path)
 
     fun logout() = prefs.clear()
 }

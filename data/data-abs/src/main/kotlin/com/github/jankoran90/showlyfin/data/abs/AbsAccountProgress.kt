@@ -26,15 +26,18 @@ class AbsAccountProgress @Inject constructor(
 ) {
     /** username (malá písmena) → čerstvý token z přihlášení v téhle běžící appce. */
     private val freshTokens = ConcurrentHashMap<String, String>()
-    /** id play session → token účtu, který ji otevřel (sync/close musí jít stejným účtem). */
-    private val sessionTokens = ConcurrentHashMap<String, String>()
+    /** Server + token účtu, který play session otevřel (sync/close musí jít stejným účtem a serverem). */
+    data class SessionAccount(val baseUrl: String, val token: String)
 
-    /** Token cizího účtu pro session [sessionId]; null = session dospělého (běžný token). */
-    fun sessionToken(sessionId: String): String? = sessionTokens[sessionId]
+    /** id play session → účet, který ji otevřel. */
+    private val sessions = ConcurrentHashMap<String, SessionAccount>()
+
+    /** Cizí účet pro session [sessionId]; null = session dospělého (běžný token a server). */
+    fun sessionAccount(sessionId: String): SessionAccount? = sessions[sessionId]
 
     /**
      * F8 krok 2 — otevře play session audioknihy POD ÚČTEM [creds] (Matyho): začne od jeho pozice
-     * a přehrávač pak synchronizuje průběh jemu (přes [sessionToken]). null = nejde (offline,
+     * a přehrávač pak synchronizuje průběh jemu (přes [sessionAccount]). null = nejde (offline,
      * špatné přihlášení) — volající rozhodne o náhradě, nikdy tiše nespustí účet dospělého.
      */
     suspend fun startPlaybackAs(itemId: String, creds: AbsCreds): AbsPlayback? {
@@ -59,7 +62,7 @@ class AbsAccountProgress @Inject constructor(
                 runCatching { attempt(fresh) }.onFailure { Timber.w(it, "[Maty] přehrání po přihlášení") }.getOrNull()
             }
             ?: return null
-        used?.let { sessionTokens[pb.sessionId] = it }
+        used?.let { sessions[pb.sessionId] = SessionAccount(base, it) }
         return pb
     }
 

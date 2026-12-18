@@ -28,6 +28,7 @@ import com.github.jankoran90.showlyfin.feature.listen.player.returnToWakeMark
 import com.github.jankoran90.showlyfin.feature.listen.player.setShowBoost
 import com.github.jankoran90.showlyfin.feature.listen.player.setSkipSilence
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -79,6 +80,9 @@ class AudiobookPlayerViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    private val _kidNotice = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** F8: jednorázová hláška pro Domů (police Pokračovat děti), přehrávač se při ní neotevírá. */
+    val kidNotice = _kidNotice.asSharedFlow()
 
     private var openedFor: String? = null
 
@@ -165,8 +169,8 @@ class AudiobookPlayerViewModel @Inject constructor(
      */
     /**
      * [asKid] (F8, police Pokračovat děti): audiokniha poběží pod Matyho ABS účtem — od jeho pozice
-     * a průběh se ukládá jemu. Nejde-li jeho session otevřít (offline), hraje se běžně od
-     * [kidFallbackSec] (jeho poslední známé pozice), ne od pozice dospělého.
+     * a průběh se ukládá jemu. Nejde-li jeho session otevřít, nic se nepustí (revize P1: náhrada
+     * účtem dospělého by Matyho poslech zapsala dospělému). Sdílí-li Děti účet dospělého, běžná cesta.
      */
     fun open(
         itemId: String,
@@ -174,7 +178,6 @@ class AudiobookPlayerViewModel @Inject constructor(
         startSec: Double? = null,
         episodeId: String? = null,
         asKid: Boolean = false,
-        kidFallbackSec: Double? = null,
     ) {
         val kid = asKid && episodeId == null
         val key = (if (kid) "kid:" else "") + if (episodeId != null) "$itemId/$episodeId" else itemId
@@ -199,9 +202,14 @@ class AudiobookPlayerViewModel @Inject constructor(
         }
         openedFor = key
         viewModelScope.launch {
-            // Matyho session; null = sdílený účet nebo nejde → běžná cesta níž (u kid s jeho pozicí).
-            val kidPb = if (kid) kidAccount.creds()?.let { accounts.startPlaybackAs(itemId, it) } else null
-            val start = if (kid && kidPb == null && !fromStart) startSec ?: kidFallbackSec else startSec
+            // Matyho session; vlastní účet, který nejde otevřít → chyba, nikdy účet dospělého.
+            val kidCreds = if (kid) kidAccount.creds() else null
+            val kidPb = kidCreds?.let { accounts.startPlaybackAs(itemId, it) }
+            if (kidCreds != null && kidPb == null) {
+                _kidNotice.tryEmit("Pod Matyho účtem to teď nejde pustit (zkontroluj připojení).")
+                openedFor = null
+                return@launch
+            }
             runCatching {
                 if (kidPb != null) return@runCatching kidPb
                 // Index stažených čteme JEDNOU do val (dřív se volalo 2× — guard + !! — a souběžná
@@ -246,7 +254,7 @@ class AudiobookPlayerViewModel @Inject constructor(
                     val ep = if (episodeId != null) {
                         QueuedEpisode(itemId, episodeId, pb.title, pb.coverUrl)
                     } else null
-                    connection.playBook(pb, fromStart, start, ep, itemId)
+                    connection.playBook(pb, fromStart, startSec, ep, itemId)
                 }
                 .onFailure {
                     Timber.w(it, "[Listen] startPlayback selhal")

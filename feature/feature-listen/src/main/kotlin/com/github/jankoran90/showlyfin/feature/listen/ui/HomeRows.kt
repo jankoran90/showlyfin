@@ -267,7 +267,7 @@ class HomeRowsState(
             is HomeRowItem.Episode -> timelineVm?.play(item.item)
             // F8: z police Pokračovat děti pod Matyho účtem (od jeho místa, průběh jemu).
             is HomeRowItem.Book -> if (row == HomeRow.MATY) {
-                playerVm.open(item.book.id, fromStart = false, asKid = true, kidFallbackSec = item.book.currentTimeSec)
+                playerVm.open(item.book.id, fromStart = false, asKid = true)
             } else playerVm.open(item.book.id, fromStart = false)
             is HomeRowItem.Favorite -> playerVm.playQueued(item.episode)
         }
@@ -313,6 +313,9 @@ fun rememberHomeRowsState(
     // F8: knihy jednou za vstup, Matyho živá pozice při návratu na Domů a pak každých 30 s, dokud je Domů vidět.
     androidx.compose.runtime.LaunchedEffect(knihyVm) { knihyVm?.loadMaty() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.LaunchedEffect(playerVm) {
+        playerVm.kidNotice.collect { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
     androidx.compose.runtime.LaunchedEffect(knihyVm, lifecycle) {
         val vm = knihyVm ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
