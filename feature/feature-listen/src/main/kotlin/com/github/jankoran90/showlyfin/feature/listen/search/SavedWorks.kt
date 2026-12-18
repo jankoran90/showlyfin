@@ -92,7 +92,7 @@ fun rememberWorkSaver(): ((SourceSearchResult) -> Unit)? {
     return remember(vm) {
         { w: SourceSearchResult ->
             val msg = when (vm.toggle(w)) {
-                true -> "Uloženo do Hry a humor"
+                true -> "Uloženo do Knih"
                 false -> "Odebráno z knihovny"
                 null -> "Do knihovny jdou jen rozhlasové hry a humor"
             }
@@ -128,88 +128,4 @@ fun SaveWorkChip(work: SourceSearchResult, modifier: Modifier = Modifier) {
         },
         modifier = modifier.padding(horizontal = Spacing.l),
     )
-}
-
-/**
- * Záložka Domů › Hry a humor: uložené rozhlasové hry a humor v mřížce, nahoře Vše · Hry · Humor.
- * Ťuk = detail díla, podržení = odebrat z knihovny (s potvrzením). Počet sloupců jako Procházet (Nastavení › Hledání).
- */
-private const val MATY = "maty"
-
-@Composable
-fun SavedWorksContent(onOpenWork: (SourceSearchResult) -> Unit, modifier: Modifier = Modifier) {
-    val vm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
-    val works by vm.works.collectAsStateWithLifecycle()
-    val maty by vm.matyWorks.collectAsStateWithLifecycle()
-    LaunchedEffect(vm, works.isNotEmpty()) { vm.refresh(); vm.refreshMaty() }
-    val toggle = rememberWorkSaver()
-    val ctx = LocalContext.current
-    val columns = remember { SearchPrefs.browseColumns(ctx) }
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    // Podržení neodebírá hned (user 2026-12-15 14:19: „dlouhý stisk odebral z knihovny, to nechci“) →
-    // FOLIANT C3: nabídka Otevřít / Odebrat (odebrání s potvrzením). Matyho díla jen Otevřít.
-    var menuFor by remember { mutableStateOf<Pair<SourceSearchResult, Boolean>?>(null) }
-    menuFor?.let { (w, own) ->
-        WorkActionSheet(
-            work = w,
-            saved = true,
-            onOpen = { menuFor = null; onOpenWork(w) },
-            onToggleSave = if (own && toggle != null) ({ menuFor = null; vm.remove(w) }) else null,
-            onDismiss = { menuFor = null },
-        )
-    }
-    if (works.isEmpty() && maty.isEmpty()) {
-        Box(modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
-            Text(
-                "Zatím tu nic není. Rozhlasovou hru nebo humor uložíš v Hledat › Procházet podržením karty, " +
-                    "nebo v detailu díla tlačítkem Do knihovny.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        return
-    }
-    // Police se vyprázdnila (synchronizace z jiného zařízení) → zpět na Vše (revize P2).
-    LaunchedEffect(maty.isEmpty()) { if (maty.isEmpty() && filter == MATY) filter = null }
-    val hasBoth = works.any { it.kat == SavedWorksStore.KAT_HRY } && works.any { it.kat == SavedWorksStore.KAT_HUMOR }
-    // „Maty“ = co má Maty na polici (jen k prohlížení a poslechu; odebírá se v Matyho polici, ne tady).
-    val shown = when {
-        filter == MATY -> maty
-        filter == null && works.isEmpty() -> maty
-        filter == null || !hasBoth -> works
-        else -> works.filter { it.kat == filter }
-    }
-    val chips = buildList {
-        add(null to "Vše")
-        if (hasBoth) { add(SavedWorksStore.KAT_HRY to "Hry"); add(SavedWorksStore.KAT_HUMOR to "Humor") }
-        if (maty.isNotEmpty()) add(MATY to "Maty ${maty.size}")
-    }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
-        if (chips.size > 1) item(key = "filter") {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            ) {
-                chips.forEach { (k, label) ->
-                    FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
-                }
-            }
-        }
-        items(shown.chunked(columns), key = { row -> row.first().ref }) { row ->
-            CardGridRow(row, columns) { w, m ->
-                    CoverCard(
-                        title = w.title,
-                        subtitle = w.subtitle?.takeIf { it.isNotBlank() },
-                        imageUrl = w.thumbnail,
-                        onClick = { onOpenWork(w) },
-                        onLongClick = { menuFor = w to (filter != MATY && works.any { it.ref == w.ref }) },
-                        modifier = m,
-                        placeholder = Icons.Rounded.TheaterComedy,
-                        titleLines = if (columns == 2) 3 else 2,
-                        subtitleLines = if (columns == 2) 2 else 1,
-                    )
-            }
-        }
-    }
 }

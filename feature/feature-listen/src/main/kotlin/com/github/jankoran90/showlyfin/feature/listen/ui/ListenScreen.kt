@@ -285,37 +285,7 @@ fun BooksContent(
                     )
                 }
                 actionBook?.let { book ->
-                    val otherAdults by viewModel.otherAdultProfiles.collectAsStateWithLifecycle()
-                    val kidsLibraryIds by viewModel.kidsLibraryIds.collectAsStateWithLifecycle()
-                    // User (2026-08-16 14:42, „Sdílet s Nel u dětské knihy nedává smysl") — vlastnictví/
-                    // sdílení se dětské knihovny netýká, sheet pro ni nenabídne žádné „Sdílet s…".
-                    val isKidsBook = book.libraryId in kidsLibraryIds
-                    AudiobookActionSheet(
-                        book = book,
-                        canDownload = !state.isOffline && book.id !in state.downloadedBookIds,
-                        onDownload = { viewModel.downloadBook(book) },
-                        isDownloaded = book.id in state.downloadedBookIds,
-                        onDeleteDownload = { viewModel.deleteBookDownload(book) },
-                        onRedownload = if (state.isOffline) null else ({ viewModel.redownloadBook(book) }),
-                        onEdit = { onEditBook(book.id, book.title, book.author) },
-                        onResetProgress = { viewModel.resetBookProgress(book) },
-                        onMarkFinished = { viewModel.markBookFinished(book) },
-                        onDismiss = { actionBook = null },
-                        shareActions = if (isKidsBook) emptyList() else otherAdults.map { target ->
-                            val shared = viewModel.isBookSharedWith(book.id, target)
-                            ListenEpisodeAction(
-                                if (shared) Icons.Rounded.Visibility else Icons.Rounded.Share,
-                                if (shared) "Přestat sdílet s ${target.name}" else "Sdílet s ${target.name}",
-                            ) { viewModel.setBookSharedWith(book.id, target.id, !shared) }
-                        },
-                        infoLine = if (isKidsBook) null else viewModel.ownershipInfoLine(
-                            viewModel.ownerOfBook(book.id),
-                            otherAdults.filter { viewModel.isBookSharedWith(book.id, it) },
-                        ),
-                        onDelete = if (viewModel.canDeleteBook(book.id)) {
-                            { viewModel.deleteBook(book); actionBook = null }
-                        } else null,
-                    )
+                    BookActionSheetHost(book, state, viewModel, onEditBook, onDismiss = { actionBook = null })
                 }
             }
         }

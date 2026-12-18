@@ -1,0 +1,53 @@
+package com.github.jankoran90.showlyfin.feature.listen.books
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
+import com.github.jankoran90.showlyfin.data.abs.AbsRepository
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/**
+ * FOLIANT F3 / MA2 — audioknihy z Matyho knihovny (ABS knihovny dětských profilů) pro čip Maty v Knihách.
+ * Načítá se až při zapnutí čipu; průběh je zatím ten dospělého (živá Matyho pozice = F8).
+ */
+@HiltViewModel
+class KnihyViewModel @Inject constructor(
+    private val repo: AbsRepository,
+    private val profiles: ProfileRepository,
+) : ViewModel() {
+    private val _matyBooks = MutableStateFlow<List<Audiobook>>(emptyList())
+    val matyBooks: StateFlow<List<Audiobook>> = _matyBooks.asStateFlow()
+
+    private val _matyLoading = MutableStateFlow(false)
+    val matyLoading: StateFlow<Boolean> = _matyLoading.asStateFlow()
+
+    fun loadMaty() {
+        if (_matyLoading.value) return
+        _matyLoading.value = true
+        viewModelScope.launch {
+            try {
+                val ids = profiles.getAll().filterNot { it.isAdmin }
+                    .flatMap { ProfileConfig.fromJson(it.configJson).absLibraryWhitelist.orEmpty() }
+                    .distinct()
+                // Jedna nedostupná knihovna nesmí shodit ostatní (revize vzor reloadBooksQuietly).
+                val parts = ids.map { id ->
+                    async { runCatching { repo.getAudiobooks(id) }.onFailure { Timber.w(it, "[Knihy] Matyho knihovna %s", id) }.getOrNull() }
+                }.awaitAll()
+                // Všechny selhaly (offline) → nechat, co už je, ne vyprázdnit polici.
+                if (parts.any { it != null } || ids.isEmpty()) _matyBooks.value = parts.filterNotNull().flatten()
+            } finally {
+                _matyLoading.value = false
+            }
+        }
+    }
+}

@@ -34,6 +34,8 @@ data class Audiobook(
     val libraryId: String = "",
     /** AMPHORA F2 (Knihovna řazení „Přidáno“, Domů „Nově v knihovně“): kdy kniha přibyla do ABS (epoch ms). */
     val addedAt: Long? = null,
+    /** FOLIANT F3: žánry z ABS (seznam knih, minified) → čip Žánr a rozpoznání dramatizace v Knihách. */
+    val genres: List<String> = emptyList(),
 )
 
 data class AudiobookDetail(

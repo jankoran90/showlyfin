@@ -116,6 +116,7 @@ class AbsRepository @Inject constructor(
                 progressId = p?.id,
                 libraryId = libraryId,
                 addedAt = item.addedAt,
+                genres = md?.genres.orEmpty().map { it.trim() }.filter { it.isNotEmpty() },
             )
         }
     }

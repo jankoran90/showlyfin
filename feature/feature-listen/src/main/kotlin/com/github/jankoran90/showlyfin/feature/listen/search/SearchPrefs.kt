@@ -34,9 +34,9 @@ object SearchPrefs {
     fun showBrowse(ctx: Context) = p(ctx).getBoolean("show_browse", true)
     fun setShowBrowse(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_browse", v).apply()
 
-    /** Sloupců v mřížce děl Procházet: 2 (víc místa na název) nebo 3. */
-    fun browseColumns(ctx: Context) = p(ctx).getInt("browse_columns", 2).coerceIn(2, 3)
-    fun setBrowseColumns(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_columns", v.coerceIn(2, 3)).apply()
+    /** FOLIANT JD1 — JEDNA velikost mřížky obalů pro celou appku (Knihy, Procházet): 2 (víc místa na název) až 4. */
+    fun browseColumns(ctx: Context) = p(ctx).getInt("browse_columns", 2).coerceIn(2, 4)
+    fun setBrowseColumns(ctx: Context, v: Int) = p(ctx).edit().putInt("browse_columns", v.coerceIn(2, 4)).apply()
 
     /** Řádků „o čem to je“ na kartě díla v Procházet: 0 = skrýt (user 2026-12-14 20:32). */
     fun browseAboutLines(ctx: Context) = p(ctx).getInt("browse_about_lines", 3).coerceIn(0, 5)

@@ -72,6 +72,8 @@ fun SlovoFilterBar(
     searchHint: String = "Hledat tady",
     /** Počet výsledků vlevo (null = neukazovat). */
     count: Int? = null,
+    /** Úplně vpravo (např. ⋮ se zobrazením a hromadnými akcemi obrazovky). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val showMemory = remember { FilterMemoryPrefs.showMemoryRow(ctx) }
@@ -150,6 +152,7 @@ fun SlovoFilterBar(
                     Text(cur.label, modifier = Modifier.padding(start = Spacing.xs), maxLines = 1)
                 }
             }
+            trailing?.invoke()
         }
         if (showMemory && state.active) MemoryRow(state, chips, sorts)
     }

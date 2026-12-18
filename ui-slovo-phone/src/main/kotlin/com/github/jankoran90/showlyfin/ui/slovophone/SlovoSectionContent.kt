@@ -117,20 +117,16 @@ internal fun SlovoSectionContent(
                 },
             )
         }
-        // Dočasně (do F3 KNIHY): Audioknihy | Hry a humor.
-        SlovoSection.KNIHOVNA -> SectionPager(section.label, onMenu, listOf("Audioknihy", "Hry a humor")) { page ->
-            when {
-                page == 1 -> com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksContent(
-                    onOpenWork = { onPush(workEntry(it, kids = false)) },
-                )
-                !listenState.isConfigured -> NotConfigured()
-                else -> BooksContent(
-                    state = listenState,
-                    viewModel = listenVm,
-                    onOpenBook = onOpenBook,
-                    onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
-                )
-            }
+        // FOLIANT F3 (KN1 + Z1): Knihy = audioknihy i uložené hry a humor v jedné mřížce s lištou filtrů.
+        SlovoSection.KNIHOVNA -> SlovoSectionScaffold(section.label, onMenu) {
+            com.github.jankoran90.showlyfin.feature.listen.books.KnihyScreen(
+                state = listenState,
+                viewModel = listenVm,
+                onOpenBook = onOpenBook,
+                onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
+                onOpenWork = { onPush(workEntry(it, kids = false)) },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         // Dočasně (do F6 PODCASTY): Nové díly | Sledované.
         SlovoSection.PORADY -> SectionPager(section.label, onMenu, listOf("Nové díly", "Sledované")) { page ->

@@ -84,51 +84,6 @@ fun SlovoHomeRowsSection() {
     }
 }
 
-/** Nastavení › Domů a vzhled › Záložky na Domů (user 2026-11-23 09:52 „skrytí přehledu nevidím v nastavení“). */
-@Composable
-fun SlovoHomeTabsSection() {
-    val ctx = LocalContext.current
-    var tabs by remember { mutableStateOf(LibraryPrefs.tabsWithVisibility(ctx)) }
-    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-        // User 2026-11-23: „pořadí si každý změní a výchozí je první“ — záložky Domů per profil.
-        Text(
-            "Záložky na Domů (pro tento profil). Appka se otevře na první viditelné; oko záložku skryje.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column {
-            val firstVisible = tabs.indexOfFirst { it.second }
-            tabs.forEachIndexed { i, (tab, visible) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        when {
-                            !visible -> "${tab.label} · skrytá"
-                            i == firstVisible -> "${tab.label} · otevře se první"
-                            else -> tab.label
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = { LibraryPrefs.setTabHidden(ctx, tab, hidden = visible); tabs = LibraryPrefs.tabsWithVisibility(ctx) },
-                        // Poslední viditelnou záložku skrýt nejde.
-                        enabled = !visible || tabs.count { it.second } > 1,
-                    ) {
-                        Icon(if (visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = if (visible) "Skrýt" else "Zobrazit")
-                    }
-                    IconButton(onClick = { LibraryPrefs.setTabOrder(ctx, tabs.map { it.first }.swapped(i, i - 1)); tabs = LibraryPrefs.tabsWithVisibility(ctx) }, enabled = i > 0) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Nahoru")
-                    }
-                    IconButton(onClick = { LibraryPrefs.setTabOrder(ctx, tabs.map { it.first }.swapped(i, i + 1)); tabs = LibraryPrefs.tabsWithVisibility(ctx) }, enabled = i < tabs.lastIndex) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Dolů")
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun SlovoLibrarySection() {
     val ctx = LocalContext.current
@@ -141,15 +96,24 @@ fun SlovoLibrarySection() {
     var showList by remember { mutableStateOf(LibraryPrefs.showListMode(ctx)) }
     var showRow by remember { mutableStateOf(LibraryPrefs.showRowSize(ctx)) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        // FOLIANT JD1: jedna velikost mřížky pro Knihy i Procházet (dřív jen Nastavení › Hledání).
+        var browseCols by remember { mutableStateOf(SearchPrefs.browseColumns(ctx)) }
         SettingChips(
-            label = "Řazení knih",
+            label = "Mřížka obalů (Knihy, Procházet): sloupců vedle sebe (méně = delší název)",
+            options = listOf(2, 3, 4),
+            selected = browseCols,
+            labelOf = { "$it" },
+            onSelect = { SearchPrefs.setBrowseColumns(ctx, it); browseCols = it },
+        )
+        SettingChips(
+            label = "Výchozí řazení knih (lišta v Knihách si pamatuje vlastní)",
             options = BookSort.entries.toList(),
             selected = sort,
             labelOf = { it.label },
             onSelect = { LibraryPrefs.setSort(ctx, it); sort = it },
         )
         SettingChips(
-            label = "Ukázat knihy",
+            label = "Ukázat knihy v Poslechu dětí",
             options = BookFilter.entries.toList(),
             selected = filter,
             labelOf = { it.label },
@@ -244,14 +208,6 @@ fun SlovoSearchSettingsSection() {
             subtitle = "Rozhlasové hry, četba, pohádky, povídky… z Českého rozhlasu; v kategorii hledá lišta jen v ní",
             checked = browse,
             onCheckedChange = { SearchPrefs.setShowBrowse(ctx, it); browse = it },
-        )
-        var browseCols by remember { mutableStateOf(SearchPrefs.browseColumns(ctx)) }
-        SettingChips(
-            label = "Díla v kategorii: sloupců vedle sebe (méně = delší název)",
-            options = listOf(2, 3),
-            selected = browseCols,
-            labelOf = { "$it" },
-            onSelect = { SearchPrefs.setBrowseColumns(ctx, it); browseCols = it },
         )
         var aboutLines by remember { mutableStateOf(SearchPrefs.browseAboutLines(ctx)) }
         SettingChips(
