@@ -22,6 +22,8 @@ object SearchPrefs {
     /** Hledat › police Z fóra: nahrávky z war-forum (Webshare), prototyp 2026-12-18. */
     fun showForum(ctx: Context) = p(ctx).getBoolean("show_forum", true)
     fun setShowForum(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_forum", v).apply()
+    fun showSeries(ctx: Context) = p(ctx).getBoolean("show_series", true)
+    fun setShowSeries(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_series", v).apply()
 
     fun showNewShows(ctx: Context) = p(ctx).getBoolean("show_new_shows", true)
     fun setShowNewShows(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_new_shows", v).apply()

@@ -82,6 +82,8 @@ fun KnihyScreen(
     modifier: Modifier = Modifier,
     /** FOLIANT F4 / AU1: karta autora → stránka autora; null = jako dřív vybere autora v čipu. */
     onOpenAuthorPage: ((String) -> Unit)? = null,
+    /** Moje kolekce (⋮ v liště); null = bez položky. */
+    onOpenCollections: (() -> Unit)? = null,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
     LifecycleResumeEffect(Unit) {
@@ -185,6 +187,7 @@ fun KnihyScreen(
                     },
                     batch = batch.takeIf { !state.isOffline },
                     onDownloadAll = if (!state.isOffline && notDownloaded) viewModel::downloadAllBooks else null,
+                    onOpenCollections = onOpenCollections,
                 )
             },
         )

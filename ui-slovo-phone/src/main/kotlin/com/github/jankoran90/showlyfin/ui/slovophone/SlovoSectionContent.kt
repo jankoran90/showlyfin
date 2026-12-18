@@ -134,6 +134,7 @@ internal fun SlovoSectionContent(
                 onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
                 onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },
+                onOpenCollections = { onPush(SlovoDetailEntry.Kolekce) }.takeIf { !isKidsProfile },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -195,6 +196,7 @@ internal fun SlovoSectionContent(
                 onOpenForumBook = { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }
                     .takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
+                onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !isKidsProfile },
                 isKidsProfile = isKidsProfile,
                 modifier = Modifier.fillMaxSize(),
             )

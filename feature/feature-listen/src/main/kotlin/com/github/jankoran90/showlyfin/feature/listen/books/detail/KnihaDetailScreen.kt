@@ -53,6 +53,9 @@ import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
 import com.github.jankoran90.showlyfin.feature.listen.books.VerzeZdroj
 import com.github.jankoran90.showlyfin.feature.listen.books.popis
+import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieBlock
+import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieMenu
+import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieViewModel
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
@@ -84,11 +87,20 @@ fun KnihaDetailScreen(
     modifier: Modifier = Modifier,
     /** Související police (Další od autora, herci, kategorie) pod anotací. */
     related: (@Composable (title: String, author: String?) -> Unit)? = null,
+    /** Série knihy (karta série); null = bez série a bez ⋮ kolekcí (dětský profil). */
+    onOpenSerie: ((id: String, nazev: String) -> Unit)? = null,
+    /** Jiný díl série → jeho detail. */
+    onOpenKniha: (KnihaSeed) -> Unit = {},
     viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: seed.title}"),
     forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.title}"),
+    serieVm: KnihaSerieViewModel = hiltViewModel(key = "kniha-serie-${seed.bookId ?: seed.title}"),
 ) {
     BackHandler(onBack = onBack)
     LaunchedEffect(seed, library) { viewModel.load(seed, library) }
+    // Název série z knihovny („Harry Potter #2“) pomůže serveru najít sérii i bez Wikidat podle názvu knihy.
+    val seriesHint = remember(seed, library) { library.firstOrNull { it.id == seed.bookId }?.seriesName }
+    if (onOpenSerie != null) LaunchedEffect(seed, seriesHint) { serieVm.load(seed.title, seed.author, seriesHint) }
+    val serieSt by serieVm.state.collectAsStateWithLifecycle()
     val st by viewModel.state.collectAsStateWithLifecycle()
     var forumLibraryFor by remember { mutableStateOf<WfRecording?>(null) }
     WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
@@ -118,6 +130,9 @@ fun KnihaDetailScreen(
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
                     },
+                    actions = {
+                        if (onOpenSerie != null) KnihaSerieMenu(serieVm, seed.title, seed.author, st.cover, seed.bookId)
+                    },
                 )
             },
         ) { pad ->
@@ -138,6 +153,10 @@ fun KnihaDetailScreen(
                     }
                 }
                 item { PlayBlock(best, st.searching, onPlay = { best?.let { open(it, true) } }) }
+                val serie = serieSt.serie
+                if (onOpenSerie != null && serie != null) item(key = "serie") {
+                    KnihaSerieBlock(serie, serieSt.n, library, onOpenSerie, onOpenKniha)
+                }
                 // KD1 (tester F4): „Jiné verze“ + přepínač Audioknihy N | Dramatizace N vždy, doporučená je nahoře v Pustit.
                 val others = otherVersions.filter { (it.druh == KnihaDruh.DRAMA) == shownDrama }
                 if (otherVersions.isNotEmpty()) item {

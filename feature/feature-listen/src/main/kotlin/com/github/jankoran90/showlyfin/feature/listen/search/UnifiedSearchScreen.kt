@@ -77,6 +77,9 @@ fun UnifiedSearchScreen(
     spokenVm: SpokenSearchViewModel = hiltViewModel(key = "unified-search-spoken"),
     browseVm: SpokenBrowseViewModel = hiltViewModel(key = "unified-search-browse"),
     forumVm: WarforumSearchViewModel = hiltViewModel(key = "unified-search-forum"),
+    /** Karta série (Hledat › Série); null = bez série (dětský profil). */
+    onOpenSerie: ((id: String, nazev: String) -> Unit)? = null,
+    serieVm: com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieSearchViewModel = hiltViewModel(key = "unified-search-serie"),
 ) {
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -91,6 +94,7 @@ fun UnifiedSearchScreen(
     val showNewShows = !isKidsProfile && SearchPrefs.showNewShows(ctx)
     val showAlbums = !isKidsProfile && SearchPrefs.showAlbums(ctx)
     val showForum = !isKidsProfile && SearchPrefs.showForum(ctx)
+    val showSeries = onOpenSerie != null && !isKidsProfile && SearchPrefs.showSeries(ctx)
     val forumState by forumVm.state.collectAsStateWithLifecycle()
     var forumLibraryFor by remember { mutableStateOf<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?>(null) }
     WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
@@ -136,6 +140,7 @@ fun UnifiedSearchScreen(
         if (showAlbums) albumsVm.setQuery(q)
         if (showForum) forumVm.setQuery(q)
         if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
+        if (showSeries) serieVm.setQuery(q)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
     // Revize P1: změna profilu (dospělý → dítě) = nové hledání s dětským omezením, staré výsledky pryč
@@ -205,9 +210,10 @@ fun UnifiedSearchScreen(
         val spoken = spokenState.results
         val forum = if (showForum && active) forumState.results else emptyList()
         val forumLoading = showForum && active && forumState.loading
+        val serieHits = serieVm.results.collectAsStateWithLifecycle().value.takeIf { showSeries && active }.orEmpty()
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
-            !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading
+            !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty()
         // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip.
         val present = listOfNotNull(
             SearchGroup.MINE.takeIf { myBooks.isNotEmpty() || mySources.isNotEmpty() },
@@ -282,6 +288,13 @@ fun UnifiedSearchScreen(
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+                // Tester HP (P1): „Harry Potter“ = nejdřív karta série se všemi díly.
+                if (all && serieHits.isNotEmpty()) {
+                    item(key = "h-serie") { ShelfHeader("Série", serieHits.size, false, null) }
+                    items(serieHits, key = { "serie-" + it.id }) { s ->
+                        com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieResultRow(s) { saveRecent(); onOpenSerie?.invoke(s.id, s.nazev) }
+                    }
+                }
                 if (on(SearchGroup.MINE) && myBooks.isNotEmpty()) {
                     item(key = "h-books") { ShelfHeader("Moje audioknihy", myBooks.size, false, more(SearchGroup.MINE)) }
                     if (all) item(key = "books-shelf") { BookShelf(myBooks.take(shelf)) { saveRecent(); onOpenBook(it.id) } }

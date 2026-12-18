@@ -204,6 +204,13 @@ fun SlovoSearchSettingsSection() {
             checked = audioteka,
             onCheckedChange = { SearchPrefs.setShowAudioteka(ctx, it); audioteka = it },
         )
+        var serie by remember { mutableStateOf(SearchPrefs.showSeries(ctx)) }
+        SettingSwitchRow(
+            title = "Police Série",
+            subtitle = "Knižní série (Harry Potter…) se všemi díly v pořadí, nahoře ve výsledcích",
+            checked = serie,
+            onCheckedChange = { SearchPrefs.setShowSeries(ctx, it); serie = it },
+        )
         var forum by remember { mutableStateOf(SearchPrefs.showForum(ctx)) }
         SettingSwitchRow(
             title = "Police Z fóra",

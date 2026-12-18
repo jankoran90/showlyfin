@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.feature.listen.books
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -27,6 +28,7 @@ internal fun KnihyMoreMenu(
     onView: (list: Boolean, size: RowSize) -> Unit,
     batch: BatchDownloadProgress?,
     onDownloadAll: (() -> Unit)?,
+    onOpenCollections: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -42,6 +44,14 @@ internal fun KnihyMoreMenu(
                     text = { Text("Seznam – ${size.label.lowercase()}") },
                     leadingIcon = { if (listMode && size == rowSize) Icon(Icons.Rounded.Check, contentDescription = null) },
                     onClick = { open = false; onView(true, size) },
+                )
+            }
+            onOpenCollections?.let { go ->
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Moje kolekce") },
+                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) },
+                    onClick = { open = false; go() },
                 )
             }
             if (batch != null || onDownloadAll != null) HorizontalDivider()

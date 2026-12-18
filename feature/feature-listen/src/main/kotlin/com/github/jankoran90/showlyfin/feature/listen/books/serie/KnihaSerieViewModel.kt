@@ -1,0 +1,127 @@
+package com.github.jankoran90.showlyfin.feature.listen.books.serie
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.data.uploader.serie.Kolekce
+import com.github.jankoran90.showlyfin.data.uploader.serie.KolekceKniha
+import com.github.jankoran90.showlyfin.data.uploader.serie.Serie
+import com.github.jankoran90.showlyfin.data.uploader.serie.SerieDil
+import com.github.jankoran90.showlyfin.data.uploader.serie.SerieRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Série a kolekce u detailu knihy: ve které sérii kniha je (pás dílů, „Následující díl“) a nabídky
+ * „Zařadit do série…“ / „Přidat do kolekce…“ (user 2026-12-18 14:30–15:06).
+ */
+@HiltViewModel
+class KnihaSerieViewModel @Inject constructor(
+    private val repo: SerieRepository,
+) : ViewModel() {
+
+    data class State(
+        val serie: Serie? = null,
+        /** Pořadí této knihy v sérii. */
+        val n: Int? = null,
+        val loading: Boolean = false,
+        /** Výsledky hledání série v dialogu „Zařadit do série…“. */
+        val found: List<Serie> = emptyList(),
+        val searching: Boolean = false,
+        /** Krátká hláška po akci (Toast). */
+        val message: String? = null,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    val kolekce: StateFlow<List<Kolekce>?> = repo.kolekce
+    private var loadedFor: String? = null
+    private var searchJob: Job? = null
+
+    fun load(title: String, author: String?, hint: String?) {
+        val key = "$title|$author|$hint"
+        if (loadedFor == key) return
+        loadedFor = key
+        _state.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            val hit = repo.forBook(title, author, hint)
+            _state.update { it.copy(serie = hit?.serie, n = hit?.n, loading = false) }
+        }
+    }
+
+    fun loadKolekce() {
+        viewModelScope.launch { repo.loadKolekce() }
+    }
+
+    fun setInKolekce(k: Kolekce, kniha: KolekceKniha, member: Boolean) {
+        viewModelScope.launch {
+            val ok = repo.setMember(k.id, kniha, member) != null
+            say(if (!ok) "Kolekci se nepodařilo uložit" else if (member) "Přidáno do „${k.nazev}“" else "Odebráno z „${k.nazev}“")
+        }
+    }
+
+    fun newKolekce(nazev: String, kniha: KolekceKniha) {
+        viewModelScope.launch {
+            val k = repo.createKolekce(nazev.trim(), kniha)
+            say(if (k != null) "Kolekce „${k.nazev}“ založena" else "Kolekci se nepodařilo založit")
+        }
+    }
+
+    fun searchSerie(q: String) {
+        searchJob?.cancel()
+        if (q.trim().length < 3) {
+            _state.update { it.copy(found = emptyList(), searching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(500)
+            _state.update { it.copy(searching = true) }
+            val res = repo.search(q.trim()).orEmpty()
+            _state.update { it.copy(found = res, searching = false) }
+        }
+    }
+
+    /** Vloží knihu do série na pozici [position] (1…); kniha už v sérii → jen přesun. */
+    fun addToSerie(target: Serie, position: Int, title: String, author: String?) {
+        viewModelScope.launch {
+            val full = repo.detail(target.id) ?: return@launch say("Sérii se nepodařilo načíst")
+            val rest = full.dily.filterNot { dilMatches(it, full.nazev, title, author) }
+            val at = (position - 1).coerceIn(0, rest.size)
+            val dily = rest.take(at) + SerieDil(0, title, author) + rest.drop(at)
+            val saved = repo.saveEdit(full.id, null, dily) ?: return@launch say("Sérii se nepodařilo uložit")
+            _state.update { it.copy(serie = saved, n = at + 1) }
+            say("Zařazeno do „${saved.nazev}“ jako ${at + 1}. díl")
+        }
+    }
+
+    fun newSerie(nazev: String, title: String, author: String?) {
+        viewModelScope.launch {
+            val s = repo.create(nazev.trim(), author, listOf(SerieDil(1, title, author)))
+                ?: return@launch say("Sérii se nepodařilo založit")
+            _state.update { it.copy(serie = s, n = 1) }
+            say("Série „${s.nazev}“ založena")
+        }
+    }
+
+    /** Vyřadit knihu ze série (úprava série userem). */
+    fun removeFromSerie(title: String, author: String?) {
+        val s = _state.value.serie ?: return
+        viewModelScope.launch {
+            val full = repo.detail(s.id) ?: return@launch say("Sérii se nepodařilo načíst")
+            val saved = repo.saveEdit(full.id, null, full.dily.filterNot { dilMatches(it, full.nazev, title, author) })
+                ?: return@launch say("Sérii se nepodařilo uložit")
+            _state.update { it.copy(serie = null, n = null) }
+            say("Vyřazeno ze série „${saved.nazev}“")
+        }
+    }
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    private fun say(msg: String) = _state.update { it.copy(message = msg) }
+}

@@ -7,6 +7,8 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.autor.AutorScreen
 import com.github.jankoran90.showlyfin.feature.listen.books.detail.KnihaDetailScreen
+import com.github.jankoran90.showlyfin.feature.listen.books.serie.KolekceScreen
+import com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieScreen
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -106,6 +108,10 @@ sealed interface SlovoDetailEntry {
     data class Kniha(val seed: KnihaSeed) : SlovoDetailEntry
     /** FOLIANT F4 / AU1 — stránka autora s bibliografií. */
     data class Autor(val name: String) : SlovoDetailEntry
+    /** Karta série (díly v pořadí, úpravy userem) — user 2026-12-18 14:30–15:06. */
+    data class Serie(val id: String, val nazev: String) : SlovoDetailEntry
+    /** Moje kolekce (čistě userovy seznamy knih). */
+    data object Kolekce : SlovoDetailEntry
     /** Procházet: kategorie / herec (`herec:`) / autor (`autor:`) — cíl „Vše ›“ z polic (user 2026-12-14). */
     data class Browse(val cid: String, val title: String) : SlovoDetailEntry
     /** Katalog Audioteky (user 2026-11-03) — kniha z katalogu / série nebo kolekce. */
@@ -290,6 +296,23 @@ internal fun SlovoDetail(
             onOpenPerson = openBrowse,
             modifier = Modifier.fillMaxSize(),
             related = { t, a -> related(t, a, emptyList(), entry.seed.work?.ref, false) },
+            // Série a kolekce jen dospělým (dětský profil = kiosek bez úprav).
+            onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !audioOnly },
+            onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+        )
+        is SlovoDetailEntry.Serie -> SerieScreen(
+            id = entry.id,
+            nazev = entry.nazev,
+            library = library,
+            onBack = onPop,
+            onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        SlovoDetailEntry.Kolekce -> KolekceScreen(
+            library = library,
+            onBack = onPop,
+            onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+            modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.Autor -> AutorScreen(
             name = entry.name,
