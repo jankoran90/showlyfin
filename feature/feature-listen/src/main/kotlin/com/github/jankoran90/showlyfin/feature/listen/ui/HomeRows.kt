@@ -290,8 +290,11 @@ class HomeRowsState(
                 if (t.sourceRef.isBlank()) play(item) else onOpenSourceEpisode(t.sourceType, t.sourceRef, t.sourceTitle, t.key)
             }
             is HomeRowItem.Book -> onOpenBook(item.book.id)
-            // Oblíbený díl nenese zdroj pořadu → zůstává přehrání (menu nabízí i odebrání).
-            is HomeRowItem.Favorite -> play(item)
+            // Tester 2.0.3 / user 18. 12. 20:02: oblíbený díl → karta pořadu se zvýrazněným dílem (zdroj z klíče
+            // a itemId dílu); když zdroj odvodit nejde, záloha přehrání (menu nabízí i odebrání).
+            is HomeRowItem.Favorite -> playerVm.favoriteSource(item.episode)
+                ?.let { src -> onOpenSourceEpisode(src.type, src.ref, src.title, item.episode.episodeId) }
+                ?: play(item)
         }
     }
 
