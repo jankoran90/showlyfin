@@ -197,11 +197,11 @@ class AudiobookPlayerService : MediaLibraryService() {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
-                if (reason != Player.DISCONTINUITY_REASON_SEEK || exo.isPlaying) return
+                if (reason != Player.DISCONTINUITY_REASON_SEEK || exo.playWhenReady) return
                 pausedSeekSync?.cancel()
                 pausedSeekSync = scope.launch {
                     delay(PAUSED_SEEK_SYNC_MS)
-                    if (player?.isPlaying == false) syncNow(listened = false)
+                    if (player?.playWhenReady == false) syncNow(listened = false)
                 }
             }
         })
