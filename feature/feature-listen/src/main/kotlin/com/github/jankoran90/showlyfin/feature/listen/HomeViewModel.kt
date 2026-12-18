@@ -269,6 +269,35 @@ class HomeViewModel @Inject constructor(
         else -> item.episode.streamUrl
     }
 
+    /**
+     * ✕ u skupiny na Domů (user 2026-12-18 21:31): ukončí poslech všech položek a seznam obnoví JEDNOU až po
+     * všech serverových voláních (revize: refresh po každé knize vracel zbylé knihy zpátky).
+     */
+    fun endListeningGroup(group: List<ContinueItem>) {
+        val bookIds = group.filterIsInstance<ContinueItem.Book>().map { it.book.id }.toSet()
+        val episodes = group.filterIsInstance<ContinueItem.Episode>()
+        _items.update { list -> list.filterNot { it in group || (it is ContinueItem.Book && it.book.id in bookIds) } }
+        group.filterIsInstance<ContinueItem.Book>().forEach { b ->
+            connection.ejectIfLoaded(b.book.id)
+            audiobookDownloads.clearLocalProgress(b.book.id)
+        }
+        val keys = episodes.map { it.episode.resumeKey ?: it.episode.id }
+        keys.forEach { k -> connection.ejectIfLoaded(k); directResume.clear(k); videoResume.clear(k) }
+        viewModelScope.launch {
+            coroutineScope {
+                group.filterIsInstance<ContinueItem.Book>().forEach { b ->
+                    launch { runCatching { repo.endListening(b.book.id, b.book.progressId) } }
+                }
+            }
+            if (keys.isNotEmpty()) {
+                delay(1_500)
+                val cur = playerState.value.currentEpisodeId
+                keys.filter { it != cur }.forEach { k -> directResume.clear(k); videoResume.clear(k) }
+            }
+            refresh()
+        }
+    }
+
     fun resetEpisodeProgress(item: ContinueItem.Episode) {
         _items.update { list -> list - item }
         // BUG (2026-10-02, user „vykřížkováním nezmizí díl z now playing"): načtenou epizodu vysuň

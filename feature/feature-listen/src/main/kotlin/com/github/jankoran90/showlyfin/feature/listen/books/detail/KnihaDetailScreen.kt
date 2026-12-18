@@ -117,7 +117,7 @@ fun KnihaDetailScreen(
     /** Úprava metadat a obalu knihy z knihovny; null = bez tlačítka. */
     onEditBook: ((id: String, title: String, author: String?) -> Unit)? = null,
     viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: "${seed.title}|${seed.author}"}"),
-    forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.title}"),
+    forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: seed.title}"),
     serieVm: KnihaSerieViewModel = hiltViewModel(key = "kniha-serie-${seed.bookId ?: "${seed.title}|${seed.author}"}"),
     knihovnaVm: KnihaKnihovnaViewModel = hiltViewModel(),
 ) {
@@ -156,6 +156,13 @@ fun KnihaDetailScreen(
 
     val open: (KnihaVerze, Boolean) -> Unit = { v, play ->
         when {
+            // Revize (P1): v Matyho režimu pod jeho účtem jen TA kniha z knihovny; jiná verze (katalog, fórum,
+            // jiná kniha knihovny) by hrála pod účtem dospělého nebo pod dětským bez přístupu → jen otevřít kartu.
+            asKid && (v.book == null || v.book.id != bookId) -> when {
+                v.book != null -> onOpenBook(v.book.id)
+                v.work != null -> onOpenWork(v.work, false)
+                v.forum != null -> forumVm.open(v.forum) { onOpenForum(it, false) }
+            }
             v.book != null -> if (play) playBook(v.book.id, false, null) else onOpenBook(v.book.id)
             v.work != null -> onOpenWork(v.work, play)
             v.forum != null -> forumVm.open(v.forum) { onOpenForum(it, play) }

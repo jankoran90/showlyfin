@@ -79,9 +79,10 @@ internal fun LazyListScope.continueSection(
         LaunchedEffect(state.currentValue) {
             val v = state.currentValue
             if (v != SwipeToDismissBoxValue.Settled) {
-                actionFor(v).takeIf { it != ContinueSwipe.OFF }?.let { onSwipe(swiped, it) }
-                kotlinx.coroutines.delay(300)
+                // Revize: nejdřív vrátit (rememberSaveable stav by po návratu položky akci zopakoval), pak akce.
+                val action = actionFor(v)
                 state.reset()
+                if (action != ContinueSwipe.OFF) onSwipe(swiped, action)
             }
         }
         SwipeToDismissBox(

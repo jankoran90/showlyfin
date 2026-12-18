@@ -172,9 +172,11 @@ internal fun InlineQueueList(
                 LaunchedEffect(dismissState.currentValue) {
                     val v = dismissState.currentValue
                     if (v != SwipeToDismissBoxValue.Settled) {
-                        actionFor(v).takeIf { it != 0 }?.let { onSwipe(swipedQ, it) }
-                        kotlinx.coroutines.delay(300)
+                        // Revize: nejdřív vrátit (stav je rememberSaveable — odebraný řádek by si jinak pamatoval
+                        // „odtaženo“ a po návratu stejného dílu akci zopakoval), až pak akce.
+                        val action = actionFor(v)
                         dismissState.reset()
+                        if (action != 0) onSwipe(swipedQ, action)
                     }
                 }
                 SwipeToDismissBox(

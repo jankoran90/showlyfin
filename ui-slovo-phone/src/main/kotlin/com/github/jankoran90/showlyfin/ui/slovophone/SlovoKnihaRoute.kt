@@ -56,7 +56,7 @@ internal fun SlovoKnihaDetail(
         related = { t, a, ppl -> related(t, a, ppl, entry.seed.work?.ref, false) },
         // Série a kolekce jen dospělým (dětský profil = kiosek bez úprav).
         onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !audioOnly },
-        onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+        onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it, asKid = entry.asKid)) },
         asKid = entry.asKid,
         kidBooks = matyBooks.takeIf { matyOwn },
         onOpenAudioteka = { b: AtBook -> onPush(audiotekaEntry(b)) }

@@ -191,12 +191,7 @@ fun HomeScreen(
                             onToggle = { toggleGroup(entry.key) },
                             // User 2026-12-18 21:31 („nejde vymazat z Pokračovat“): ✕ ukončí poslech všech dílů skupiny.
                             onEndListening = {
-                                entry.items.forEach { gi ->
-                                    when (gi) {
-                                        is HomeViewModel.ContinueItem.Book -> vm.resetBookProgress(gi.book)
-                                        is HomeViewModel.ContinueItem.Episode -> vm.resetEpisodeProgress(gi)
-                                    }
-                                }
+                                vm.endListeningGroup(entry.items)
                                 expandedGroups = expandedGroups - entry.key
                             },
                             onPlayPause = {

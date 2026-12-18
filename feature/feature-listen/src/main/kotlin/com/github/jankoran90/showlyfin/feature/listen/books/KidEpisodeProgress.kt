@@ -75,7 +75,8 @@ class KidEpisodeProgress @Inject constructor(
         val recent = marks.entries
             .filter { (k, m) -> k.substringBefore(':', "") in PREFIXES && !m.isFinished && m.posMs >= STARTED_MIN_MS }
             .sortedByDescending { it.value.updatedAt }
-            .take(LIMIT)
+            // Revize: nedohledatelné díly se níž zahodí → kandidátů víc, limit až na dohledaných.
+            .take(LIMIT * 3)
         if (full) unresolved.clear()
         val missing = recent.map { it.key }.filter { it !in resolved && it !in unresolved }
         if (missing.isNotEmpty()) resolve(kids, missing)
@@ -94,7 +95,7 @@ class KidEpisodeProgress @Inject constructor(
                 updatedAt = m.updatedAt,
                 key = key,
             )
-        }
+        }.take(LIMIT)
     }
 
     /** Pozice všech dětských profilů ze serveru; stejný díl u víc dětí = novější zápis. */

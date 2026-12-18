@@ -71,7 +71,8 @@ private fun groupKeyOf(item: ContinueItem, followedSources: Set<String>): String
     // User 2026-12-18 21:31–21:34 (Pod cylindrem, Bookmarkcz): video z NESLEDOVANÉHO YouTube kanálu není díl
     // pořadu — kanál nahrává různé knihy, skupina by tvrdila „série“ a rozbalení ukázalo celý kanál.
     is ContinueItem.Episode -> item.sourceRef.takeIf { it.isNotBlank() }
-        ?.takeUnless { item.sourceType == "youtube" && "${item.sourceType}:$it" !in followedSources }
+        // Dílo z Matyho police (Hry a četba, `ytkniha:`) je kniha po dílech → seskupit i bez odběru (revize).
+        ?.takeUnless { item.sourceType == "youtube" && !it.startsWith("ytkniha:") && "${item.sourceType}:$it" !in followedSources }
         ?.let { "show:${item.sourceType}:$it" }
 }
 
