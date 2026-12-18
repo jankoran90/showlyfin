@@ -307,6 +307,7 @@ internal fun SlovoDetail(
             onBack = onPop,
             onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
             modifier = Modifier.fillMaxSize(),
+            onOpenPerson = openBrowse,
         )
         SlovoDetailEntry.Kolekce -> KolekceScreen(
             library = library,

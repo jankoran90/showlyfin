@@ -63,6 +63,8 @@ fun SerieScreen(
     onBack: () -> Unit,
     onOpenKniha: (KnihaSeed) -> Unit,
     modifier: Modifier = Modifier,
+    /** Proklik jména autora na jeho stránku (user 18:29 „ze série nejde proklik na autora“). */
+    onOpenPerson: ((String, String) -> Unit)? = null,
     viewModel: SerieViewModel = hiltViewModel(key = "serie-$id"),
 ) {
     val ctx = LocalContext.current
@@ -115,9 +117,15 @@ fun SerieScreen(
                     SourceHero(coverUrl = cover, title = s?.nazev ?: nazev, subtitle = null, placeholder = Icons.Rounded.LibraryBooks) {
                         if (s != null) {
                             val ready = s.dily.indices.count { own[it] != null || s.dily[it].forum > 0 || s.dily[it].youtube }
+                            com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine(
+                                com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole.AUTHOR,
+                                com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople(s.autor),
+                                onOpenPerson,
+                                showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
+                                trailing = " ›".takeIf { onOpenPerson != null },
+                            )
                             Text(
                                 listOfNotNull(
-                                    s.autor,
                                     dilu(s.dily.size),
                                     "$ready k poslechu".takeIf { ready > 0 },
                                     "tvoje úprava".takeIf { s.upraveno || s.userSerie },

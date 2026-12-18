@@ -439,9 +439,12 @@ fun UnifiedSearchScreen(
                         CardGridRow(r) { w, m -> WorkCard(w, m, titleLines = 3) { openWork(w) } }
                     }
                 }
-                if (on(SearchGroup.AUTORI) && catAuthors.isNotEmpty()) {
-                    item(key = "h-authors") { ShelfHeader("Autoři", catAuthors.size, false, more(SearchGroup.AUTORI)) }
-                    if (all) item(key = "authors-row") { AuthorShelf(catAuthors.take(shelf)) { openAuthor(it.jmeno, it.foto) } }
+                // User 18:31: autor jako nejlepší shoda se v Autorech neopakuje (nechat jen kartu nahoře).
+                val topAuthor = (top as? HledatTop.Autor)?.autor?.jmeno?.takeIf { all }
+                val shelfAuthors = if (topAuthor != null) catAuthors.filterNot { it.jmeno == topAuthor } else catAuthors
+                if (on(SearchGroup.AUTORI) && shelfAuthors.isNotEmpty()) {
+                    item(key = "h-authors") { ShelfHeader("Autoři", shelfAuthors.size, false, more(SearchGroup.AUTORI)) }
+                    if (all) item(key = "authors-row") { AuthorShelf(shelfAuthors.take(shelf)) { openAuthor(it.jmeno, it.foto) } }
                     else items(catAuthors, key = { "au" + it.jmeno }) { a -> AuthorRow(a) { openAuthor(a.jmeno, a.foto) } }
                 }
                 if (on(SearchGroup.LIDE) && catPeople.isNotEmpty()) {
