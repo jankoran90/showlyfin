@@ -57,7 +57,7 @@ private const val SORT_TITLE = "nazev"
 /**
  * FOLIANT (SHW-125) F4 / AU1 — stránka autora: foto, jméno, roky, životopis, počty; pod tím jeho knihy
  * s odznaky verzí 🎧/🎭, výchozí jen Dostupné (čip Vše ukáže i nedostupné zašedlé), řazení rok / název
- * (paměť lišty jako všude, klíč „autor“). Ťuk na knihu = detail knihy; zašedlá kniha → detail ji hledá i na fóru.
+ * (paměť lišty jako všude, klíč „autor“). Ťuk na knihu = detail knihy; zašedlá kniha → hledání na fóru (AU1).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +67,8 @@ fun AutorScreen(
     onBack: () -> Unit,
     onOpenBook: (KnihaSeed) -> Unit,
     modifier: Modifier = Modifier,
+    /** Katalog #20 AU1: ▶ u nahrávky z fóra v hledání nedostupné knihy; null = jen Uložit / otevřít kartu. */
+    onPlayForum: ((com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording) -> Unit)? = null,
     viewModel: AutorViewModel = hiltViewModel(key = "autor-$name"),
 ) {
     BackHandler(onBack = onBack)
@@ -81,6 +83,9 @@ fun AutorScreen(
     }.filter { bar.query.isBlank() || it.title.contains(bar.query.trim(), ignoreCase = true) }
     val info = st.info
     val availableCount = st.books.count { it.available }
+    // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).
+    var hledat by remember { mutableStateOf<AutorKniha?>(null) }
+    hledat?.let { k -> AutorHledatSheet(k, onDismiss = { hledat = null }, onOpenBook = onOpenBook, onPlayForum = onPlayForum) }
 
     ListenExpressiveTheme {
         Scaffold(
@@ -140,9 +145,11 @@ fun AutorScreen(
                             coverUrl = k.cover,
                             placeholder = Icons.Rounded.MenuBook,
                         ),
-                        onClick = { onOpenBook(k.seed) },
+                        onClick = { if (k.available) onOpenBook(k.seed) else hledat = k },
                         modifier = Modifier.alpha(if (k.available) 1f else 0.5f),
-                        trailing = if (k.available) null else ({ Icon(Icons.Rounded.Search, contentDescription = "Hledat nahrávku") }),
+                        trailing = if (k.available) null else ({
+                            IconButton(onClick = { hledat = k }) { Icon(Icons.Rounded.Search, contentDescription = "Hledat nahrávku na fóru") }
+                        }),
                     )
                 }
                 if (!st.loading && shown.isEmpty()) item {

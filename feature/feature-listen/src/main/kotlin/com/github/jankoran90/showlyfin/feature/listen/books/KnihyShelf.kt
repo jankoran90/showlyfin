@@ -54,7 +54,28 @@ private val JUNK_GENRES = setOf("audiobook", "audiobooks", "audiokniha", "speech
 
 const val HUMOR = "Humor"
 
-fun Audiobook.druh(): KnihaDruh = if (genres.any { DRAMA_GENRE.containsMatchIn(it) }) KnihaDruh.DRAMA else KnihaDruh.AUDIO
+/** Název, který sám říká „hra“: „… (dramatizace)“, „rozhlasová hra“, „Ignis fatuus - hra“, „(hra)“. */
+private val DRAMA_TITLE = Regex("dramatiz|rozhlasov[áé] hr|audiohr|[-–(]\\s*hra\\s*\\)?\\s*$", RegexOption.IGNORE_CASE)
+
+/**
+ * Katalog #20 KN1 — druh knihy z knihovny spolehlivě (user 12:18 „vskutku přesně … musí to být spolehlivé“).
+ * Nezávislé signály, nikdy jeden sám (poučení: fuzzy shoda bez 2. signálu dřív zničila data):
+ *  - výslovný: žánr ABS (dramatizace / rozhlasová hra / audiohra), název („(dramatizace)“, „– hra“);
+ *  - podpůrný: obsazení ≥ 3 skutečných jmen (bez autora), délka do 4 h (dramatizace bývají krátké).
+ * DRAMA = aspoň jeden výslovný + ještě jeden další signál a žádné veto. Veto = jediný skutečný čtenář
+ * (jiný než autor) nebo délka nad 8 h — to je čtená kniha. Výslovný signál bez potvrzení = NEZNAMY
+ * (jen ve Vše, bez odznaku); bez výslovného signálu = audiokniha. Délka nikdy nerozhoduje sama.
+ */
+fun Audiobook.druh(): KnihaDruh {
+    val inGenre = genres.any { DRAMA_GENRE.containsMatchIn(it) }
+    val inTitle = DRAMA_TITLE.containsMatchIn(title)
+    if (!inGenre && !inTitle) return KnihaDruh.AUDIO
+    val cast = narrator?.let(::realPeople)?.let(::splitPeople).orEmpty().filterNot { authorMatches(author, it) }
+    val hours = durationSec / 3600.0
+    val veto = cast.size == 1 || hours > 8.0
+    val support = listOf(inGenre, inTitle, cast.size >= 3, durationSec > 0 && hours <= 4.0).count { it }
+    return if (!veto && support >= 2) KnihaDruh.DRAMA else KnihaDruh.NEZNAMY
+}
 
 /** Hry (i uložené pohádky z Rozhlasových her) = dramatizace, četba = audiokniha, humor a ostatní nevíme. */
 fun SourceSearchResult.druh(): KnihaDruh = when (kat) {
