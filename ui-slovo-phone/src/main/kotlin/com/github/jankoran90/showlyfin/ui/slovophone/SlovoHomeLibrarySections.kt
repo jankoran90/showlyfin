@@ -198,6 +198,7 @@ fun SlovoSearchSettingsSection() {
     var rememberRecent by remember { mutableStateOf(SearchPrefs.rememberRecent(ctx)) }
     var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        SlovoSearchEverywhereSettings()
         SettingSwitchRow(
             title = "Police Audiotéka · ke koupi",
             subtitle = "Knihy a série z katalogu Audiotéky pod vlastními výsledky",
@@ -213,7 +214,7 @@ fun SlovoSearchSettingsSection() {
         )
         var forum by remember { mutableStateOf(SearchPrefs.showForum(ctx)) }
         SettingSwitchRow(
-            title = "Police Z fóra",
+            title = "Police Ke stažení z fóra",
             subtitle = "Audioknihy a hry z war-forum (Webshare): přehrát, stáhnout do telefonu nebo uložit do knihovny",
             checked = forum,
             onCheckedChange = { SearchPrefs.setShowForum(ctx, it); forum = it },
@@ -225,7 +226,7 @@ fun SlovoSearchSettingsSection() {
             onCheckedChange = { SearchPrefs.setShowAlbums(ctx, it); albums = it },
         )
         SettingSwitchRow(
-            title = "Police Pořady k odběru",
+            title = "Police Podcasty k odběru",
             subtitle = "Podcasty a kanály, které ještě nesleduješ, s tlačítkem Sledovat",
             checked = newShows,
             onCheckedChange = { SearchPrefs.setShowNewShows(ctx, it); newShows = it },
@@ -266,8 +267,8 @@ fun SlovoSearchSettingsSection() {
             onSelect = { SearchPrefs.setShelfSize(ctx, it); shelf = it },
         )
         SettingSwitchRow(
-            title = "Pamatovat nedávná hledání",
-            subtitle = "Vypnutím se uložená hledání smažou",
+            title = "Pamatovat hledání a naposledy otevřené",
+            subtitle = "Vypnutím se uložená hledání i Naposledy otevřené smažou",
             checked = rememberRecent,
             onCheckedChange = {
                 SearchPrefs.setRememberRecent(ctx, it); rememberRecent = it

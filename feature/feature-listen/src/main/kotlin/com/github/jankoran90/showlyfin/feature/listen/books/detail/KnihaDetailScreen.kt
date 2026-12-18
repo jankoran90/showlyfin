@@ -114,11 +114,12 @@ fun KnihaDetailScreen(
     }
 
     val best = st.versions.firstOrNull()
-    // Záložky jen dvě (neznámý druh = audiokniha); výchozí ta, kde jsou nějaké jiné verze než doporučená.
-    val otherVersions = st.versions.filter { it.key != best?.key }
-    val druhy = otherVersions.map { it.druh == KnihaDruh.DRAMA }.distinct()
+    // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
+    // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
+    val otherVersions = if (st.versions.size > 1) st.versions else emptyList()
+    val druhy = st.versions.filter { it.key != best?.key }.map { it.druh == KnihaDruh.DRAMA }.distinct()
     var tab by rememberSaveable(seed.title) { mutableStateOf<Boolean?>(null) }
-    val shownDrama = tab?.takeIf { it in druhy } ?: druhy.firstOrNull() ?: false
+    val shownDrama = tab ?: druhy.firstOrNull() ?: false
 
     ListenExpressiveTheme {
         Scaffold(
@@ -220,7 +221,9 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit)
                     Text(if (best.inProgress) "Pokračovat" else "Pustit", modifier = Modifier.padding(start = Spacing.s))
                 }
                 Text(
-                    listOf(best.popis(), best.zdroj.label).filter { it.isNotBlank() }.joinToString(" · "),
+                    // User 17:21 (Ignis fatuus): u Pustit vidět, jestli hraje audiokniha, nebo dramatizace
+                    listOf(if (best.druh == KnihaDruh.DRAMA) "Dramatizace" else "Audiokniha", best.popis(), best.zdroj.label)
+                        .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Spacing.xs),

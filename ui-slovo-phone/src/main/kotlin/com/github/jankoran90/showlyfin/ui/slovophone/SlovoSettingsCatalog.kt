@@ -143,7 +143,7 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
     ) { SlovoNavOrderSection() },
     SlovoSettingEntry(
         "Hledání", Icons.Rounded.Search, SlovoSettingsCategory.HOME,
-        "hledat vyhledávání audioteka nové pořady díly nedávná hledání",
+        "hledat vyhledávání audioteka nové pořady díly nedávná hledání nejlepší shoda autoři čtou hrají knihy k poslechu série police fórum ke stažení podcasty naposledy otevřené zkus pauza kategorie",
     ) { SlovoSearchSettingsSection() },
     SlovoSettingEntry(
         "Lišta filtrů", Icons.Rounded.FilterList, SlovoSettingsCategory.HOME,

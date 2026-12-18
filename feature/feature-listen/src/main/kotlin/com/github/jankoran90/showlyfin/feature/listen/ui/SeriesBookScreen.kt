@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -143,15 +142,8 @@ fun SeriesBookScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
                     },
                     actions = {
-                        if (kidsVisible != null) {
-                            IconButton(onClick = { onToggleKids(!kidsVisible) }) {
-                                Icon(
-                                    Icons.Rounded.ChildCare,
-                                    contentDescription = if (kidsVisible) "Skrýt dětem" else "Zobrazit dětem",
-                                    tint = if (kidsVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        // User 2026-12-18 17:19 „dětská ikona pryč úplně, na to je Matyho police / sama appka“:
+                        // přepínač Zobrazit dětem z detailu knihy zrušen (kidsVisible/onToggleKids zůstávají kvůli volajícím).
                         if (onEdit != null) {
                             IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Upravit knihu") }
                         }

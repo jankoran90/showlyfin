@@ -197,6 +197,8 @@ internal fun SlovoSectionContent(
                     .takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
                 onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !isKidsProfile },
+                // F7 Hledat všude: autor z výsledků / nejlepší shody → karta autora (dětem ne, kidsGuard)
+                onOpenAuthor = { name: String -> onPush(SlovoDetailEntry.Autor(name)) }.takeIf { !isKidsProfile },
                 isKidsProfile = isKidsProfile,
                 modifier = Modifier.fillMaxSize(),
             )

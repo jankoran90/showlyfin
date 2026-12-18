@@ -1,0 +1,50 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.data.uploader.hledat.HledatRepository
+import com.github.jankoran90.showlyfin.data.uploader.hledat.HledatResult
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * FOLIANT F7 Hledat všude: nejlepší shoda + Autoři / Knihy k poslechu / Čtou a hrají ze serveru `/api/hledat`.
+ * Hledá se při psaní od 2 znaků po pauze (Nastavení › Hledat), novější dotaz zruší starší a pozdní odpověď
+ * staršího dotazu výsledky nepřepíše (vzor Roon Audioman BrowseViewModel).
+ */
+@HiltViewModel
+class HledatVsudeViewModel @Inject constructor(private val repo: HledatRepository) : ViewModel() {
+    data class State(
+        val query: String = "",
+        val loading: Boolean = false,
+        val result: HledatResult? = null,
+        val failed: Boolean = false,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    private var job: Job? = null
+
+    fun setQuery(q: String, pauseMs: Long) {
+        val query = q.trim()
+        if (query == _state.value.query && (_state.value.loading || _state.value.result != null)) return
+        job?.cancel()
+        if (query.length < 2) {
+            _state.value = State(query = query)
+            return
+        }
+        // Staré výsledky hned pryč (jinak by šlo ťuknout na nejlepší shodu předchozího dotazu).
+        _state.value = State(query = query, loading = true)
+        job = viewModelScope.launch {
+            delay(pauseMs)
+            val res = repo.search(query)
+            if (_state.value.query == query) _state.value = State(query = query, result = res, failed = res == null)
+        }
+    }
+}

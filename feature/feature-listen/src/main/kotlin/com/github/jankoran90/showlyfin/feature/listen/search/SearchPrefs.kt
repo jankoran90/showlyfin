@@ -52,13 +52,38 @@ object SearchPrefs {
     fun showRelated(ctx: Context) = p(ctx).getBoolean("show_related", true)
     fun setShowRelated(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_related", v).apply()
 
+    // ── FOLIANT F7 Hledat všude (user 2026-12-18 17:14) ──────────────────────────────────────────────
+    /** Nejlepší shoda nahoře (autor / série / kniha / herec). */
+    fun showTop(ctx: Context) = p(ctx).getBoolean("show_top", true)
+    fun setShowTop(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_top", v).apply()
+    fun showAuthors(ctx: Context) = p(ctx).getBoolean("show_authors", true)
+    fun setShowAuthors(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_authors", v).apply()
+    fun showPeople(ctx: Context) = p(ctx).getBoolean("show_people", true)
+    fun setShowPeople(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_people", v).apply()
+    /** Knihy k poslechu z katalogu (Databáze knih + spárované nahrávky). */
+    fun showCatalogBooks(ctx: Context) = p(ctx).getBoolean("show_catalog_books", true)
+    fun setShowCatalogBooks(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_catalog_books", v).apply()
+    /** Prázdné Hledat: „Zkus“ — autoři a žánry z tvé knihovny. */
+    fun showTry(ctx: Context) = p(ctx).getBoolean("show_try", true)
+    fun setShowTry(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_try", v).apply()
+    /** Prázdné Hledat: kategorie jako police s obaly (staré) místo kompaktních čipů. */
+    fun browseShelves(ctx: Context) = p(ctx).getBoolean("browse_shelves", false)
+    fun setBrowseShelves(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("browse_shelves", v).apply()
+    /** Pauza po psaní, než se hledá (ms). */
+    val pauseChoices = listOf(150, 300, 600)
+    fun pauseMs(ctx: Context) = p(ctx).getInt("pause_ms", 300)
+    fun setPauseMs(ctx: Context, v: Int) = p(ctx).edit().putInt("pause_ms", v).apply()
+
     fun shelfSize(ctx: Context) = p(ctx).getInt("shelf_size", 20)
     fun setShelfSize(ctx: Context, v: Int) = p(ctx).edit().putInt("shelf_size", v).apply()
 
     fun rememberRecent(ctx: Context) = p(ctx).getBoolean("remember_recent", true)
     fun setRememberRecent(ctx: Context, v: Boolean) {
         p(ctx).edit().putBoolean("remember_recent", v).apply()
-        if (!v) clearRecent(ctx)
+        if (!v) {
+            clearRecent(ctx)
+            SearchVisits.clear(ctx)
+        }
     }
 
     fun recent(ctx: Context): List<String> =

@@ -53,6 +53,7 @@ import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
  * Prázdné Hledat = seznam kategorií mluveného slova (police s „Vše ›“); nad nimi nedávná hledání jako chipy.
  * Klep na kategorii otevře [SpokenCategoryContent] v téže obrazovce (lišta pak hledá jen v kategorii).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SpokenBrowseHome(
     home: SpokenBrowseViewModel.Home,
@@ -69,9 +70,30 @@ internal fun SpokenBrowseHome(
     onFilter: (String) -> Unit,
     /** „Pro děti“ v liště jen mimo dětský profil (revize 2026-12-17). */
     showForKids: Boolean = true,
+    /** F7: nad procházením „Naposledy otevřené“ a „Zkus“ (Hledat všude). */
+    header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
+    /** false = kategorie jako kompaktní čipy s počtem (F7 „místo starých polic“), true = police s obaly. */
+    shelves: Boolean = true,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        header()
+        if (!shelves && home.categories.isNotEmpty()) {
+            item(key = "browse-h") {
+                Text("Procházet", style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.xs))
+            }
+        }
         item(key = "filters") { SpokenHomeFilterBar(onFilter, showForKids) }
+        if (!shelves && home.categories.isNotEmpty()) item(key = "cat-chips") {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                home.categories.forEach { c ->
+                    AssistChip(onClick = { onOpenCategory(c) }, label = { Text("${c.title} ${c.count}") })
+                }
+            }
+        }
         if (recent.isNotEmpty()) {
             item(key = "recent-h") {
                 Row(
@@ -140,7 +162,7 @@ internal fun SpokenBrowseHome(
                 modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
             )
         }
-        home.categories.forEach { c ->
+        if (shelves) home.categories.forEach { c ->
             item(key = "h-" + c.id) { ShelfHeader(c.title, c.count, false) { onOpenCategory(c) } }
             item(key = "s-" + c.id) {
                 LazyRow(

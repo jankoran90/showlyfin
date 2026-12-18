@@ -41,8 +41,10 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
  */
 internal enum class SearchGroup(val label: String) {
     // Chip = stejné jméno jako police a říká zdroj (user 2026-12-15 15:14 „nerozumím názvům chipů a polic“)
-    ALL("Vše"), MINE("Moje knihovna"), SPOKEN("Hry a četba"), EPISODES("Díly mých pořadů"), AUDIOTEKA("Audiotéka"), FORUM("Z fóra"),
-    BOOKS("Knihy z YouTube"), ALBUMS("Desky z YouTube Music"), NEW("Pořady k odběru"),
+    // Pořadí = pořadí polic (F7 Hledat všude, user 2026-12-18): knihovna, katalog, pak zdroje ke stažení a ke koupi.
+    ALL("Vše"), MINE("Moje knihovna"), KNIHY("Knihy"), AUTORI("Autoři"), LIDE("Čtou a hrají"), SERIE("Série"),
+    SPOKEN("Hry a četba"), NEW("Podcasty"), EPISODES("Díly mých pořadů"), FORUM("Ke stažení z fóra"),
+    BOOKS("Knihy z YouTube"), ALBUMS("Desky z YouTube Music"), AUDIOTEKA("Ke koupi"),
 }
 
 /** Audiokniha z YouTube (složená z dílů, `ytkniha:`) vs. album YouTube Music — obojí z `AlbumSearchViewModel`. */

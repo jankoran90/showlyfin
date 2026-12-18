@@ -42,6 +42,7 @@ import com.github.jankoran90.showlyfin.core.domain.normalizeForSearch
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook
+import com.github.jankoran90.showlyfin.data.uploader.hledat.HledatTop
 import com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import com.github.jankoran90.showlyfin.feature.listen.PodcastSearchViewModel
@@ -80,6 +81,9 @@ fun UnifiedSearchScreen(
     /** Karta série (Hledat › Série); null = bez série (dětský profil). */
     onOpenSerie: ((id: String, nazev: String) -> Unit)? = null,
     serieVm: com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieSearchViewModel = hiltViewModel(key = "unified-search-serie"),
+    /** F7: karta autora (jméno); null = bez autorů a nejlepší shody (dětský profil). */
+    onOpenAuthor: ((String) -> Unit)? = null,
+    hledatVm: HledatVsudeViewModel = hiltViewModel(key = "unified-search-vsude"),
 ) {
     val ctx = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -95,6 +99,15 @@ fun UnifiedSearchScreen(
     val showAlbums = !isKidsProfile && SearchPrefs.showAlbums(ctx)
     val showForum = !isKidsProfile && SearchPrefs.showForum(ctx)
     val showSeries = onOpenSerie != null && !isKidsProfile && SearchPrefs.showSeries(ctx)
+    // F7 Hledat všude: autoři, knihy k poslechu, herci a nejlepší shoda ze serveru (dětem ne)
+    val vsude = onOpenAuthor != null && !isKidsProfile
+    val pauseMs = SearchPrefs.pauseMs(ctx).toLong()
+    val showTop = vsude && SearchPrefs.showTop(ctx)
+    val showAuthors = vsude && SearchPrefs.showAuthors(ctx)
+    val showPeople = vsude && SearchPrefs.showPeople(ctx)
+    val showCatalogBooks = vsude && SearchPrefs.showCatalogBooks(ctx)
+    val hledat by hledatVm.state.collectAsStateWithLifecycle()
+    val tryList = remember(books, vsude) { if (vsude && SearchPrefs.showTry(ctx)) tryChips(books) else emptyList() }
     val forumState by forumVm.state.collectAsStateWithLifecycle()
     var forumLibraryFor by remember { mutableStateOf<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?>(null) }
     WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
@@ -141,8 +154,31 @@ fun UnifiedSearchScreen(
         if (showForum) forumVm.setQuery(q)
         if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
         if (showSeries) serieVm.setQuery(q)
+        if (vsude) hledatVm.setQuery(q, pauseMs)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
+    // F7: co se z hledání otevřelo → „Naposledy otevřené“ v prázdném Hledat
+    val visits = SearchVisits.visits(ctx).collectAsStateWithLifecycle().value.orEmpty()
+    fun visit(v: SearchVisit) { saveRecent(); SearchVisits.add(ctx, v) }
+    fun openWork(w: SourceSearchResult) { visit(SearchVisit.of(w)); onOpenNewShow(w) }
+    fun openBook(b: Audiobook) { visit(SearchVisit.of(b)); onOpenBook(b.id) }
+    fun openAuthor(name: String, foto: String?) {
+        visit(SearchVisit(SearchVisit.AUTOR, name, name, image = foto)); onOpenAuthor?.invoke(name)
+    }
+    fun openPerson(name: String) { visit(SearchVisit(SearchVisit.CLOVEK, name, name)); pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + name) }
+    fun openSerie(id: String, nazev: String, autor: String?) {
+        visit(SearchVisit(SearchVisit.SERIE, id, nazev, autor)); onOpenSerie?.invoke(id, nazev)
+    }
+    fun reopen(v: SearchVisit) {
+        SearchVisits.add(ctx, v)
+        when (v.kind) {
+            SearchVisit.KNIHA -> onOpenBook(v.id)
+            SearchVisit.AUTOR -> onOpenAuthor?.invoke(v.id)
+            SearchVisit.CLOVEK -> pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + v.id)
+            SearchVisit.SERIE -> onOpenSerie?.invoke(v.id, v.title)
+            else -> onOpenNewShow(v.asWork())
+        }
+    }
     // Revize P1: změna profilu (dospělý → dítě) = nové hledání s dětským omezením, staré výsledky pryč
     LaunchedEffect(isKidsProfile) { if (showBrowse) spokenVm.setQuery(query, isKidsProfile) }
 
@@ -211,22 +247,44 @@ fun UnifiedSearchScreen(
         val forum = if (showForum && active) forumState.results else emptyList()
         val forumLoading = showForum && active && forumState.loading
         val serieHits = serieVm.results.collectAsStateWithLifecycle().value.takeIf { showSeries && active }.orEmpty()
-        // Tester P1: Série doběhne později a vloží se nad viditelný začátek → vrátit seznam nahoru, ať je vidět.
+        // F7: výsledky serveru jen k aktuálnímu dotazu (pozdní odpověď staršího se neukáže)
+        val vs = hledat.result.takeIf { vsude && active && hledat.query == q }
+        val vsLoading = vsude && active && hledat.loading
+        val catAuthors = if (showAuthors) vs?.autori.orEmpty() else emptyList()
+        val catPeople = if (showPeople) vs?.lide.orEmpty() else emptyList()
+        val catBooks = if (showCatalogBooks) vs?.knihy.orEmpty() else emptyList()
+        // Nejlepší shoda: ze serveru; série z Databáze knih se stejným názvem jako dotaz vyhraje nad knihou / hercem
+        val exactSerie = serieHits.firstOrNull { it.nazev.normalizeForSearch() == norm }
+        val top = if (!showTop) null else when {
+            exactSerie != null && vs?.top !is HledatTop.Autor ->
+                HledatTop.Serie(exactSerie.id, exactSerie.nazev, exactSerie.autor, exactSerie.pocet)
+            else -> vs?.top
+        }
+        val topLibraryBook = (top as? HledatTop.Kniha)?.let { t ->
+            myBooks.firstOrNull { it.title.normalizeForSearch() == t.kniha.title.normalizeForSearch() }
+        }
+        // Tester P1: Série / nejlepší shoda doběhne později a vloží se nad viditelný začátek → vrátit seznam nahoru.
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(serieHits.isNotEmpty()) { if (serieHits.isNotEmpty() && resultsState.firstVisibleItemIndex <= 2) resultsState.scrollToItem(0) }
+        val headKey = (top?.toString() ?: "") + serieHits.isNotEmpty()
+        LaunchedEffect(headKey) { if (resultsState.firstVisibleItemIndex <= 2) resultsState.scrollToItem(0) }
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
-            !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty()
-        // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip.
+            !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty() &&
+            !vsLoading && catAuthors.isEmpty() && catPeople.isEmpty() && catBooks.isEmpty() && top == null
+        // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip; pořadí = pořadí polic.
         val present = listOfNotNull(
             SearchGroup.MINE.takeIf { myBooks.isNotEmpty() || mySources.isNotEmpty() },
+            SearchGroup.KNIHY.takeIf { catBooks.isNotEmpty() },
+            SearchGroup.AUTORI.takeIf { catAuthors.isNotEmpty() },
+            SearchGroup.LIDE.takeIf { catPeople.isNotEmpty() },
+            SearchGroup.SERIE.takeIf { serieHits.isNotEmpty() },
             SearchGroup.SPOKEN.takeIf { showBrowse && (spokenState.loading || spoken.isNotEmpty()) },
+            SearchGroup.NEW.takeIf { showNewShows && (showsState.searching || newShows.isNotEmpty()) },
             SearchGroup.EPISODES.takeIf { episodesLoading || epState.results.isNotEmpty() },
-            SearchGroup.AUDIOTEKA.takeIf { showAudioteka && (atLoading || atBooks.isNotEmpty()) },
             SearchGroup.FORUM.takeIf { forumLoading || forum.isNotEmpty() },
             SearchGroup.BOOKS.takeIf { showAlbums && (albumsLoading || ytBooks.isNotEmpty()) },
             SearchGroup.ALBUMS.takeIf { showAlbums && (albumsLoading || ytAlbums.isNotEmpty()) },
-            SearchGroup.NEW.takeIf { showNewShows && (showsState.searching || newShows.isNotEmpty()) },
+            SearchGroup.AUDIOTEKA.takeIf { showAudioteka && (atLoading || atBooks.isNotEmpty()) },
         )
         val shown = if (group in present) group else SearchGroup.ALL
         val all = shown == SearchGroup.ALL
@@ -272,6 +330,17 @@ fun UnifiedSearchScreen(
                 onRetry = { browseVm.loadHome(force = true) },
                 onFilter = { autoSheet = it; pushBrowse(SpokenBrowseViewModel.ALL_ID) },
                 showForKids = !browseVm.kids,
+                header = {
+                    searchStartItems(
+                        visits = if (vsude) visits.take(VISITS_SHOWN) else emptyList(),
+                        tryList = tryList,
+                        onVisit = ::reopen,
+                        onRemove = { SearchVisits.remove(ctx, it.key) },
+                        onClear = { SearchVisits.clear(ctx) },
+                        onTry = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                    )
+                },
+                shelves = !vsude || SearchPrefs.browseShelves(ctx),
             )
             !active -> RecentSearches(
                 recent = recent,
@@ -291,22 +360,79 @@ fun UnifiedSearchScreen(
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = resultsState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
-                // Tester HP (P1): „Harry Potter“ = nejdřív karta série se všemi díly.
-                if (all && serieHits.isNotEmpty()) {
-                    item(key = "h-serie") { ShelfHeader("Série", serieHits.size, false, null) }
-                    items(serieHits, key = { "serie-" + it.id }) { s ->
-                        com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieResultRow(s) { saveRecent(); onOpenSerie?.invoke(s.id, s.nazev) }
+                // F7: nejlepší shoda nahoře (autor / série / kniha / herec), jen ve „Vše“
+                if (all && top != null) item(key = "top") {
+                    TopMatchCard(top, inLibrary = topLibraryBook != null) {
+                        when (top) {
+                            is HledatTop.Autor -> openAuthor(top.autor.jmeno, top.autor.foto)
+                            is HledatTop.Kniha -> topLibraryBook?.let(::openBook) ?: openWork(top.kniha)
+                            is HledatTop.Clovek -> openPerson(top.clovek.jmeno)
+                            is HledatTop.Serie -> openSerie(top.id, top.nazev, top.autor)
+                        }
                     }
                 }
                 if (on(SearchGroup.MINE) && myBooks.isNotEmpty()) {
                     item(key = "h-books") { ShelfHeader("Moje audioknihy", myBooks.size, false, more(SearchGroup.MINE)) }
-                    if (all) item(key = "books-shelf") { BookShelf(myBooks.take(shelf)) { saveRecent(); onOpenBook(it.id) } }
-                    else items(myBooks, key = { "b" + it.id }) { b -> BookResultRow(b) { saveRecent(); onOpenBook(b.id) } }
+                    if (all) item(key = "books-shelf") { BookShelf(myBooks.take(shelf)) { openBook(it) } }
+                    else items(myBooks, key = { "b" + it.id }) { b -> BookResultRow(b) { openBook(b) } }
                 }
                 if (on(SearchGroup.MINE) && mySources.isNotEmpty()) {
                     item(key = "h-sources") { ShelfHeader("Moje pořady", mySources.size, false, more(SearchGroup.MINE)) }
                     if (all) item(key = "sources-shelf") { SourceShelf(mySources.take(shelf)) { saveRecent(); onOpenSource(it) } }
                     else items(mySources, key = { "s" + it.key }) { s -> SourceResultRow(s) { saveRecent(); onOpenSource(s) } }
+                }
+                if (all && (myBooks.isNotEmpty() || mySources.isNotEmpty()) && present.any { it != SearchGroup.MINE }) {
+                    item(key = "divider") {
+                        Text(
+                            "Ve všech zdrojích",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = Spacing.l, top = Spacing.l),
+                        )
+                    }
+                }
+                if (on(SearchGroup.KNIHY) && catBooks.isNotEmpty()) {
+                    item(key = "h-kat-books") { ShelfHeader("Knihy k poslechu", catBooks.size, false, more(SearchGroup.KNIHY)) }
+                    if (all) item(key = "kat-books-row") { RelatedRow(catBooks.take(shelf)) { openWork(it) } }
+                    else items(catBooks.chunked(GRID_COLUMNS), key = { r -> "kb" + r.first().ref }) { r ->
+                        CardGridRow(r) { w, m -> WorkCard(w, m, titleLines = 3) { openWork(w) } }
+                    }
+                }
+                if (on(SearchGroup.AUTORI) && catAuthors.isNotEmpty()) {
+                    item(key = "h-authors") { ShelfHeader("Autoři", catAuthors.size, false, more(SearchGroup.AUTORI)) }
+                    if (all) item(key = "authors-row") { AuthorShelf(catAuthors.take(shelf)) { openAuthor(it.jmeno, it.foto) } }
+                    else items(catAuthors, key = { "au" + it.jmeno }) { a -> AuthorRow(a) { openAuthor(a.jmeno, a.foto) } }
+                }
+                if (on(SearchGroup.LIDE) && catPeople.isNotEmpty()) {
+                    item(key = "h-people") { ShelfHeader("Čtou a hrají", catPeople.size, false, more(SearchGroup.LIDE)) }
+                    items(if (all) catPeople.take(PEOPLE_IN_ALL) else catPeople, key = { "pe" + it.jmeno }) { p ->
+                        PeopleRow(p) { openPerson(p.jmeno) }
+                    }
+                }
+                if (on(SearchGroup.SERIE) && serieHits.isNotEmpty()) {
+                    item(key = "h-serie") { ShelfHeader("Série", serieHits.size, false, more(SearchGroup.SERIE)) }
+                    items(serieHits, key = { "serie-" + it.id }) { s ->
+                        com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieResultRow(s) { openSerie(s.id, s.nazev, s.autor) }
+                    }
+                }
+                if (on(SearchGroup.SPOKEN) && showBrowse && (spokenState.loading || spoken.isNotEmpty())) {
+                    item(key = "h-spoken") {
+                        ShelfHeader("Hry a četba", spoken.size.takeIf { !spokenState.loading }, spokenState.loading, more(SearchGroup.SPOKEN))
+                    }
+                    if (all) item(key = "spoken-row") { RelatedRow(spoken.take(shelf)) { openWork(it) } }
+                    else items(spoken.chunked(GRID_COLUMNS), key = { r -> "sp" + r.first().ref }) { r ->
+                        CardGridRow(r) { w, m -> WorkCard(w, m, titleLines = 3) { openWork(w) } }
+                    }
+                }
+                if (on(SearchGroup.NEW) && showNewShows && (showsState.searching || newShows.isNotEmpty())) {
+                    item(key = "h-new") {
+                        ShelfHeader("Podcasty k odběru", newShows.size.takeIf { !showsState.searching }, showsState.searching, more(SearchGroup.NEW))
+                    }
+                    if (all) item(key = "new-shelf") {
+                        NewShowShelf(newShows.take(shelf), onOpen = { saveRecent(); onOpenNewShow(it) }, onFollow = { saveRecent(); showsVm.add(it) })
+                    } else items(newShows, key = { "n" + it.type + it.ref }) { r ->
+                        NewShowRow(r, onOpen = { saveRecent(); onOpenNewShow(r) }, onFollow = { saveRecent(); showsVm.add(r) })
+                    }
                 }
                 if (on(SearchGroup.EPISODES) && (episodesLoading || epState.results.isNotEmpty())) {
                     item(key = "h-episodes") {
@@ -330,29 +456,9 @@ fun UnifiedSearchScreen(
                         }
                     }
                 }
-                if (on(SearchGroup.SPOKEN) && showBrowse && (spokenState.loading || spoken.isNotEmpty())) {
-                    item(key = "h-spoken") {
-                        ShelfHeader("Hry a četba", spoken.size.takeIf { !spokenState.loading }, spokenState.loading, more(SearchGroup.SPOKEN))
-                    }
-                    if (all) item(key = "spoken-row") { RelatedRow(spoken.take(shelf)) { saveRecent(); onOpenNewShow(it) } }
-                    else items(spoken.chunked(GRID_COLUMNS), key = { r -> "sp" + r.first().ref }) { r ->
-                        CardGridRow(r) { w, m -> WorkCard(w, m, titleLines = 3) { saveRecent(); onOpenNewShow(w) } }
-                    }
-                }
-                if (on(SearchGroup.AUDIOTEKA) && showAudioteka && (atLoading || atBooks.isNotEmpty())) {
-                    item(key = "h-audioteka") {
-                        ShelfHeader("Audiotéka · ke koupi", atBooks.size.takeIf { !atLoading }, atLoading, more(SearchGroup.AUDIOTEKA))
-                    }
-                    if (all) item(key = "audioteka-row") { AudiotekaResultRow(atBooks.take(shelf)) { saveRecent(); onOpenAudioteka(it) } }
-                    else items(atBooks.chunked(GRID_COLUMNS), key = { r -> "at" + r.first().id + r.first().isSeries }) { r ->
-                        CardGridRow(r) { b, m ->
-                            com.github.jankoran90.showlyfin.feature.listen.audioteka.AtCoverCard(b, { saveRecent(); onOpenAudioteka(it) }, m)
-                        }
-                    }
-                }
                 if (on(SearchGroup.FORUM) && (forumLoading || forum.isNotEmpty())) {
                     item(key = "h-forum") {
-                        ShelfHeader("Z fóra · přehrát nebo uložit", forum.size.takeIf { !forumLoading }, forumLoading, more(SearchGroup.FORUM))
+                        ShelfHeader("Ke stažení z fóra", forum.size.takeIf { !forumLoading }, forumLoading, more(SearchGroup.FORUM))
                     }
                     items(if (all) forum.take(shelf) else forum, key = { "wf" + it.id }) { rec ->
                         WarforumRow(
@@ -390,14 +496,15 @@ fun UnifiedSearchScreen(
                         }
                     }
                 }
-                if (on(SearchGroup.NEW) && showNewShows && (showsState.searching || newShows.isNotEmpty())) {
-                    item(key = "h-new") {
-                        ShelfHeader("Pořady k odběru", newShows.size.takeIf { !showsState.searching }, showsState.searching, more(SearchGroup.NEW))
+                if (on(SearchGroup.AUDIOTEKA) && showAudioteka && (atLoading || atBooks.isNotEmpty())) {
+                    item(key = "h-audioteka") {
+                        ShelfHeader("Ke koupi · Audiotéka", atBooks.size.takeIf { !atLoading }, atLoading, more(SearchGroup.AUDIOTEKA))
                     }
-                    if (all) item(key = "new-shelf") {
-                        NewShowShelf(newShows.take(shelf), onOpen = { saveRecent(); onOpenNewShow(it) }, onFollow = { saveRecent(); showsVm.add(it) })
-                    } else items(newShows, key = { "n" + it.type + it.ref }) { r ->
-                        NewShowRow(r, onOpen = { saveRecent(); onOpenNewShow(r) }, onFollow = { saveRecent(); showsVm.add(r) })
+                    if (all) item(key = "audioteka-row") { AudiotekaResultRow(atBooks.take(shelf)) { saveRecent(); onOpenAudioteka(it) } }
+                    else items(atBooks.chunked(GRID_COLUMNS), key = { r -> "at" + r.first().id + r.first().isSeries }) { r ->
+                        CardGridRow(r) { b, m ->
+                            com.github.jankoran90.showlyfin.feature.listen.audioteka.AtCoverCard(b, { saveRecent(); onOpenAudioteka(it) }, m)
+                        }
                     }
                 }
             }
@@ -406,6 +513,10 @@ fun UnifiedSearchScreen(
 }
 
 private const val MAX_LOCAL = 20
+/** Herců ve „Vše“ (zbytek pod čipem Čtou a hrají). */
+private const val PEOPLE_IN_ALL = 3
+/** Naposledy otevřených v prázdném Hledat. */
+private const val VISITS_SHOWN = 6
 
 /** Knihy podle názvu, autora, interpreta i série; shoda na začátku názvu první. */
 private fun matchBooks(books: List<Audiobook>, norm: String): List<Audiobook> = books

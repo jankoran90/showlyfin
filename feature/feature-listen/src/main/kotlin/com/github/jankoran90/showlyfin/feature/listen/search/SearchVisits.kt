@@ -1,0 +1,200 @@
+package com.github.jankoran90.showlyfin.feature.listen.search
+
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * FOLIANT F7 (vzor Roon Audioman HL3): prázdné Hledat = „Naposledy otevřené“ z hledání (kniha, dílo, autor,
+ * herec, série) s ✕ a Vymazat a pod tím „Zkus“ (autoři a žánry z knihovny). Ukládá se jen se zapnutou
+ * historií (Nastavení › Hledat › Pamatovat hledání).
+ */
+data class SearchVisit(
+    /** [KNIHA] = kniha z knihovny (id), [DILO] = dílo / kniha z katalogu, [AUTOR], [CLOVEK], [SERIE]. */
+    val kind: String,
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val image: String? = null,
+    /** Jen u [DILO]: typ, kategorie, autor, rok — aby se otevřelo stejně jako z výsledků. */
+    val type: String? = null,
+    val kat: String? = null,
+    val author: String? = null,
+    val year: String? = null,
+) {
+    val key: String get() = "$kind:$id"
+
+    fun asWork() = SourceSearchResult(type = type ?: "rss", ref = id, title = title, subtitle = subtitle,
+        thumbnail = image, kat = kat, author = author, year = year)
+
+    companion object {
+        const val KNIHA = "kniha"
+        const val DILO = "dilo"
+        const val AUTOR = "autor"
+        const val CLOVEK = "clovek"
+        const val SERIE = "serie"
+
+        fun of(w: SourceSearchResult) = SearchVisit(DILO, w.ref, w.title, w.author ?: w.subtitle, w.thumbnail,
+            w.type, w.kat, w.author, w.year)
+
+        fun of(b: Audiobook) = SearchVisit(KNIHA, b.id, b.title, b.author, b.coverUrl)
+    }
+}
+
+object SearchVisits {
+    private const val PREFS = "slovo_search"
+    private const val KEY = "visits"
+    private const val MAX = 12
+    private val _visits = MutableStateFlow<List<SearchVisit>?>(null)
+
+    fun visits(ctx: Context): StateFlow<List<SearchVisit>?> {
+        if (_visits.value == null) _visits.value = decode(p(ctx).getString(KEY, null))
+        return _visits.asStateFlow()
+    }
+
+    fun add(ctx: Context, v: SearchVisit) {
+        if (!SearchPrefs.rememberRecent(ctx)) return
+        val now = _visits.value ?: decode(p(ctx).getString(KEY, null))
+        save(ctx, (listOf(v) + now.filterNot { it.key == v.key }).take(MAX))
+    }
+
+    fun remove(ctx: Context, key: String) = save(ctx, (_visits.value ?: emptyList()).filterNot { it.key == key })
+
+    fun clear(ctx: Context) = save(ctx, emptyList())
+
+    private fun p(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun save(ctx: Context, list: List<SearchVisit>) {
+        _visits.value = list
+        p(ctx).edit().putString(KEY, JSONArray().apply {
+            list.forEach { v ->
+                put(JSONObject().put("kind", v.kind).put("id", v.id).put("title", v.title).put("subtitle", v.subtitle)
+                    .put("image", v.image).put("type", v.type).put("kat", v.kat).put("author", v.author).put("year", v.year))
+            }
+        }.toString()).apply()
+    }
+
+    private fun decode(raw: String?): List<SearchVisit> = runCatching {
+        val a = JSONArray(raw ?: return emptyList())
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            fun s(k: String) = if (o.isNull(k)) null else o.optString(k).takeIf { it.isNotBlank() }
+            SearchVisit(s("kind") ?: return@mapNotNull null, s("id") ?: return@mapNotNull null, s("title") ?: return@mapNotNull null,
+                s("subtitle"), s("image"), s("type"), s("kat"), s("author"), s("year"))
+        }
+    }.getOrDefault(emptyList())
+}
+
+/** „Zkus“: nejčastější autoři a žánry tvé knihovny (ťuk = hledání). */
+internal fun tryChips(books: List<Audiobook>): List<String> {
+    val authors = books.mapNotNull { it.author?.substringBefore(',')?.trim()?.takeIf { a -> a.length > 2 } }
+        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(6).map { it.key }
+    val genres = books.flatMap { it.genres }.filter { it.length > 2 }
+        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).map { it.key }
+    return (authors + genres).distinct()
+}
+
+/** Naposledy otevřené + Zkus jako položky LazyColumn (nad procházením katalogu). */
+@OptIn(ExperimentalLayoutApi::class)
+internal fun LazyListScope.searchStartItems(
+    visits: List<SearchVisit>,
+    tryList: List<String>,
+    onVisit: (SearchVisit) -> Unit,
+    onRemove: (SearchVisit) -> Unit,
+    onClear: () -> Unit,
+    onTry: (String) -> Unit,
+) {
+    if (visits.isNotEmpty()) {
+        item(key = "visits-h") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Naposledy otevřené", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text("Vymazat") }
+            }
+        }
+        items(visits, key = { "v-" + it.key }) { v -> VisitRow(v, { onVisit(v) }) { onRemove(v) } }
+    }
+    if (tryList.isNotEmpty()) {
+        item(key = "try-h") {
+            Text("Zkus", style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.xs))
+        }
+        item(key = "try") {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                tryList.forEach { t -> AssistChip(onClick = { onTry(t) }, label = { Text(t) }) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VisitRow(v: SearchVisit, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val person = v.kind == SearchVisit.AUTOR || v.kind == SearchVisit.CLOVEK
+        SearchThumb(
+            v.image, circle = person,
+            placeholder = when (v.kind) {
+                SearchVisit.AUTOR -> Icons.Rounded.Person
+                SearchVisit.CLOVEK -> Icons.Rounded.RecordVoiceOver
+                SearchVisit.SERIE -> Icons.Rounded.CollectionsBookmark
+                else -> Icons.AutoMirrored.Rounded.LibraryBooks
+            },
+        )
+        Column(Modifier.weight(1f).padding(horizontal = Spacing.m)) {
+            Text(v.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOfNotNull(visitKindLabel(v.kind), v.subtitle?.takeIf { !person }).joinToString(" · ")
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Rounded.Close, contentDescription = "Odebrat z historie", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun visitKindLabel(kind: String) = when (kind) {
+    SearchVisit.KNIHA -> "V knihovně"
+    SearchVisit.AUTOR -> "Autor"
+    SearchVisit.CLOVEK -> "Čte a hraje"
+    SearchVisit.SERIE -> "Série"
+    else -> null
+}
