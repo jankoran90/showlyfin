@@ -64,13 +64,15 @@ class VideoResumeStoreImpl @Inject constructor(
     /**
      * Prohlídka Slova 19. 12. (vzor DirectResumeStore): `save` a `clear` dřív spouštěly každý vlastní korutinu
      * bez pořadí → poslední periodické uložení mohlo doběhnout až po smazání (dokoukáno) a dokoukaný film se
-     * vrátil do „Pokračovat“. Teď jeden sériový zapisovač v pořadí volání; [syncMutex] je férový, pořadí drží.
+     * vrátil do „Pokračovat“. Teď jeden sériový zapisovač v pořadí volání; vlastní férový [writeMutex] drží
+     * pořadí a nečeká na síťový sync (shození `dirty` po ACK hlídá `clearDirtyRowIfUnchanged`).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val writer = Dispatchers.IO.limitedParallelism(1)
+    private val writeMutex = Mutex()
 
     private fun write(block: suspend () -> Unit) {
-        scope.launch(writer) { syncMutex.withLock { runCatching { block() }.onFailure { Timber.w(it, "[SUBSTRATE] zápis pozice videa selhal") } } }
+        scope.launch(writer) { writeMutex.withLock { runCatching { block() }.onFailure { Timber.w(it, "[SUBSTRATE] zápis pozice videa selhal") } } }
     }
 
     private val _marks = MutableStateFlow<Map<String, VideoResumeStore.Mark>>(emptyMap())

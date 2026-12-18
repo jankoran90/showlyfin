@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -138,7 +139,16 @@ class OfflineDownloadManager @Inject constructor(
             val current = jobs[key] === me
             result
                 .onSuccess { dl ->
-                    if (!isActive) return@onSuccess
+                    if (!isActive) {
+                        // Zrušeno až po přejmenování (během titulků / plakátu): hotové soubory nejsou v indexu,
+                        // takže by je už nic nesmazalo → uklidit hned (revize 19. 12.).
+                        if (index[key]?.videoPath != dl.videoPath) {
+                            File(dl.videoPath).delete()
+                            dl.subtitlePath?.let { File(it).delete() }
+                            dl.posterPath?.let { File(it).delete() }
+                        }
+                        return@onSuccess
+                    }
                     index[key] = dl
                     persistIndex()
                     setState(key, OfflineState(OfflineStatus.DOWNLOADED, 1f, dl.sizeBytes, dl.sizeBytes))
@@ -167,6 +177,9 @@ class OfflineDownloadManager @Inject constructor(
     }
 
     private suspend fun doDownload(req: OfflineRequest): OfflineDownload = withContext(Dispatchers.IO) {
+        // Rozpracovaný `.part` ze staršího pojmenování (před otiskem v [safe]) — mohl patřit i jinému dílu
+        // se stejným názvem, takže ho nepřebírat, jen smazat (stáhne se od začátku).
+        legacyPartFile(req.key)?.delete()
         val tmp = partFile(req.key)
         val out = videoFile(req.key)
         val existing = if (tmp.exists()) tmp.length() else 0L
@@ -177,8 +190,12 @@ class OfflineDownloadManager @Inject constructor(
 
         // Prohlídka Slova 19. 12.: zrušení korutiny (Zrušit, Smazat, dětský telefon přešel na mobilní data)
         // dřív blokující čtení OkHttp nezastavilo a díl se stáhl celý. Teď zrušení zavře i síťové volání.
+        // Hlídač jako potomek: při zrušení rodiče se zruší OKAMŽITĚ (invokeOnCompletion by čekal na konec úlohy,
+        // která visí v blokujícím čtení). UNDISPATCHED = zaregistruje se hned, i když zrušení přišlo dřív.
         var okCall = client.newCall(builder.build())
-        val cancelHook = coroutineContext.job.invokeOnCompletion { okCall.cancel() }
+        val cancelWatch = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { okCall.cancel() }
+        }
         try {
             // Slovo 2026-10-13: 202 = server soubor teprve skládá (ČT díl) → čekej Retry-After a zkus znovu.
             val prepDeadline = System.currentTimeMillis() + PREPARE_TIMEOUT_MS
@@ -247,7 +264,7 @@ class OfflineDownloadManager @Inject constructor(
                 }
             }
         } finally {
-            cancelHook.dispose()
+            cancelWatch.cancel()
         }
         ensureActive()  // zrušeno během dotažení → nepřejmenovat smazaný `.part` na hotový soubor
         if (!tmp.renameTo(out)) {
@@ -300,6 +317,7 @@ class OfflineDownloadManager @Inject constructor(
         requests.remove(key)
         removePending(key)
         partFile(key).delete()
+        legacyPartFile(key)?.delete()
         setState(key, OfflineState(OfflineStatus.NONE))
     }
 
@@ -313,6 +331,7 @@ class OfflineDownloadManager @Inject constructor(
             dl.posterPath?.let { File(it).delete() }
         }
         partFile(key).delete()
+        legacyPartFile(key)?.delete()
         persistIndex()
         setState(key, OfflineState(OfflineStatus.NONE))
         refreshDownloads()
@@ -386,6 +405,9 @@ class OfflineDownloadManager @Inject constructor(
         val hash = digest.take(6).joinToString("") { "%02x".format(it) }
         return plain.take(100) + "_" + hash
     }
+    /** `.part` podle pojmenování před 19. 12. (bez otisku), jen když se od nového liší. */
+    private fun legacyPartFile(key: String): File? =
+        key.replace(Regex("[^A-Za-z0-9_-]"), "_").takeIf { it != safe(key) }?.let { File(videoDir, "$it.part") }
     private fun videoFile(key: String) = File(videoDir, "${safe(key)}.video")
     private fun partFile(key: String) = File(videoDir, "${safe(key)}.part")
     private fun subFile(key: String) = File(subDir, "${safe(key)}.srt")

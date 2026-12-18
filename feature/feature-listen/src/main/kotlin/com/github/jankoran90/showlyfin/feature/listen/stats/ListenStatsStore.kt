@@ -68,6 +68,7 @@ class ListenStatsStore @Inject constructor(
     // ── Tik z přehrávače (hlavní vlákno) ──
     private var lastTickAt = 0L
     private var wasPlaying = false
+    private var lastSpeed = 1f
     private var pendingItem: ListenItem? = null
     /** Profil, kterému patří mezisoučet (po přepnutí profilu se dopíše ještě tomu starému). */
     private var pendingProfile: String = LOCAL
@@ -92,9 +93,14 @@ class ListenStatsStore @Inject constructor(
         }
         val profile = activeKey() ?: LOCAL
         if (pendingItem != null && (item?.key != pendingItem?.key || profile != pendingProfile)) {
-            flush(sync = false)
-            // Prohlídka Slova 19. 12.: úsek od posledního tiku i zbytek pod sekundu patří PŘEDCHOZÍ položce
-            // a profilu → nový poslech se počítá až od dalšího tiku (jako start po pauze).
+            // Prohlídka Slova 19. 12.: úsek od posledního tiku patří PŘEDCHOZÍ položce a profilu → přičíst a
+            // zapsat jim (při zastavení / přepnutí profilu hned odeslat); nový poslech se počítá až od dalšího
+            // tiku (jako start po pauze).
+            if (wasPlaying) {
+                pendingMs += delta
+                pendingSavedMs += delta * (lastSpeed - 1f).toDouble()
+            }
+            flush(sync = item == null || profile != pendingProfile)
             wasPlaying = false
             pendingMs = 0L; pendingSavedMs = 0.0
         }
@@ -110,6 +116,7 @@ class ListenStatsStore @Inject constructor(
             }
             pendingItem = item
             wasPlaying = true
+            lastSpeed = speed
             if (now - lastFlushAt >= FLUSH_MS) {
                 flush(sync = now - lastSyncAt >= SYNC_MS)
             }
