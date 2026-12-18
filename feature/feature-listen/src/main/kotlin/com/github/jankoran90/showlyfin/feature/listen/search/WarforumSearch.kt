@@ -2,11 +2,13 @@ package com.github.jankoran90.showlyfin.feature.listen.search
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,28 +24,42 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
+import com.github.jankoran90.showlyfin.feature.listen.books.delkaLabel
+import com.github.jankoran90.showlyfin.feature.listen.books.parseForumDuration
+import com.github.jankoran90.showlyfin.feature.listen.books.realPeople
+import com.github.jankoran90.showlyfin.feature.listen.books.shortPeople
 import com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaModel
 import com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaRow
 
-/** Řádek nahrávky z fóra: ťuk = připravit a otevřít (Přehrát / Stáhnout do telefonu), ikona = do knihovny. */
+/**
+ * Řádek nahrávky z fóra: ťuk = otevřít (karta knihy), ▶ = připravit a rovnou pustit, ikona = do knihovny.
+ * Katalog #20 ID1: Pustit vedle „+“, čtenář / herci a délka z příspěvku, jsou-li v datech.
+ */
 @Composable
-internal fun WarforumRow(rec: WfRecording, onOpen: () -> Unit, onAddToLibrary: () -> Unit) {
+internal fun WarforumRow(rec: WfRecording, onOpen: () -> Unit, onAddToLibrary: () -> Unit, onPlay: (() -> Unit)? = null) {
+    val drama = rec.kind == "dramatizace"
+    val people = rec.interpret?.let(::realPeople)?.let { (if (drama) "hrají " else "čte ") + shortPeople(it) }
     SlovoMediaRow(
         model = SlovoMediaModel(
             title = rec.title,
-            subtitle = listOfNotNull(rec.author, rec.interpret?.let { "čte $it" }).joinToString(" · ").ifBlank { null },
+            subtitle = listOfNotNull(rec.author, people).joinToString(" · ").ifBlank { null },
             // Obal knihy z Databáze knih (jisté párování) má přednost před náhledem z příspěvku.
             coverUrl = rec.bookCover ?: rec.cover,
             meta = listOfNotNull(
-                if (rec.kind == "dramatizace") "hra" else "audiokniha",
-                rec.duration, rec.year,
+                if (drama) "hra" else "audiokniha",
+                parseForumDuration(rec.duration)?.let(::delkaLabel) ?: rec.duration, rec.year,
             ).joinToString(" · "),
             placeholder = Icons.Rounded.Forum,
         ),
         onClick = onOpen,
         trailing = {
-            IconButton(onClick = onAddToLibrary) {
-                Icon(Icons.Rounded.LibraryAdd, contentDescription = "Přidat do knihovny")
+            Row {
+                if (onPlay != null) IconButton(onClick = onPlay) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Pustit")
+                }
+                IconButton(onClick = onAddToLibrary) {
+                    Icon(Icons.Rounded.LibraryAdd, contentDescription = "Přidat do knihovny")
+                }
             }
         },
     )

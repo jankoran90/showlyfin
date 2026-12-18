@@ -66,6 +66,8 @@ fun UnifiedSearchScreen(
     onOpenNewShow: (SourceSearchResult) -> Unit,
     /** FOLIANT F4: nahrávka z fóra → detail knihy (Pustit / Uložit do knihovny); null = jako dřív rovnou pořad. */
     onOpenForumBook: ((com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording) -> Unit)? = null,
+    /** Katalog #20 ID1: ▶ u nahrávky z fóra — připravená nahrávka rovnou hraje; null = tlačítko není. */
+    onPlayForum: ((com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording) -> Unit)? = null,
     onOpenAudioteka: (AtBook) -> Unit,
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -513,6 +515,9 @@ fun UnifiedSearchScreen(
                             }
                         },
                         onAddToLibrary = { rec -> saveRecent(); forumLibraryFor = rec },
+                        onPlay = onPlayForum?.let { play ->
+                            { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording -> saveRecent(); forumVm.open(rec) { r -> play(r) } }
+                        },
                     )
                     SearchGroup.BOOKS, SearchGroup.ALBUMS -> {
                         val (list, title) = if (g == SearchGroup.BOOKS) ytBooks to "Knihy z YouTube" else ytAlbums to "Desky z YouTube Music"

@@ -1,6 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,8 @@ fun AudiobookCard(
     /** User (2026-08-16, „ikonu ukončit poslech přímo na kartě") — viditelný odznak u rozposlouchané
      *  knihy, ne jen schované za long-press. null = nezobrazí se (žádná rozdělaná pozice). */
     onEndListening: (() -> Unit)? = null,
+    /** Katalog #20 KN1: odznak druhu (🎧 / 🎭) v rohu obalu; null = bez odznaku. */
+    badge: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     CoverCard(
         title = book.title,
@@ -107,6 +110,7 @@ fun AudiobookCard(
                     onConfirm = onEndListening,
                 )
             }
+            badge?.invoke(this)
         },
     )
 }
