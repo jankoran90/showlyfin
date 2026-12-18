@@ -30,6 +30,7 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.BookFilter
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookSort
 import com.github.jankoran90.showlyfin.feature.listen.ui.HomeRow
 import com.github.jankoran90.showlyfin.feature.listen.ui.HomeRowsPrefs
+import com.github.jankoran90.showlyfin.feature.listen.ui.PodcastyPrefs
 import com.github.jankoran90.showlyfin.feature.listen.ui.LibraryPrefs
 import com.github.jankoran90.showlyfin.feature.listen.ui.RowSize
 import com.github.jankoran90.showlyfin.feature.listen.ui.ShowFilter
@@ -99,6 +100,31 @@ fun SlovoHomeRowsSection() {
             selected = listCount,
             labelOf = { "$it" },
             onSelect = { HomeRowsPrefs.setListCount(ctx, it); listCount = it },
+        )
+    }
+}
+
+/** F6 / PO1: blok Nové za týden nahoře v Podcastech (kolik řádků, za kolik dní). */
+@Composable
+fun SlovoPodcastyNewSection() {
+    val ctx = LocalContext.current
+    var rows by remember { mutableStateOf(PodcastyPrefs.rows(ctx)) }
+    var days by remember { mutableStateOf(PodcastyPrefs.days(ctx)) }
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        SettingChips(
+            label = "Kolik řádků novinek",
+            subtitle = "Nespuštěné díly sledovaných pořadů nahoře v Podcastech, celý přehled přes ›.",
+            options = PodcastyPrefs.ROW_CHOICES,
+            selected = rows,
+            labelOf = { "$it" },
+            onSelect = { PodcastyPrefs.setRows(ctx, it); rows = it },
+        )
+        SettingChips(
+            label = "Za jak dlouho",
+            options = PodcastyPrefs.DAY_CHOICES,
+            selected = days,
+            labelOf = { if (it == 7) "Týden" else "$it dny" },
+            onSelect = { PodcastyPrefs.setDays(ctx, it); days = it },
         )
     }
 }

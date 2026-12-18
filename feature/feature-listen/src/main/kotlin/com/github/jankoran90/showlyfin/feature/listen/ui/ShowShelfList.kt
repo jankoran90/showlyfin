@@ -26,8 +26,10 @@ internal fun ShowShelfList(
     newestByKey: Map<String, Long>,
     onClick: (LibraryCard) -> Unit,
     onActions: (LibraryCard) -> Unit,
+    header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+        if (header != null) item(key = "header") { header() }
         items(cards, key = { it.itemKey }) { card ->
             val newest = card.hideKeys.maxOfOrNull { newestByKey[it] ?: 0L }?.takeIf { it > 0L }
             SlovoMediaRow(

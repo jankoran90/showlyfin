@@ -129,6 +129,11 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
         adultOnly = false,
     ) { SlovoHomeLayoutSection() },
     SlovoSettingEntry(
+        "Podcasty: Nové za týden", Icons.Rounded.ViewAgenda, SlovoSettingsCategory.HOME,
+        "podcasty pořady nové díly novinky týden dny řádky počet sledované",
+        adultOnly = true,
+    ) { SlovoPodcastyNewSection() },
+    SlovoSettingEntry(
         "Detaily a přechody", Icons.Rounded.Animation, SlovoSettingsCategory.HOME,
         "detail hlavička obal velký rozmazaný pozadí barva z obalu animace přechody posun prolnutí vypnout",
         adultOnly = false,

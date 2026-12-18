@@ -140,18 +140,25 @@ internal fun SlovoSectionContent(
             )
         }
         // Dočasně (do F6 PODCASTY): Nové díly | Sledované.
-        SlovoSection.PORADY -> SectionPager(section.label, onMenu, listOf("Nové díly", "Sledované"), PoradyJump.page) { page ->
-            when {
-                page == 0 -> TimelinePage(
-                    state = listenState,
-                    viewModel = listenVm,
-                    podcastDownloads = podcastDownloads,
-                    onOpenSourceEpisode = onOpenSourceEpisode,
-                    onGoToObjevit = { onSelectSection(SlovoSection.OBJEVIT) },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                !listenState.isConfigured -> NotConfigured()
-                else -> FollowingContent(
+        // FOLIANT F6 / PO1: jedna stránka — nahoře Nové za týden (pár řádků, › = celý přehled novinek),
+        // pod tím sledované pořady A–Z. Celý přehled novinek se otevře na místě (zpět = šipka / systémové zpět).
+        SlovoSection.PORADY -> {
+            var allNew by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+            if (allNew) {
+                androidx.activity.compose.BackHandler { allNew = false }
+                SlovoSectionScaffold("Nové díly", onMenu) {
+                    TimelinePage(
+                        state = listenState,
+                        viewModel = listenVm,
+                        podcastDownloads = podcastDownloads,
+                        onOpenSourceEpisode = onOpenSourceEpisode,
+                        onGoToObjevit = { onSelectSection(SlovoSection.OBJEVIT) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else SlovoSectionScaffold(section.label, onMenu) {
+                if (!listenState.isConfigured) NotConfigured()
+                else FollowingContent(
                     state = listenState,
                     viewModel = listenVm,
                     onOpenPodcast = { onPush(SlovoDetailEntry.PodcastDetail(it)) },
@@ -160,6 +167,12 @@ internal fun SlovoSectionContent(
                     downloadCount = podcastDownloads.size,
                     sourceType = "all",
                     withToolbar = true,
+                    topContent = {
+                        com.github.jankoran90.showlyfin.feature.listen.ui.PodcastyNewWeek(
+                            onShowAll = { allNew = true },
+                            onOpenSourceEpisode = onOpenSourceEpisode,
+                        )
+                    },
                 )
             }
         }

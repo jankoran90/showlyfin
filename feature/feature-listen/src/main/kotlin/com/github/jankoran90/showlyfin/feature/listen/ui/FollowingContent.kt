@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -62,6 +63,8 @@ fun FollowingContent(
     sourceType: String,
     /** User 2026-11-23: „proč pořady nemají lištu filtrů a řazení nebo tlačítka pohledu jako knihy“ — Domů › Pořady. */
     withToolbar: Boolean = false,
+    /** F6 / PO1: blok nad sledovanými (Nové za týden), roluje s mřížkou; s ním i nadpis „Sledované“. */
+    topContent: (@Composable () -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var showFilter by remember { mutableStateOf(LibraryPrefs.showFilter(ctx)) }
@@ -200,6 +203,7 @@ fun FollowingContent(
                             }
                         },
                         onActions = { actionCard = it },
+                        header = topContent?.let { { FollowingHeader(it, libraryCards.size) } },
                     )
                 } else {
                     LazyVerticalGrid(
@@ -209,6 +213,9 @@ fun FollowingContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (topContent != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                            FollowingHeader(topContent, libraryCards.size)
+                        }
                         // WEFT (SHW-75/W3): jeden abecedně řazený grid (sloučené + samostatné + ABS).
                         items(libraryCards, key = { it.itemKey }) { card ->
                             when (card) {
@@ -317,6 +324,20 @@ fun FollowingContent(
             suggested = viewModel.suggestLinkMatch(src),
             onLink = { target -> viewModel.linkSources(src, target) },
             onDismiss = { linkFor = null },
+        )
+    }
+}
+
+/** F6 / PO1: novinky nahoře a pod nimi nadpis sledovaných pořadů s počtem. */
+@Composable
+private fun FollowingHeader(top: @Composable () -> Unit, count: Int) {
+    androidx.compose.foundation.layout.Column {
+        top()
+        Text(
+            "Sledované · $count",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = com.github.jankoran90.showlyfin.core.ui.tokens.Spacing.xs, vertical = com.github.jankoran90.showlyfin.core.ui.tokens.Spacing.s),
         )
     }
 }
