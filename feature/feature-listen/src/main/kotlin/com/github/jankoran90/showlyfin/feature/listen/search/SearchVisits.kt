@@ -54,11 +54,24 @@ data class SearchVisit(
     val kat: String? = null,
     val author: String? = null,
     val year: String? = null,
+    /** Jen u [DILO], revize F7: popis, obsazení, čte, počet epizod, puštěno dětem — detail dostane plný seed. */
+    val summary: String? = null,
+    val about: String? = null,
+    val cast: String? = null,
+    val reader: String? = null,
+    val episodeCount: Int? = null,
+    val kidsVisible: Boolean? = null,
+    /** Podtitulek pro řádek v Naposledy otevřené (u díla autor); [subtitle] = původní podtitulek díla. */
+    val line: String? = null,
 ) {
     val key: String get() = "$kind:$id"
 
     fun asWork() = SourceSearchResult(type = type ?: "rss", ref = id, title = title, subtitle = subtitle,
-        thumbnail = image, kat = kat, author = author, year = year)
+        thumbnail = image, summary = summary, episodeCount = episodeCount, kat = kat, about = about,
+        kidsVisible = kidsVisible, author = author, cast = cast, reader = reader, year = year)
+
+    /** Druhý řádek v Naposledy otevřené. */
+    val shownLine: String? get() = line ?: subtitle
 
     companion object {
         const val KNIHA = "kniha"
@@ -67,8 +80,9 @@ data class SearchVisit(
         const val CLOVEK = "clovek"
         const val SERIE = "serie"
 
-        fun of(w: SourceSearchResult) = SearchVisit(DILO, w.ref, w.title, w.author ?: w.subtitle, w.thumbnail,
-            w.type, w.kat, w.author, w.year)
+        fun of(w: SourceSearchResult) = SearchVisit(DILO, w.ref, w.title, w.subtitle, w.thumbnail,
+            w.type, w.kat, w.author, w.year, w.summary, w.about, w.cast, w.reader, w.episodeCount, w.kidsVisible,
+            line = w.author ?: w.subtitle)
 
         fun of(b: Audiobook) = SearchVisit(KNIHA, b.id, b.title, b.author, b.coverUrl)
     }
@@ -102,7 +116,9 @@ object SearchVisits {
         p(ctx).edit().putString(KEY, JSONArray().apply {
             list.forEach { v ->
                 put(JSONObject().put("kind", v.kind).put("id", v.id).put("title", v.title).put("subtitle", v.subtitle)
-                    .put("image", v.image).put("type", v.type).put("kat", v.kat).put("author", v.author).put("year", v.year))
+                    .put("image", v.image).put("type", v.type).put("kat", v.kat).put("author", v.author).put("year", v.year)
+                    .put("summary", v.summary).put("about", v.about).put("cast", v.cast).put("reader", v.reader)
+                    .put("episodeCount", v.episodeCount).put("kidsVisible", v.kidsVisible).put("line", v.line))
             }
         }.toString()).apply()
     }
@@ -113,7 +129,9 @@ object SearchVisits {
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             fun s(k: String) = if (o.isNull(k)) null else o.optString(k).takeIf { it.isNotBlank() }
             SearchVisit(s("kind") ?: return@mapNotNull null, s("id") ?: return@mapNotNull null, s("title") ?: return@mapNotNull null,
-                s("subtitle"), s("image"), s("type"), s("kat"), s("author"), s("year"))
+                s("subtitle"), s("image"), s("type"), s("kat"), s("author"), s("year"), s("summary"), s("about"),
+                s("cast"), s("reader"), if (o.has("episodeCount") && !o.isNull("episodeCount")) o.optInt("episodeCount") else null,
+                if (o.has("kidsVisible") && !o.isNull("kidsVisible")) o.optBoolean("kidsVisible") else null, s("line"))
         }
     }.getOrDefault(emptyList())
 }
@@ -181,7 +199,7 @@ private fun VisitRow(v: SearchVisit, onClick: () -> Unit, onRemove: () -> Unit) 
         )
         Column(Modifier.weight(1f).padding(horizontal = Spacing.m)) {
             Text(v.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(visitKindLabel(v.kind), v.subtitle?.takeIf { !person }).joinToString(" · ")
+            val sub = listOfNotNull(visitKindLabel(v.kind), v.shownLine?.takeIf { !person }).joinToString(" · ")
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

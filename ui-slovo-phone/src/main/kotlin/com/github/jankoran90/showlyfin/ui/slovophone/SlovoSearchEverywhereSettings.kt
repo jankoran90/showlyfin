@@ -39,7 +39,7 @@ internal fun SlovoSearchEverywhereSettings() {
     var people by remember { mutableStateOf(SearchPrefs.showPeople(ctx)) }
     SettingSwitchRow(
         title = "Police Čtou a hrají",
-        subtitle = "Herci a čtenáři s počtem děl; ťuk ukáže všechno, kde hrají nebo čtou",
+        subtitle = "Herci a čtenáři s počtem děl; ťuk ukáže všechno, kde hrají nebo čtou (jen se zapnutým Procházet)",
         checked = people,
         onCheckedChange = { SearchPrefs.setShowPeople(ctx, it); people = it },
     )

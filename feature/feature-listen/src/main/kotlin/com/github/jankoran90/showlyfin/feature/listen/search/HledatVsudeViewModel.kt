@@ -47,4 +47,19 @@ class HledatVsudeViewModel @Inject constructor(private val repo: HledatRepositor
             if (_state.value.query == query) _state.value = State(query = query, result = res, failed = res == null)
         }
     }
+
+    /** Revize F7: po chybě (bez sítě, 5xx) znovu týž dotaz bez pauzy. */
+    fun retry() {
+        val query = _state.value.query
+        if (!_state.value.failed) return
+        _state.value = State()
+        setQuery(query, 0)
+    }
+
+    /** Jiný profil (dítě → dospělý): týž text hledat znovu, staré výsledky nejsou jeho. */
+    fun refresh(q: String) {
+        job?.cancel()
+        _state.value = State()
+        setQuery(q, 0)
+    }
 }

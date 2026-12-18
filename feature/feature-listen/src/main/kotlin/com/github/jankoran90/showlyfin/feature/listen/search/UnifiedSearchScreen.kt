@@ -104,7 +104,6 @@ fun UnifiedSearchScreen(
     val pauseMs = SearchPrefs.pauseMs(ctx).toLong()
     val showTop = vsude && SearchPrefs.showTop(ctx)
     val showAuthors = vsude && SearchPrefs.showAuthors(ctx)
-    val showPeople = vsude && SearchPrefs.showPeople(ctx)
     val showCatalogBooks = vsude && SearchPrefs.showCatalogBooks(ctx)
     val hledat by hledatVm.state.collectAsStateWithLifecycle()
     val tryList = remember(books, vsude) { if (vsude && SearchPrefs.showTry(ctx)) tryChips(books) else emptyList() }
@@ -116,6 +115,10 @@ fun UnifiedSearchScreen(
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
     // Dětský profil vidí jen Pohádky (user 2026-12-14 „dětský profil jen Pohádky“), bez herců a Audioteky.
     val showBrowse = SearchPrefs.showBrowse(ctx)
+    // Revize F7 P2: karta herce / čtenáře je v Procházet → bez Procházet se lidé nenabízejí (ťuk by nic neudělal).
+    val showPeople = vsude && showBrowse && SearchPrefs.showPeople(ctx)
+    // Revize F7 P3: všechny skupiny serveru vypnuté → na server se vůbec neptá.
+    val vsAsk = showTop || showAuthors || showPeople || showCatalogBooks
     // Cesta procházení (kategorie / herci / herec) jako zásobník — zpět vrací o krok, ne až na kategorie.
     var browsePath by rememberSaveable { mutableStateOf("") }
     // Revize P1: jiný profil = jiný katalog → VM se vyprázdní a cesta procházení začne od kategorií.
@@ -154,12 +157,13 @@ fun UnifiedSearchScreen(
         if (showForum) forumVm.setQuery(q)
         if (showBrowse) spokenVm.setQuery(q, isKidsProfile)
         if (showSeries) serieVm.setQuery(q)
-        if (vsude) hledatVm.setQuery(q, pauseMs)
+        if (vsAsk) hledatVm.setQuery(q, pauseMs)
     }
     fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
     // F7: co se z hledání otevřelo → „Naposledy otevřené“ v prázdném Hledat
     val visits = SearchVisits.visits(ctx).collectAsStateWithLifecycle().value.orEmpty()
-    fun visit(v: SearchVisit) { saveRecent(); SearchVisits.add(ctx, v) }
+    // Revize F7 P3: co otevře dítě, se do Naposledy otevřené dospělého nepíše.
+    fun visit(v: SearchVisit) { saveRecent(); if (!isKidsProfile) SearchVisits.add(ctx, v) }
     fun openWork(w: SourceSearchResult) { visit(SearchVisit.of(w)); onOpenNewShow(w) }
     fun openBook(b: Audiobook) { visit(SearchVisit.of(b)); onOpenBook(b.id) }
     fun openAuthor(name: String, foto: String?) {
@@ -180,7 +184,16 @@ fun UnifiedSearchScreen(
         }
     }
     // Revize P1: změna profilu (dospělý → dítě) = nové hledání s dětským omezením, staré výsledky pryč
-    LaunchedEffect(isKidsProfile) { if (showBrowse) spokenVm.setQuery(query, isKidsProfile) }
+    // Revize F7 P2: dítě → dospělý = Hledat všude a Série znovu pro týž text (dítěti se nehledaly).
+    var lastKids by rememberSaveable { mutableStateOf(isKidsProfile) }
+    LaunchedEffect(isKidsProfile) {
+        if (showBrowse) spokenVm.setQuery(query, isKidsProfile)
+        if (lastKids != isKidsProfile) {
+            lastKids = isKidsProfile
+            if (vsAsk) hledatVm.refresh(query)
+            if (showSeries) serieVm.setQuery(query)
+        }
+    }
 
     val q = query.trim()
     val norm = q.normalizeForSearch()
@@ -248,8 +261,9 @@ fun UnifiedSearchScreen(
         val forumLoading = showForum && active && forumState.loading
         val serieHits = serieVm.results.collectAsStateWithLifecycle().value.takeIf { showSeries && active }.orEmpty()
         // F7: výsledky serveru jen k aktuálnímu dotazu (pozdní odpověď staršího se neukáže)
-        val vs = hledat.result.takeIf { vsude && active && hledat.query == q }
-        val vsLoading = vsude && active && hledat.loading
+        val vs = hledat.result.takeIf { vsAsk && active && hledat.query == q }
+        val vsLoading = vsAsk && active && hledat.loading
+        val vsFailed = vsAsk && active && hledat.failed && hledat.query == q
         val catAuthors = if (showAuthors) vs?.autori.orEmpty() else emptyList()
         val catPeople = if (showPeople) vs?.lide.orEmpty() else emptyList()
         val catBooks = if (showCatalogBooks) vs?.knihy.orEmpty() else emptyList()
@@ -259,9 +273,12 @@ fun UnifiedSearchScreen(
             exactSerie != null && vs?.top !is HledatTop.Autor ->
                 HledatTop.Serie(exactSerie.id, exactSerie.nazev, exactSerie.autor, exactSerie.pocet)
             else -> vs?.top
-        }
+        }?.takeUnless { (it is HledatTop.Serie && !showSeries) || (it is HledatTop.Clovek && !showBrowse) }
+        // Revize F7 P2: kniha z knihovny jen při shodě názvu I autora (jinak by ťuk otevřel cizí „Babičku“).
         val topLibraryBook = (top as? HledatTop.Kniha)?.let { t ->
-            myBooks.firstOrNull { it.title.normalizeForSearch() == t.kniha.title.normalizeForSearch() }
+            myBooks.firstOrNull {
+                it.title.normalizeForSearch() == t.kniha.title.normalizeForSearch() && sameAuthor(it.author, t.kniha.author)
+            }
         }
         // Tester P1: Série / nejlepší shoda doběhne později a vloží se nad viditelný začátek → vrátit seznam nahoru.
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -270,7 +287,7 @@ fun UnifiedSearchScreen(
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
             !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty() &&
-            !vsLoading && catAuthors.isEmpty() && catPeople.isEmpty() && catBooks.isEmpty() && top == null
+            !vsLoading && !vsFailed && catAuthors.isEmpty() && catPeople.isEmpty() && catBooks.isEmpty() && top == null
         // Skupiny, které mají co ukázat (nebo se ještě hledají) — jen ty dostanou chip; pořadí = pořadí polic.
         val present = listOfNotNull(
             SearchGroup.MINE.takeIf { myBooks.isNotEmpty() || mySources.isNotEmpty() },
@@ -332,7 +349,7 @@ fun UnifiedSearchScreen(
                 showForKids = !browseVm.kids,
                 header = {
                     searchStartItems(
-                        visits = if (vsude) visits.take(VISITS_SHOWN) else emptyList(),
+                        visits = if (vsude) visits.filter { it.kind != SearchVisit.CLOVEK || showBrowse }.take(VISITS_SHOWN) else emptyList(),
                         tryList = tryList,
                         onVisit = ::reopen,
                         onRemove = { SearchVisits.remove(ctx, it.key) },
@@ -351,6 +368,17 @@ fun UnifiedSearchScreen(
                     (if (showAudioteka) ", v Audiotéce" else "") + (if (showAlbums) ", v audioknihách a albech" else "") +
                     (if (showNewShows) " a v nových pořadech." else ".")
                 else "Napiš aspoň dvě písmena.",
+                // Revize F7 P2/P3: Naposledy otevřené a Zkus i s vypnutým Procházet
+                header = {
+                    if (vsude && q.isEmpty()) searchStartItems(
+                        visits = visits.filter { it.kind != SearchVisit.CLOVEK }.take(VISITS_SHOWN),
+                        tryList = tryList,
+                        onVisit = ::reopen,
+                        onRemove = { SearchVisits.remove(ctx, it.key) },
+                        onClear = { SearchVisits.clear(ctx) },
+                        onTry = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                    )
+                },
             )
             nothing -> Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
                 Text(
@@ -360,6 +388,10 @@ fun UnifiedSearchScreen(
                 )
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = resultsState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+                // Revize F7 P2/P3: chyba serveru = hláška se Zkusit znovu; čekání na server = proužek načítání
+                if (vsFailed || (vsLoading && top == null)) item(key = "vs-status") {
+                    HledatStatusRow(failed = vsFailed, onRetry = hledatVm::retry)
+                }
                 // F7: nejlepší shoda nahoře (autor / série / kniha / herec), jen ve „Vše“
                 if (all && top != null) item(key = "top") {
                     TopMatchCard(top, inLibrary = topLibraryBook != null) {
@@ -519,6 +551,13 @@ private const val PEOPLE_IN_ALL = 3
 private const val VISITS_SHOWN = 6
 
 /** Knihy podle názvu, autora, interpreta i série; shoda na začátku názvu první. */
+/** Shoda autora: aspoň jedno slovo jména (≥ 3 znaky, bez diakritiky) společné; bez autora shoda není. */
+private fun sameAuthor(a: String?, b: String?): Boolean {
+    fun words(t: String?) = t?.normalizeForSearch()?.split(' ', ',', '.', '&')?.filter { it.length >= 3 }?.toSet().orEmpty()
+    val wb = words(b)
+    return words(a).any { it in wb }
+}
+
 private fun matchBooks(books: List<Audiobook>, norm: String): List<Audiobook> = books
     .filter { b ->
         listOfNotNull(b.title, b.author, b.narrator, b.seriesName).any { it.normalizeForSearch().contains(norm) }

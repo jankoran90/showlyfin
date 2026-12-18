@@ -119,7 +119,8 @@ fun KnihaDetailScreen(
     val otherVersions = if (st.versions.size > 1) st.versions else emptyList()
     val druhy = st.versions.filter { it.key != best?.key }.map { it.druh == KnihaDruh.DRAMA }.distinct()
     var tab by rememberSaveable(seed.title) { mutableStateOf<Boolean?>(null) }
-    val shownDrama = tab ?: druhy.firstOrNull() ?: false
+    // Revize F7 P3: zvolený čip, jehož druh po přenačtení verzí zmizel (nebo jiná kniha se stejným názvem), neplatí.
+    val shownDrama = tab?.takeIf { t -> st.versions.any { (it.druh == KnihaDruh.DRAMA) == t } } ?: druhy.firstOrNull() ?: false
 
     ListenExpressiveTheme {
         Scaffold(
