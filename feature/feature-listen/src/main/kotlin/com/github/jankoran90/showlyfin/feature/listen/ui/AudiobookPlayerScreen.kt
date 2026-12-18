@@ -339,8 +339,12 @@ fun AudiobookPlayerScreen(
                     Box {
                         IconButton(onClick = { speedMenu = true }, modifier = Modifier.size(40.dp)) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Speed, contentDescription = "Rychlost", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
-                                Text("${trimSpeed(state.speed)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground)
+                                // Tester 2.0.4: číslo přes ručičku tachometru zanikalo → jiná rychlost než 1× jen jako text.
+                                if (kotlin.math.abs(state.speed - 1f) < 0.01f) {
+                                    Icon(Icons.Rounded.Speed, contentDescription = "Rychlost", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
+                                } else {
+                                    Text("${trimSpeed(state.speed)}×", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
+                                }
                             }
                         }
                         DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {

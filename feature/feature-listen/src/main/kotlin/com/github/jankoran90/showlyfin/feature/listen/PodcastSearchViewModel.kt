@@ -149,16 +149,26 @@ class PodcastSearchViewModel @Inject constructor(
 
     private fun sorted(list: List<SourceEpisode>, mode: SortMode, query: String): List<SourceEpisode> = when (mode) {
         SortMode.DATE -> list.sortedByDescending { parseEpisodeDateMs(it.date) ?: Long.MIN_VALUE }
-        SortMode.NAME -> list.sortedBy { it.title.normalizeForSearch() }
+        SortMode.NAME -> list.map { it to it.title.normalizeForSearch() }.sortedBy { it.second }.map { it.first }
         SortMode.VIEWS -> list.sortedByDescending { it.viewCount ?: -1L }
-        SortMode.RELEVANCE -> list.sortedByDescending { relevanceScore(it, query) }
+        // Tester 2.0.4 (ANR při psaní v Hledat): řazení běží na hlavním vlákně po každém dílčím výsledku z ~30
+        // zdrojů a selektor se volal při každém porovnání (regex normalizace názvu i popisu) → skóre jednou
+        // na díl a dotaz, mezi dílčími výsledky z paměti.
+        SortMode.RELEVANCE -> {
+            val q = query.normalizeForSearch()
+            if (q != scoreQuery) { scoreCache.clear(); scoreQuery = q }
+            list.map { ep -> ep to scoreCache.getOrPut(ep.resumeKey ?: ep.id) { relevanceScore(ep, q) } }
+                .sortedByDescending { it.second }.map { it.first }
+        }
     }
+
+    private val scoreCache = HashMap<String, Int>()
+    private var scoreQuery = ""
 
     /** Titulek > začátek titulku > titulek obsahuje > jen v popisu (YouTube popis matchuje přes
      *  vlastní server-side hledání, appka to nedokáže odlišit od 0, proto malý bonus i za samotnou
      *  přítomnost ve výsledcích YouTube — řadí se za textové shody, ne před ně). */
-    private fun relevanceScore(ep: SourceEpisode, query: String): Int {
-        val q = query.normalizeForSearch()
+    private fun relevanceScore(ep: SourceEpisode, q: String): Int {
         val title = ep.title.normalizeForSearch()
         return when {
             q.isBlank() -> 0
