@@ -300,7 +300,7 @@ fun RssPodcastScreen(
             wholeAsBook = asBook, autoPlay = autoPlay,
             showTitle = fallbackTitle, seriesTitleOf = { seriesTitleOf(it.title) },
             keyOf = viewModel::episodeKey,
-            chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.date }).map(::chapterOf) },
+            chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.date }, feedAscending = feedUrl.startsWith("wf:")).map(::chapterOf) },
             openSlug = openBookSlug, highlightKey = highlightEpisodeKey, wideCover = false,
             onBack = onBack, onOpenAudioPlayer = onOpenAudioPlayer, modifier = modifier,
             onEditBook = if (isAdmin) ({ t -> ruleDraft.value = bookRuleDraft(bookViewModel.ruleFor(sourceKey, t), t) }) else null,

@@ -184,7 +184,9 @@ internal fun SlovoSectionContent(
                 onOpenSource = { src -> onPush(sourceDetail(src)) },
                 onOpenNewShow = { r ->
                     // Dítě otevírá jen díla z Procházet › Pohádky (nové pořady nevidí) → projdou pojistkou.
-                    onPush(if (isKidsProfile) workEntry(r, kids = true) else sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail)))
+                    // Tester F4: dílo (hra, četba, audiokniha z YouTube, kniha z Databáze) = detail knihy jako v Procházet.
+                    val asWork = isKidsProfile || r.isBookWork() || r.ref.startsWith("dk-kniha:")
+                    onPush(if (asWork) workEntry(r, kids = isKidsProfile) else sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail)))
                 },
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
                 onOpenForumBook = { rec: com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }

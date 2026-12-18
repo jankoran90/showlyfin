@@ -109,8 +109,11 @@ internal object PodcastEpisodeSeriesGrouping {
     /**
      * Pořadí kapitol knihy ze série: „N/M" číslo dílu, jinak datum vydání vzestupně, jinak obrácené
      * pořadí feedu (feedy jsou od nejnovějšího). Vrací nový seznam, vstup nemění.
+     * [feedAscending] = feed už je v pořadí knihy (nahrávka z fóra: stopy podle souborů, všechny se
+     * stejným datem) → nech ho, jak je (tester F4: kapitoly z fóra hrály 14 → 1).
      */
-    fun <T> chapterOrder(members: List<T>, titleOf: (T) -> String, dateOf: (T) -> String?): List<T> {
+    fun <T> chapterOrder(members: List<T>, titleOf: (T) -> String, dateOf: (T) -> String?, feedAscending: Boolean = false): List<T> {
+        if (feedAscending) return members.toList()
         val indexed = members.withIndex().toList()
         val allNumbered = members.all { numberedPart(titleOf(it)) != null }
         val sorted = if (allNumbered) {

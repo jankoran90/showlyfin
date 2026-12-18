@@ -82,6 +82,14 @@ private fun SlovoShellContent() {
     val resetTicks = remember { mutableStateMapOf<SlovoSection, Int>() }
     // Lehký back-stack detailů (push na klik, pop na back). Prázdný = sekce.
     var detailStack by remember { mutableStateOf<List<SlovoDetailEntry>>(emptyList()) }
+    // Tester F4 + user 2026-12-18 14:00 („krok zpět hodí, kde jsem byl a kde scrollován“): každý krok
+    // historie drží svůj stav (posun, jednorázové „rovnou pustit“). Bez toho se po Zpět stav ztratil
+    // a kniha z fóra pustila znovu a znovu otevřela přehrávač. Odebraný krok svůj stav zahodí.
+    val detailStateHolder = rememberSaveableStateHolder()
+    val clearStack: () -> Unit = {
+        detailStack.forEachIndexed { i, e -> detailStateHolder.removeState(detailKey(i + 1, e)) }
+        detailStack = emptyList()
+    }
     var showMore by remember { mutableStateOf(false) }
     // AMPHORA F7 (DE1): dětský skrytý vchod (podržení rohu 3 s) → PIN → Pro rodiče (dřív rovnou Víc).
     var showParent by remember { mutableStateOf(false) }
@@ -159,7 +167,10 @@ private fun SlovoShellContent() {
             else -> detailStack = detailStack + entry
         }
     }
-    val onPop: () -> Unit = { detailStack = detailStack.dropLast(1) }
+    val onPop: () -> Unit = {
+        detailStack.lastOrNull()?.let { detailStateHolder.removeState(detailKey(detailStack.size, it)) }
+        detailStack = detailStack.dropLast(1)
+    }
     val selectSection: (SlovoSection) -> Unit = { section ->
         showMore = false
         if (section == current && detailStack.isEmpty() && SlovoShellPrefs.reselectToTop(ctx)) {
@@ -167,13 +178,13 @@ private fun SlovoShellContent() {
             sectionStateHolder.removeState(sectionKey(section, old))
             resetTicks[section] = old + 1
         }
-        detailStack = emptyList()
+        clearStack()
         // FOLIANT F2: Knihy a Podcasty jsou zase samostatná místa (Domů bez záložek).
         current = section
     }
     // Offline epizoda z přehrávače → seznam stažených (dítě Poslech, dospělý Pořady › Sledované).
     val onGoToPoslech: () -> Unit = {
-        detailStack = emptyList()
+        clearStack()
         if (!isKidsProfile) PoradyJump.page.intValue = 1
         current = if (isKidsProfile) SlovoSection.POSLECH else SlovoSection.PORADY
     }
@@ -213,14 +224,16 @@ private fun SlovoShellContent() {
                 if (fullscreen && detailEntry != null) {
                     // Přehrávače (audio i video) bez animace: dvě souběžné instance by sdílely jeden
                     // přehrávač a jeho onDispose (uvolnění controlleru) by doběhl až po startu nového.
-                    SlovoDetail(
-                        entry = detailEntry,
-                        onPush = onPush,
-                        onPop = onPop,
-                        onGoToPoslech = onGoToPoslech,
-                        listenVm = listenVm,
-                        podcastLinkLookup = podcastLinkLookup,
-                    )
+                    detailStateHolder.SaveableStateProvider(detailKey(detailStack.size, detailEntry)) {
+                        SlovoDetail(
+                            entry = detailEntry,
+                            onPush = onPush,
+                            onPop = onPop,
+                            onGoToPoslech = onGoToPoslech,
+                            listenVm = listenVm,
+                            podcastLinkLookup = podcastLinkLookup,
+                        )
+                    }
                 } else {
                     // AMPHORA F8 (DS2): přechody detail ↔ sekce (Nastavení › Domů a vzhled › Detaily a přechody).
                     val screen = ShellScreen(detailStack, current, resetTicks[current] ?: 0)
@@ -236,14 +249,16 @@ private fun SlovoShellContent() {
                         ) { st ->
                             val entry = st.stack.lastOrNull()
                             if (entry != null) {
-                                SlovoDetail(
-                                    entry = entry,
-                                    onPush = onPush,
-                                    onPop = onPop,
-                                    onGoToPoslech = onGoToPoslech,
-                                    listenVm = listenVm,
-                                    podcastLinkLookup = podcastLinkLookup,
-                                )
+                                detailStateHolder.SaveableStateProvider(detailKey(st.stack.size, entry)) {
+                                    SlovoDetail(
+                                        entry = entry,
+                                        onPush = onPush,
+                                        onPop = onPop,
+                                        onGoToPoslech = onGoToPoslech,
+                                        listenVm = listenVm,
+                                        podcastLinkLookup = podcastLinkLookup,
+                                    )
+                                }
                             } else {
                                 Box(Modifier.fillMaxSize().statusBarsPadding()) {
                                     sectionStateHolder.SaveableStateProvider(sectionKey(st.section, st.tick)) {
@@ -298,6 +313,9 @@ private fun SlovoShellContent() {
 }
 
 private fun sectionKey(section: SlovoSection, tick: Int): String = "${section.name}#$tick"
+
+/** Klíč stavu kroku historie: hloubka + cíl (stejný cíl dvakrát v řadě = dva kroky s vlastním stavem). */
+private fun detailKey(depth: Int, entry: SlovoDetailEntry): String = "d$depth:${entry.hashCode()}"
 
 /** Co shell právě ukazuje (cíl animace): stack detailů, sekce a „ťuk na začátek“ počítadlo. */
 private data class ShellScreen(val stack: List<SlovoDetailEntry>, val section: SlovoSection, val tick: Int) {
