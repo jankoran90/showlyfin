@@ -123,6 +123,17 @@ class SlovoSettingsViewModel @Inject constructor(
             return
         }
         val previousUser = ProfileConfig.fromJson(active.configJson).credentials.abs?.username
+        // Pojistka (2.0.2, profil dospělého měl na serveru Matyho účet): vlastní ABS účet Dětí se nikdy
+        // nezapíše do dospělého profilu — jinak by ho převzala i ostatní zařízení dospělého.
+        val kidsOwnUser = profileRepository.getAll().firstOrNull { !it.isAdmin && it.id != active.id }
+            ?.let { ProfileConfig.fromJson(it.configJson).credentials.abs?.username }
+        // Jen výměna JINÉHO uloženého účtu dospělého za účet Dětí (první přihlášení / zděděný účet projde).
+        if (active.isAdmin && kidsOwnUser != null && previousUser != null &&
+            kidsOwnUser.equals(creds.username, ignoreCase = true) && !previousUser.equals(creds.username, ignoreCase = true)
+        ) {
+            Timber.w("[SLOVO] persistAbsCreds: účet Dětí %s se do dospělého profilu nezapisuje", creds.username)
+            return
+        }
         profileRepository.updateConfig(active.id) { c -> c.copy(credentials = c.credentials.copy(abs = creds)) }
         if (active.isDefault) {
             profileRepository.getAll().firstOrNull { !it.isAdmin }?.let { kids ->
