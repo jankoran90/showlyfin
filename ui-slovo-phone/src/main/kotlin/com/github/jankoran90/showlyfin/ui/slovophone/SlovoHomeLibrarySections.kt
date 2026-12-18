@@ -109,7 +109,7 @@ fun SlovoLibrarySection() {
         // FOLIANT ZD3: nahrávka z fóra se po N min poslechu sama uloží do knihovny Audiobookshelf (s pozicí).
         var autoSaveMin by remember { mutableStateOf(ForumAutoSavePrefs.minutes(ctx)) }
         SettingChips(
-            label = "Knihu z fóra přidat do knihovny po poslechu (natrvalo na server, do telefonu nestahuje)",
+            label = "Knihu z fóra přidat do knihovny po poslechu (natrvalo na server)",
             options = ForumAutoSavePrefs.OPTIONS,
             selected = autoSaveMin,
             labelOf = { if (it == 0) "nikdy" else "$it min" },

@@ -89,7 +89,13 @@ class ForumAutoSave @Inject constructor(
     }
 
     private suspend fun save(rid: String) {
-        val libraries = runCatching { abs.getAudiobookLibraries() }.getOrDefault(emptyList())
+        // Tester ZD3 (P1): první knihovna byla „děti“ → horor u dětí. Dětské knihovny (whitelist dětských profilů) nikdy.
+        val kidsLibs = runCatching {
+            profiles.getAll().filterNot { it.isAdmin }
+                .flatMap { com.github.jankoran90.showlyfin.core.domain.ProfileConfig.fromJson(it.configJson).absLibraryWhitelist.orEmpty() }
+                .toSet()
+        }.getOrNull() ?: run { Timber.w("[ZD3] %s: neznám dětské knihovny, neukládám", rid); return }
+        val libraries = runCatching { abs.getAudiobookLibraries() }.getOrDefault(emptyList()).filter { it.id !in kidsLibs }
         val lib = libraries.firstOrNull { it.id == ForumAutoSavePrefs.libraryId(context) } ?: libraries.firstOrNull()
         if (lib == null) { Timber.w("[ZD3] %s: žádná knihovna", rid); return }
         val feed = runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()
