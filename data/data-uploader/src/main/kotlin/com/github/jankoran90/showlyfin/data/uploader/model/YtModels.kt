@@ -2,6 +2,20 @@ package com.github.jankoran90.showlyfin.data.uploader.model
 
 import com.google.gson.annotations.SerializedName
 
+private val YT_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
+
+/**
+ * 2026-12-18: spolehlivý obal YouTube dílu. `/yt_video_info` posílá `maxresdefault.webp`, který u videí
+ * bez HD náhledu vrací 404 (Pod cylindrem, Stopařův průvodce) → šedá ikona. `hqdefault.jpg` existuje vždy.
+ * Prázdný / maxres náhled → hqdefault odvozený z ID videa; jiný náhled (obal alba ap.) beze změny.
+ */
+fun ytSafeThumbnail(videoId: String?, thumbnail: String?): String? {
+    val t = thumbnail?.takeIf { it.isNotBlank() }
+    if (t != null && "maxresdefault" !in t) return t
+    val id = videoId?.takeIf { YT_VIDEO_ID.matches(it) } ?: return t
+    return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+}
+
 /** TUNER (SHW-62): YouTube kanál jako video/audio podcast (streaming přes backend api/yt). */
 data class YtChannelFeed(
     val channel: String? = null,
@@ -48,6 +62,9 @@ data class YtEpisode(
     // BUG (2026-09-04): jen z `/yt_video_info` (metadata jednoho videa mimo okno) — `/feed`/`/feed_search`
     // ho neposílají (channel název appka zná z vlastního zdroje, ne z feedu).
     val uploader: String? = null,
+    // 2026-12-18: jen z `/yt_video_info` — ID kanálu (ref zdroje), aby díl z nesledovaného kanálu
+    // otevřel ťukem v přehrávači správný kanál (dřív se posílal jeho NÁZEV → „Nepodařilo se načíst").
+    @SerializedName("channel_id") val channelId: String? = null,
     // Slovo 2026-12-14: jen u stop alba — číslo stopy a interpret stopy.
     val track: Int? = null,
     val artist: String? = null,

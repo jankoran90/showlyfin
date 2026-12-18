@@ -216,12 +216,14 @@ class PodcastSourcesRepository @Inject constructor(
                     title = ep.title,
                     subtitle = sourceTitle ?: ep.uploader,
                     streamUrl = remote.ytStreamUrl(baseUrl, cookie, ep.id, "audio"),
-                    imageUrl = ep.thumbnail.httpsUrl(),
+                    imageUrl = com.github.jankoran90.showlyfin.data.uploader.model.ytSafeThumbnail(ep.id, ep.thumbnail.httpsUrl()),
                     date = ep.uploadDate,
                     resumeKey = "yt:${ep.id}",
                     description = ep.description,
                     durationSec = ep.duration ?: 0.0,
                     viewCount = ep.viewCount,
+                    // 2026-12-18: kanál dílu (i nesledovaný) → Domů/fronta nesou jeho ID, ne název.
+                    sourceKey = ep.channelId?.takeIf { it.isNotBlank() }?.let { "youtube:$it" },
                 )
             }
         ytVideoInfoCache[videoId] = result
