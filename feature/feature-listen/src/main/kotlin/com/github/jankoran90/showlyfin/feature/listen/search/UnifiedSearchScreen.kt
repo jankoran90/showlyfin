@@ -211,6 +211,9 @@ fun UnifiedSearchScreen(
         val forum = if (showForum && active) forumState.results else emptyList()
         val forumLoading = showForum && active && forumState.loading
         val serieHits = serieVm.results.collectAsStateWithLifecycle().value.takeIf { showSeries && active }.orEmpty()
+        // Tester P1: Série doběhne později a vloží se nad viditelný začátek → vrátit seznam nahoru, ať je vidět.
+        val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(serieHits.isNotEmpty()) { if (serieHits.isNotEmpty() && resultsState.firstVisibleItemIndex <= 2) resultsState.scrollToItem(0) }
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
             !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty()
@@ -287,7 +290,7 @@ fun UnifiedSearchScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = resultsState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
                 // Tester HP (P1): „Harry Potter“ = nejdřív karta série se všemi díly.
                 if (all && serieHits.isNotEmpty()) {
                     item(key = "h-serie") { ShelfHeader("Série", serieHits.size, false, null) }

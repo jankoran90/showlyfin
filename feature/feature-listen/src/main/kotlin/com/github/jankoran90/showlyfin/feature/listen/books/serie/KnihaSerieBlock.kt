@@ -53,7 +53,7 @@ fun KnihaSerieBlock(
             Column(Modifier.weight(1f)) {
                 Text("Série ${serie.nazev}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(n?.let { "$it. díl z ${dily.size}" } ?: "${dily.size} dílů", "upravená".takeIf { serie.upraveno || serie.userSerie })
+                    listOfNotNull(n?.let { "$it. díl · ${dilu(dily.size)}" } ?: dilu(dily.size), "upravená".takeIf { serie.upraveno || serie.userSerie })
                         .joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

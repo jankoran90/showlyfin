@@ -123,8 +123,11 @@ class KnihaSerieViewModel @Inject constructor(
 
     fun newSerie(nazev: String, title: String, author: String?) {
         viewModelScope.launch {
+            val old = _state.value.serie
             val s = repo.create(nazev.trim(), author, listOf(SerieDil(1, title, author)))
                 ?: return@launch say("Sérii se nepodařilo založit")
+            // Tester P1: přesun do nově založené série = vyřadit i z původní.
+            old?.let { o -> repo.detail(o.id)?.let { src -> repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) }) } }
             _state.update { it.copy(serie = s, n = 1) }
             say("Série „${s.nazev}“ založena")
         }

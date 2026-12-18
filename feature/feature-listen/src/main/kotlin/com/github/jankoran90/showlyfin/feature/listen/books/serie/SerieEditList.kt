@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.feature.listen.books.serie
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -41,7 +42,7 @@ internal fun SerieEditList(
 ) {
     var novy by rememberSaveable { mutableStateOf("") }
     val add = { onAdd(novy); novy = "" }
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+    LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
         item {
             OutlinedTextField(
                 value = edit.nazev,
