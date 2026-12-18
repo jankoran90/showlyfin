@@ -50,6 +50,10 @@ class FavoriteSourcesStore @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private val writeMutex = Mutex()
+
     private val _favorites = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     /** Oblíbené karty (nejnovější srdíčko první). Reaktivní → karty hned ukáží plné/prázdné srdce. */
     val favorites: StateFlow<List<SourceSearchResult>> = _favorites.asStateFlow()
@@ -96,11 +100,15 @@ class FavoriteSourcesStore @Inject constructor(
             else listOf(card) + _favorites.value
         val profileKey = activeKey() ?: return
         val now = System.currentTimeMillis()
-        scope.launch {
-            if (exists) {
-                dao.markDeleted(profileKey, card.type, card.ref, now)
-            } else {
-                dao.upsert(card.toEntity(profileKey, addedAt = now, updatedAt = now, dirty = 1))
+        // Prohlídka Slova 19. 12.: dvojí ťuk (přidat → odebrat) dřív běžel ve dvou volných korutinách a Room je
+        // mohl prohodit. Zápisy startují v pořadí volání na jednom vlákně, férový [writeMutex] to pořadí drží.
+        scope.launch(writer) {
+            writeMutex.withLock {
+                if (exists) {
+                    dao.markDeleted(profileKey, card.type, card.ref, now)
+                } else {
+                    dao.upsert(card.toEntity(profileKey, addedAt = now, updatedAt = now, dirty = 1))
+                }
             }
             syncNow(profileKey)
         }

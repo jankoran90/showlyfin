@@ -47,6 +47,10 @@ interface FavoriteDao {
     @Query("UPDATE favorite SET dirty = 0, syncVersion = :version WHERE profileKey = :profileKey AND kind = :kind AND refId = :refId")
     suspend fun clearDirtyRow(profileKey: String, kind: String, refId: Long, version: Long)
 
+    /** Verzi uloží vždy, `dirty` shodí jen když řádek od odeslání nikdo nepřepsal (updatedAt beze změny). */
+    @Query("UPDATE favorite SET syncVersion = :version, dirty = CASE WHEN updatedAt = :sentUpdatedAt THEN 0 ELSE dirty END WHERE profileKey = :profileKey AND kind = :kind AND refId = :refId")
+    suspend fun clearDirtyRowIfUnchanged(profileKey: String, kind: String, refId: Long, version: Long, sentUpdatedAt: Long)
+
     @Query("SELECT COUNT(*) FROM favorite WHERE profileKey = :profileKey")
     suspend fun count(profileKey: String): Int
 }

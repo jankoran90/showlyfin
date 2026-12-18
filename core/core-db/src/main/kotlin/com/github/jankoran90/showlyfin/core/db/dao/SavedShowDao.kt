@@ -35,6 +35,10 @@ interface SavedShowDao {
     @Query("UPDATE saved_show SET dirty = 0, syncVersion = :version WHERE profileKey = :profileKey AND type = :type AND ref = :ref")
     suspend fun clearDirtyRow(profileKey: String, type: String, ref: String, version: Long)
 
+    /** Verzi uloží vždy, `dirty` shodí jen když řádek od odeslání nikdo nepřepsal (updatedAt beze změny). */
+    @Query("UPDATE saved_show SET syncVersion = :version, dirty = CASE WHEN updatedAt = :sentUpdatedAt THEN 0 ELSE dirty END WHERE profileKey = :profileKey AND type = :type AND ref = :ref")
+    suspend fun clearDirtyRowIfUnchanged(profileKey: String, type: String, ref: String, version: Long, sentUpdatedAt: Long)
+
     @Query("SELECT * FROM saved_show WHERE profileKey = :profileKey")
     suspend fun getAll(profileKey: String): List<SavedShowEntity>
 }

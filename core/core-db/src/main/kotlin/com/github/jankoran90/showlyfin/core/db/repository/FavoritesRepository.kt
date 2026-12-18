@@ -62,6 +62,15 @@ class FavoritesRepository @Inject constructor(
     private val syncMutex = Mutex()
 
     /**
+     * Prohlídka Slova 19. 12.: přidat a hned zrušit dřív běžely ve dvou volných korutinách a Room je mohl
+     * provést v opačném pořadí (zrušení se ztratilo). Zápisy startují v pořadí volání na jednom vlákně a
+     * férový [writeMutex] drží to pořadí i přes suspendované volání Room.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private val writeMutex = Mutex()
+
+    /**
      * Synchronně čitelný snapshot oblíbených AKTIVNÍHO profilu (API-parita se starým `FavoritesStore`).
      * Plněn z Room [observe] Flow → `.value` čtou konzumenti (CuratorLoader, isFavorite/toggle).
      */
@@ -119,21 +128,23 @@ class FavoritesRepository @Inject constructor(
         if (item.id <= 0L) return
         val key = activeKey() ?: return
         val now = System.currentTimeMillis()
-        scope.launch {
-            dao.upsert(
-                FavoriteEntity(
-                    profileKey = key,
-                    kind = item.kind.name,
-                    refId = item.id,
-                    name = item.name,
-                    imageUrl = item.imageUrl,
-                    year = item.year,
-                    addedAt = if (item.addedAtMs > 0L) item.addedAtMs else now,
-                    updatedAt = now,
-                    dirty = 1,
-                    deleted = 0,
-                ),
-            )
+        scope.launch(writer) {
+            writeMutex.withLock {
+                dao.upsert(
+                    FavoriteEntity(
+                        profileKey = key,
+                        kind = item.kind.name,
+                        refId = item.id,
+                        name = item.name,
+                        imageUrl = item.imageUrl,
+                        year = item.year,
+                        addedAt = if (item.addedAtMs > 0L) item.addedAtMs else now,
+                        updatedAt = now,
+                        dirty = 1,
+                        deleted = 0,
+                    ),
+                )
+            }
             Timber.i("[SUBSTRATE] +oblíbené %s #%d %s", item.kind, item.id, item.name)
             sync(key)
         }
@@ -142,8 +153,9 @@ class FavoritesRepository @Inject constructor(
     /** Odebere (tombstone) z oblíbených AKTIVNÍHO profilu → Flow hned → background push. */
     fun remove(kind: FavoriteKind, id: Long) {
         val key = activeKey() ?: return
-        scope.launch {
-            dao.markDeleted(key, kind.name, id, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        scope.launch(writer) {
+            writeMutex.withLock { dao.markDeleted(key, kind.name, id, now) }
             Timber.i("[SUBSTRATE] -oblíbené %s #%d", kind, id)
             sync(key)
         }

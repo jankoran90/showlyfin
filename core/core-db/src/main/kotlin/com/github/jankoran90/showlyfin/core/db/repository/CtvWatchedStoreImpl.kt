@@ -56,6 +56,15 @@ class CtvWatchedStoreImpl @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
 
+    /**
+     * Prohlídka Slova 19. 12.: přidat a hned zrušit dřív běžely ve dvou volných korutinách a Room je mohl
+     * provést v opačném pořadí (zrušení se ztratilo). Zápisy startují v pořadí volání na jednom vlákně a
+     * férový [writeMutex] drží to pořadí i přes suspendované volání Room.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private val writeMutex = Mutex()
+
     private val _watched = MutableStateFlow<Set<String>>(emptySet())
     override val watched: StateFlow<Set<String>> = _watched.asStateFlow()
 
@@ -98,16 +107,18 @@ class CtvWatchedStoreImpl @Inject constructor(
         _watched.update { it + fresh }
         val profileKey = activeKey() ?: return
         val now = System.currentTimeMillis()
-        scope.launch {
+        scope.launch(writer) {
             // JEDEN dávkový zápis → Room vydá JEDNU emisi → řada „Další díly" se přestaví jednou.
-            dao.upsertAll(
-                fresh.map { key ->
-                    CtvWatchedEntity(
-                        profileKey = profileKey, mediaKey = key, watchedAt = now,
-                        updatedAt = now, dirty = 1, deleted = 0,
-                    )
-                },
-            )
+            writeMutex.withLock {
+                dao.upsertAll(
+                    fresh.map { key ->
+                        CtvWatchedEntity(
+                            profileKey = profileKey, mediaKey = key, watchedAt = now,
+                            updatedAt = now, dirty = 1, deleted = 0,
+                        )
+                    },
+                )
+            }
             syncNow(profileKey)
         }
     }
@@ -120,8 +131,8 @@ class CtvWatchedStoreImpl @Inject constructor(
         _watched.update { it - known.toSet() }
         val profileKey = activeKey() ?: return
         val now = System.currentTimeMillis()
-        scope.launch {
-            known.forEach { dao.markDeleted(profileKey, it, now) }
+        scope.launch(writer) {
+            writeMutex.withLock { known.forEach { dao.markDeleted(profileKey, it, now) } }
             syncNow(profileKey)
         }
     }

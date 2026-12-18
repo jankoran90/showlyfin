@@ -4,6 +4,8 @@ import com.github.jankoran90.showlyfin.core.db.dao.SavedShowDao
 import com.github.jankoran90.showlyfin.core.db.entity.SavedShowEntity
 import com.github.jankoran90.showlyfin.data.uploader.model.DeltaRow
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import androidx.room.withTransaction
+import com.github.jankoran90.showlyfin.core.db.SubstrateDatabase
 import com.google.gson.Gson
 import timber.log.Timber
 import javax.inject.Inject
@@ -18,6 +20,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class SavedShowSyncableDao @Inject constructor(
+    private val db: SubstrateDatabase,
     private val dao: SavedShowDao,
     private val gson: Gson,
 ) : SyncableDao {
@@ -33,29 +36,35 @@ class SavedShowSyncableDao @Inject constructor(
             )
         }
 
+    /**
+     * Celé sloučení v jedné transakci Room: lokální zápis (nová pozice, srdíčko, fajfka) mezi `get` a `upsertAll`
+     * by jinak přepsal serverový řádek i s `dirty` a změna by se ztratila (prohlídka Slova 19. 12.).
+     */
     override suspend fun applyServerRows(profileKey: String, rows: List<DeltaRow>) {
-        val toUpsert = mutableListOf<SavedShowEntity>()
-        for (row in rows) {
-            val id = identity(row) ?: continue
-            val (type, ref) = id
-            val local = dao.get(profileKey, type, ref)
-            if (local != null && local.dirty == 1 && local.updatedAt >= row.updatedAt) continue
-            if (row.deleted == 1) {
-                if (local == null) continue
-                toUpsert += local.copy(deleted = 1, dirty = 0, updatedAt = row.updatedAt, syncVersion = row.version)
-            } else {
-                val card = payloadCard(row) ?: continue
-                toUpsert += card.toEntity(
-                    profileKey = profileKey,
-                    // Zachovej lokální addedAt pořadí, jinak čas serverové verze (nové srdíčko z jiného zařízení).
-                    addedAt = local?.addedAt ?: row.updatedAt,
-                    updatedAt = row.updatedAt,
-                    version = row.version,
-                    dirty = 0,
-                )
+        db.withTransaction {
+            val toUpsert = mutableListOf<SavedShowEntity>()
+            for (row in rows) {
+                val id = identity(row) ?: continue
+                val (type, ref) = id
+                val local = dao.get(profileKey, type, ref)
+                if (local != null && local.dirty == 1 && local.updatedAt >= row.updatedAt) continue
+                if (row.deleted == 1) {
+                    if (local == null) continue
+                    toUpsert += local.copy(deleted = 1, dirty = 0, updatedAt = row.updatedAt, syncVersion = row.version)
+                } else {
+                    val card = payloadCard(row) ?: continue
+                    toUpsert += card.toEntity(
+                        profileKey = profileKey,
+                        // Zachovej lokální addedAt pořadí, jinak čas serverové verze (nové srdíčko z jiného zařízení).
+                        addedAt = local?.addedAt ?: row.updatedAt,
+                        updatedAt = row.updatedAt,
+                        version = row.version,
+                        dirty = 0,
+                    )
+                }
             }
+            if (toUpsert.isNotEmpty()) dao.upsertAll(toUpsert)
         }
-        if (toUpsert.isNotEmpty()) dao.upsertAll(toUpsert)
     }
 
     override suspend fun clearDirty(profileKey: String, versions: Map<String, Long>) {
@@ -63,6 +72,18 @@ class SavedShowSyncableDao @Inject constructor(
             val idx = rid.indexOf(':')
             if (idx <= 0) return@forEach
             dao.clearDirtyRow(profileKey, rid.substring(0, idx), rid.substring(idx + 1), version)
+        }
+    }
+
+    /** Srdíčko pořadu lze během odesílání zase zrušit → `dirty` shodit jen u řádku, který se od odeslání nezměnil. */
+    override suspend fun clearDirtyPushed(profileKey: String, versions: Map<String, Long>, pushed: List<DeltaRow>) {
+        val sentAt = pushed.associate { it.rowId to it.updatedAt }
+        versions.forEach { (rid, version) ->
+            val idx = rid.indexOf(':')
+            if (idx <= 0) return@forEach
+            val at = sentAt[rid]
+            if (at == null) dao.clearDirtyRow(profileKey, rid.substring(0, idx), rid.substring(idx + 1), version)
+            else dao.clearDirtyRowIfUnchanged(profileKey, rid.substring(0, idx), rid.substring(idx + 1), version, at)
         }
     }
 

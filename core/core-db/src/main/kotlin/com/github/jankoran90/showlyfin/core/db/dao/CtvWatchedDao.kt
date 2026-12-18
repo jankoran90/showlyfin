@@ -36,6 +36,10 @@ interface CtvWatchedDao {
     @Query("UPDATE ctv_watched SET dirty = 0, syncVersion = :version WHERE profileKey = :profileKey AND mediaKey = :mediaKey")
     suspend fun clearDirtyRow(profileKey: String, mediaKey: String, version: Long)
 
+    /** Verzi uloží vždy, `dirty` shodí jen když řádek od odeslání nikdo nepřepsal (updatedAt beze změny). */
+    @Query("UPDATE ctv_watched SET syncVersion = :version, dirty = CASE WHEN updatedAt = :sentUpdatedAt THEN 0 ELSE dirty END WHERE profileKey = :profileKey AND mediaKey = :mediaKey")
+    suspend fun clearDirtyRowIfUnchanged(profileKey: String, mediaKey: String, version: Long, sentUpdatedAt: Long)
+
     @Query("SELECT * FROM ctv_watched WHERE profileKey = :profileKey")
     suspend fun getAll(profileKey: String): List<CtvWatchedEntity>
 }
