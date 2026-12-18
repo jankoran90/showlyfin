@@ -81,7 +81,19 @@ class AudiobookPlayerConnection @Inject constructor(
     private var lastFailedItem: String? = null
     private val sleep = SleepTimerEngine(context, scope, listenPrefs, sleepHost())
 
-    internal val _state = MutableStateFlow(PlayerState())
+    // Tester 2026-12-18 (P1): po studeném startu byl swipe ve Frontě mrtvý, dokud se nepřipojil přehrávač (gesta
+    // byla 0 = vypnuto) → nastavení gest a zobrazení načíst už do výchozího stavu.
+    internal val _state = MutableStateFlow(
+        PlayerState(
+            skipSeconds = prefs.skipSeconds,
+            showRemainingTime = prefs.showRemainingTime,
+            showSpeedButton = prefs.showSpeedButton,
+            showSleepButton = prefs.showSleepButton,
+            queueSwipeAction = prefs.queueSwipeAction,
+            queueSwipeLeft = prefs.queueSwipeLeft,
+            queueSwipeRight = prefs.queueSwipeRight,
+        ),
+    )
     val state = _state.asStateFlow()
 
     private val _chapters = MutableStateFlow<List<Chapter>>(emptyList())

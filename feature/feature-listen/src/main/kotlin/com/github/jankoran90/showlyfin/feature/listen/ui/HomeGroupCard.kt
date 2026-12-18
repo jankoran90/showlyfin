@@ -139,6 +139,7 @@ internal fun HomeGroupCard(
                 if (onEndListening != null) {
                     EndListeningButton(
                         compact = true,
+                        message = "Smaže se uložená pozice u všech rozposlouchaných (${if (group.isBooks) knihyCz(count) else dilyCz(count)}) a celá skupina zmizí z řady Pokračovat na Domů.",
                         modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                         onConfirm = onEndListening,
                     )

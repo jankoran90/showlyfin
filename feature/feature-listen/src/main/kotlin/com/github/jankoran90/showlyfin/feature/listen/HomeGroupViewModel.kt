@@ -78,7 +78,10 @@ class HomeGroupViewModel @Inject constructor(
         fun slug(e: SourceEpisode) = SeriesResolver.seriesSlug(ruleStore, key, src.title.ifBlank { sample.sourceTitle }, e.title, e.seriesTitle)
         // Rozposlouchané z jedné série pořadu → jen ta série (Po jedné stopě do Iráku), jinak výsek kolem nich.
         val slugs = listened.map { slug(it.episode) }.toSet()
-        val pool = if (slugs.size == 1 && slugs.first() != null) eps.filter { slug(it) == slugs.first() } else {
+        // Tester 2026-12-18 (Boomer Talk „1 díl z 1“): „série“ odhadnutá z části názvu před dvojtečkou (jméno hosta)
+        // má jen ten jeden díl → taková série se nebere, ukáže se výsek pořadu kolem rozposlouchaných.
+        val slugPool = slugs.singleOrNull()?.let { s -> eps.filter { slug(it) == s } }.orEmpty()
+        val pool = if (slugPool.size >= 3) slugPool else {
             val idx = eps.indices.filter { eps[it].id in listenedIds }
             if (idx.isEmpty()) emptyList()
             else eps.subList((idx.min() - WINDOW).coerceAtLeast(0), (idx.max() + WINDOW + 1).coerceAtMost(eps.size))
@@ -86,9 +89,15 @@ class HomeGroupViewModel @Inject constructor(
         if (pool.isEmpty() || pool.size > MAX_ITEMS) return emptyList()
         // Rozposlouchaný díl mimo výsek (starší feed) se neztratí — zůstane mezi nimi na konci.
         val missing = listened.filter { l -> pool.none { it.id == l.episode.id } }
-        return pool.map { e ->
+        return (pool.map { e ->
             listenedIds[e.id]?.let { Entry.Listened(it) } ?: Entry.Episode(sample.sourceType, sample.sourceRef, sample.sourceTitle, e)
-        } + missing.map { Entry.Listened(it) }
+        } + missing.map { Entry.Listened(it) }).distinctBy { e ->
+            when (e) {
+                is Entry.Listened -> (e.item as? ContinueItem.Episode)?.episode?.id ?: e.hashCode().toString()
+                is Entry.Episode -> e.episode.id
+                is Entry.Book -> e.book.id
+            }
+        }
     }
 
     private companion object {

@@ -138,7 +138,13 @@ fun offlineDownloadAction(
  * stejný jako [ListenEpisodeActionSheet] — ať se nedá omylem trefit.
  */
 @Composable
-fun EndListeningButton(modifier: Modifier = Modifier, compact: Boolean = false, onConfirm: () -> Unit) {
+fun EndListeningButton(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    /** Text potvrzení; výchozí pro jednu položku. */
+    message: String = "Smaže se uložená pozice poslechu a položka zmizí z řady Pokračovat na Domů.",
+    onConfirm: () -> Unit,
+) {
     var confirming by remember { mutableStateOf(false) }
     if (compact) {
         Icon(
@@ -160,7 +166,7 @@ fun EndListeningButton(modifier: Modifier = Modifier, compact: Boolean = false, 
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Ukončit poslech") },
-            text = { Text("Smaže se uložená pozice poslechu a položka zmizí z Domů z „Pokračovat“.") },
+            text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = { onConfirm(); confirming = false }) { Text("Potvrdit") }
             },
