@@ -203,7 +203,10 @@ class SpokenBrowseViewModel @Inject constructor(
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = if (it.searchFallback) it.title else r.title.ifBlank { it.title },
-                        genres = r.genres, topics = r.topics, decades = r.decades, actors = r.actors, kinds = r.categories, results = r.results,
+                        genres = r.genres, topics = r.topics, decades = r.decades, actors = r.actors, results = r.results,
+                        // Tester 2.0.3: server posílá kategorie jen při víc než jedné → po zapnutí Maty (zbyla jedna)
+                        // čip Kategorie z lišty zmizel. Jednou nabídnuté kategorie téže stránky zůstávají.
+                        kinds = r.categories.ifEmpty { it.kinds },
                         forKidsCount = r.forKidsCount,
                         audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
                     )

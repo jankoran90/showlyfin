@@ -197,6 +197,8 @@ fun QueueScreen(
                     placeholder = Icons.Rounded.Headphones,
                 ),
                 onClick = onOpenPlayer,
+                // Tester 2.0.3: hraná kniha ve Frontě neměla cestu na svou kartu → dlouhý stisk ji otevře.
+                onLongClick = state.currentItemId?.takeIf { !state.isPodcastEpisode }?.let { id -> { onOpenBook(id) } },
                 trailing = {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = "Hraje", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Spacing.xl))
                 },

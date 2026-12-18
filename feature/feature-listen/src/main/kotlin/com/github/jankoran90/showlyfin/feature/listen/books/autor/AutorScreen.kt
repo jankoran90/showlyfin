@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.books.bezDiakritiky
 import com.github.jankoran90.showlyfin.feature.listen.kit.FilterChipSpec
 import com.github.jankoran90.showlyfin.feature.listen.kit.SlovoFilterBar
 import com.github.jankoran90.showlyfin.feature.listen.kit.SortOption
@@ -74,13 +75,19 @@ fun AutorScreen(
     BackHandler(onBack = onBack)
     LaunchedEffect(name) { viewModel.load(name, library) }
     val st by viewModel.state.collectAsStateWithLifecycle()
-    val bar = rememberFilterBarState("autor", defaultSort = SORT_YEAR)
+    // Tester 2.0.3: „Krakatit“ zadaný u Čapka zůstal u Steinbecka → paměť lišty zvlášť pro každého autora
+    // a hledaný text se nepamatuje vůbec (patří jen k právě otevřené kartě).
+    val bar = rememberFilterBarState("autor:${bezDiakritiky(name.trim())}", defaultSort = SORT_YEAR, rememberQuery = false)
     val showAll = bar.value(VSE) == TOGGLE_ON
     val collator = Collator.getInstance(Locale("cs"))
     val shown = st.books.filter { showAll || it.available }.let { list ->
         if (bar.sort == SORT_TITLE) list.sortedWith(compareBy(collator) { it.title })
         else list.sortedWith(compareBy<AutorKniha> { it.year ?: Int.MAX_VALUE }.thenBy(collator) { it.title })
-    }.filter { bar.query.isBlank() || it.title.contains(bar.query.trim(), ignoreCase = true) }
+    }.let { list ->
+        // Bez diakritiky jako jinde v hledání: „vychod“ najde „Na východ od ráje“.
+        val q = bezDiakritiky(bar.query.trim())
+        if (q.isEmpty()) list else list.filter { bezDiakritiky(it.title).contains(q) }
+    }
     val info = st.info
     val availableCount = st.books.count { it.available }
     // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).

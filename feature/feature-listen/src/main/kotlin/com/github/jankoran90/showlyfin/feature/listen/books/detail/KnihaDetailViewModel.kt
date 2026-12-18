@@ -9,9 +9,12 @@ import com.github.jankoran90.showlyfin.data.abs.model.toAudiobookDetail
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
+import com.github.jankoran90.showlyfin.feature.listen.books.anotace
 import com.github.jankoran90.showlyfin.feature.listen.books.autor
+import com.github.jankoran90.showlyfin.feature.listen.books.druh
 import com.github.jankoran90.showlyfin.feature.listen.books.isCompleteYtBook
 import com.github.jankoran90.showlyfin.feature.listen.books.matches
 import com.github.jankoran90.showlyfin.feature.listen.books.rankVerze
@@ -57,6 +60,11 @@ class KnihaDetailViewModel @Inject constructor(
         val searching: Boolean = true,
         /** Katalog #20 KD1: detail knihy z knihovny (kapitoly, čtenář, série); offline ze stažené knihy. */
         val book: AudiobookDetail? = null,
+        /**
+         * Tester 2.0.3: kniha otevřená bez ID (Hledat, katalog, fórum), jejíž verze je v knihovně — ID té knihy,
+         * ať karta nabídne Sdílet, Upravit, Stáhnout a kapitoly stejně jako z Knih. Null = seed ID nese sám.
+         */
+        val libraryBookId: String? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -65,6 +73,7 @@ class KnihaDetailViewModel @Inject constructor(
     private var seed: KnihaSeed? = null
     private val found = LinkedHashMap<String, KnihaVerze>()
     private var loadJob: kotlinx.coroutines.Job? = null
+    private var libraryDetailJob: kotlinx.coroutines.Job? = null
     /** [KnihaSeed.autoPlay] už spuštěný (Přehrát u dílu série) — po návratu z přehrávače se znovu nepouští. */
     var autoPlayed: Long = 0L
 
@@ -78,6 +87,8 @@ class KnihaDetailViewModel @Inject constructor(
         this.seed = seed
         found.clear()
         loadedDetailBook = null
+        libraryDetailJob?.cancel()
+        libraryDetailJob = null
         _state.value = State(title = seed.title, author = seed.author, cover = seed.cover, year = seed.year?.toString())
         loadJob?.cancel()   // revize P2: dotazy předchozí knihy už nesmí přidávat verze
         // Katalog #20 KD1: kniha mimo načtenou knihovnu (dětská knihovna, Fronta, Stažené) přijde jen s ID →
@@ -108,7 +119,7 @@ class KnihaDetailViewModel @Inject constructor(
     private fun seedLocal(seed: KnihaSeed, library: List<Audiobook>) {
         refreshLibrary(library)
         savedWorks.works.value.filter { seed.matches(it.title, it.autor()) }.forEach { add(it.toVerze(seed)) }
-        seed.work?.let { w -> add(w.toVerze(seed)); describe(w.about ?: w.summary, w.zanry()) }
+        seed.work?.let { w -> add(w.toVerze(seed)); describe(anotace(w.about) ?: anotace(w.summary), w.zanry()) }
         seed.forum?.let { r -> add(r.toVerze(seed)); describe(r.description, listOfNotNull(r.genre)) }
         publish()
     }
@@ -189,7 +200,30 @@ class KnihaDetailViewModel @Inject constructor(
     }
 
     private fun add(v: KnihaVerze) {
-        found[v.key] = v
+        // Tester 2.0.3 (Boží trest „Audiokniha“ i „Dramatizace · YouTube“ podle cesty): totéž dílo přijde z katalogu
+        // (s kategorií) i z hledání YouTube (bez ní) souběžně — dřív vyhrál ten poslední. Známý druh ze serveru
+        // se neztratí: verze bez kategorie nepřepíše druh verze, která ho zná.
+        val old = found[v.key]
+        found[v.key] = if (old != null && v.work != null && v.work.druh() == KnihaDruh.NEZNAMY && old.work != null &&
+            old.work.druh() != KnihaDruh.NEZNAMY
+        ) v.copy(druh = old.druh, work = v.work.copy(kat = old.work.kat)) else v
+    }
+
+    /**
+     * Druh, který má Pustit nabídnout první — jeden zdroj pravdy bez ohledu na cestu (Knihy, Hledat, historie):
+     * kniha z knihovny = [Audiobook.druh] (jako odznak v mřížce Knih), dílo / nahrávka = druh ze serveru
+     * (sloučená verze, ne kopie v historii), jinak druh knihy z knihovny, která k dílu patří.
+     */
+    private fun preferDruh(): KnihaDruh? {
+        val s = seed ?: return null
+        fun KnihaVerze.known(): KnihaDruh? = when {
+            book != null -> book.druh()
+            work != null -> work.druh()
+            else -> druh
+        }.takeIf { it != KnihaDruh.NEZNAMY }
+        val own = (s.bookId ?: _state.value.libraryBookId)?.let { found["abs:$it"] }
+            ?: s.work?.let { found["work:${it.ref}"] } ?: s.forum?.let { found["wf:${it.id}"] }
+        return own?.known() ?: s.druh ?: found.values.firstNotNullOfOrNull { v -> v.book?.let { v.known() } }
     }
 
     private fun publish() {
@@ -197,7 +231,8 @@ class KnihaDetailViewModel @Inject constructor(
         val all = found.values.filterNot { v ->
             v.forum?.let { r -> forumSaved.libraryItemOf(r.id)?.let { "abs:$it" in found } } == true
         }
-        val ranked = rankVerze(all, seed?.druh)
+        val ranked = rankVerze(all, preferDruh())
+        adoptLibraryBook(ranked)
         _state.update { st ->
             st.copy(
                 versions = ranked,
@@ -205,6 +240,18 @@ class KnihaDetailViewModel @Inject constructor(
                 description = st.description ?: ranked.firstNotNullOfOrNull { it.description?.takeIf(String::isNotBlank) },
             )
         }
+    }
+
+    /**
+     * Seed bez ID knihy: první (doporučená) verze z knihovny se stane „tou knihou“ karty — jednou za otevření,
+     * ať se karta nepřepíná, když dorazí další verze; detail (kapitoly, popis, stažení) se dočte z ABS.
+     */
+    private fun adoptLibraryBook(ranked: List<KnihaVerze>) {
+        val s = seed ?: return
+        if (s.bookId != null || _state.value.libraryBookId != null) return
+        val id = ranked.firstNotNullOfOrNull { it.book?.id } ?: return
+        _state.update { it.copy(libraryBookId = id) }
+        libraryDetailJob = viewModelScope.launch { loadBookDetail(id, s) }
     }
 
     private suspend fun <T> safe(what: String, block: suspend () -> T): T? = try {
