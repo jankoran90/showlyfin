@@ -172,11 +172,12 @@ internal fun InlineQueueList(
                 LaunchedEffect(dismissState.currentValue) {
                     val v = dismissState.currentValue
                     if (v != SwipeToDismissBoxValue.Settled) {
-                        // Revize: nejdřív vrátit (stav je rememberSaveable — odebraný řádek by si jinak pamatoval
-                        // „odtaženo“ a po návratu stejného dílu akci zopakoval), až pak akce.
+                        // Tester 2.0.4: akce MUSÍ proběhnout před vrácením — reset() změní currentValue, tím se
+                        // tenhle efekt zruší a akce by se nikdy nezavolala (řádek visel na „Odebrat“). Vrácení
+                        // okamžitě (snapTo) ve stejném kroku, takže saveable stav si „odtaženo“ nezapamatuje.
                         val action = actionFor(v)
-                        dismissState.reset()
                         if (action != 0) onSwipe(swipedQ, action)
+                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                     }
                 }
                 SwipeToDismissBox(

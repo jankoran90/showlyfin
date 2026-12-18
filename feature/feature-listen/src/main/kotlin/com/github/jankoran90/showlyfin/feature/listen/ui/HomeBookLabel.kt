@@ -14,12 +14,14 @@ internal fun homeBookLabel(
     ruleTitle: String?,
 ): HomeBookLabel? {
     val numbered = PodcastEpisodeSeriesGrouping.numberedPart(episodeTitle)
+    val partNo = Regex("(\\d+)\\.\\s*(?:část|díl)", RegexOption.IGNORE_CASE).find(episodeTitle)?.groupValues?.get(1)
+    // Tester 2.0.4 (Boomer Talk „Dominik Heřman Lev“, Tympanum „Petr Sagitarius - Trujkunt“): odhad z názvu
+    // bere jméno hosta / autora před dvojtečkou jako knihu → jen když díl nese i číslo části.
     val book = ruleTitle
         ?: seriesTitle
         ?: numbered?.let { sourceTitle }
-        ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(episodeTitle)
+        ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(episodeTitle)?.takeIf { partNo != null }
         ?: return null
-    val partNo = Regex("(\\d+)\\.\\s*(?:část|díl)", RegexOption.IGNORE_CASE).find(episodeTitle)?.groupValues?.get(1)
     val chapter = when {
         numbered != null -> "kapitola ${numbered.first}/${numbered.second}"
         partNo != null -> "kapitola $partNo"

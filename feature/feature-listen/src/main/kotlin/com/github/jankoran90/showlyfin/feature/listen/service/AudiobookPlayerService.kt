@@ -86,6 +86,7 @@ class AudiobookPlayerService : MediaLibraryService() {
     private var player: ExoPlayer? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var syncJob: Job? = null
+    private var pausedSeekSync: Job? = null
     private var metaJob: Job? = null
     private var sleepJob: Job? = null
 
@@ -188,6 +189,20 @@ class AudiobookPlayerService : MediaLibraryService() {
             }
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 notifyListenWidget()
+            }
+            // Tester 2.0.4 (Matyho kniha 43:05 → 2× −30 s v pauze → po restartu zase 43:05): ABS pozice se
+            // posílala jen při hraní a při pauze, posun v pauze se ztratil. Teď po posunu v pauze (1,5 s klid).
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason != Player.DISCONTINUITY_REASON_SEEK || exo.isPlaying) return
+                pausedSeekSync?.cancel()
+                pausedSeekSync = scope.launch {
+                    delay(PAUSED_SEEK_SYNC_MS)
+                    if (player?.isPlaying == false) syncNow(listened = false)
+                }
             }
         })
         exo.addListener(localSwap.listener(exo))
@@ -545,7 +560,8 @@ class AudiobookPlayerService : MediaLibraryService() {
     }
 
     /** Pošle aktuální pozici na ABS (drží „Pokračovat v poslechu"); CRUISE: direct epizody → DirectResumeStore. */
-    private fun syncNow() {
+    /** [listened] false = jen poloha (posun v pauze), nepřičítat čas poslechu do statistik ABS. */
+    private fun syncNow(listened: Boolean = true) {
         val p = player ?: return
         val item = p.currentMediaItem ?: return
         val extras = item.mediaMetadata.extras ?: return
@@ -562,7 +578,7 @@ class AudiobookPlayerService : MediaLibraryService() {
         // Pozice v čase CELÉ knihy = offset aktuálního souboru + pozice v něm.
         val posSec = (trackOffsetSec + p.currentPosition / 1000.0).coerceAtLeast(0.0)
         scope.launch {
-            repo.syncProgress(sessionId, posSec, absPrefs.syncIntervalSeconds.toDouble(), durationSec)
+            repo.syncProgress(sessionId, posSec, if (listened) absPrefs.syncIntervalSeconds.toDouble() else 0.0, durationSec)
         }
     }
 
@@ -597,6 +613,7 @@ class AudiobookPlayerService : MediaLibraryService() {
         const val ACTION_SPEED = "com.github.jankoran90.showlyfin.SPEED"
         const val ACTION_SLEEP = "com.github.jankoran90.showlyfin.SLEEP"
         const val ACTION_BOOKMARK = "com.github.jankoran90.showlyfin.BOOKMARK"
+        private const val PAUSED_SEEK_SYNC_MS = 1_500L
         private val SPEEDS = floatArrayOf(1.0f, 1.2f, 1.5f, 1.7f, 2.0f, 0.8f)
         private val SLEEP_STEPS = intArrayOf(15, 30, 45, 60)
         // Internal = čtou je browse extension funkce v AudiobookBrowseTree.kt.

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -344,7 +345,12 @@ fun AudiobookPlayerScreen(
                         }
                         DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                             SPEEDS.forEach { sp ->
-                                DropdownMenuItem(text = { Text("${trimSpeed(sp)}×") }, onClick = { viewModel.setSpeed(sp); speedMenu = false })
+                                DropdownMenuItem(
+                                    text = { Text("${trimSpeed(sp)}×") },
+                                    onClick = { viewModel.setSpeed(sp); speedMenu = false },
+                                    // Tester 2.0.4: nabídka ukazuje, která rychlost právě platí.
+                                    trailingIcon = if (kotlin.math.abs(sp - state.speed) < 0.01f) ({ Icon(Icons.Rounded.Check, contentDescription = "Zvoleno") }) else null,
+                                )
                             }
                         }
                     }
@@ -480,4 +486,4 @@ fun AudiobookPlayerScreen(
 }
 
 private fun trimSpeed(s: Float): String =
-    if (s == s.toLong().toFloat()) s.toLong().toString() else s.toString()
+    if (s == s.toLong().toFloat()) s.toLong().toString() else s.toString().replace('.', ',')
