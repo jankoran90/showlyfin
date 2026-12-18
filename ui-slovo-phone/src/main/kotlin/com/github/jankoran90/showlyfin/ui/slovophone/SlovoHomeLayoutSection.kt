@@ -22,7 +22,7 @@ internal fun SlovoHomeLayoutSection(viewModel: HomeLayoutViewModel = hiltViewMod
         // Katalog KO1: Pokračovat jako řada (výchozí), nebo dřívější mřížka / seznam přes celou obrazovku.
         SettingChips(
             label = "Pokračovat",
-            subtitle = "Řada = rozposlouchané v jedné vodorovné řadě nahoře, pod ní Nové díly, Pro Matyho a další police.",
+            subtitle = "Řada = rozposlouchané v jedné vodorovné řadě nahoře, pod ní Nové díly, Pokračovat děti a další police.",
             options = listOf("row", "grid", "list"),
             selected = when { layout.continueRow -> "row"; layout.list -> "list"; else -> "grid" },
             labelOf = { when (it) { "row" -> "Řada"; "list" -> "Seznam (1 sloupec)"; else -> "Mřížka (2 sloupce)" } },

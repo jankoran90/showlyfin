@@ -49,6 +49,18 @@ interface AbsService {
     @GET
     suspend fun getMe(@Url url: String, @Header("Authorization") bearer: String): AbsMeResponse
 
+    /**
+     * F8 — čtení CIZÍHO účtu (Matyho). Hlavička [NO_RELOGIN] vypne auto-relogin v AbsAuthInterceptoru:
+     * ten by po 401 přihlásil DOSPĚLÉHO a vrátil jeho průběh místo Matyho.
+     */
+    @GET
+    @Headers("$NO_RELOGIN: 1")
+    suspend fun getMeAs(@Url url: String, @Header("Authorization") bearer: String): AbsMeResponse
+
+    @POST
+    @Headers("x-return-tokens: true", "$NO_RELOGIN: 1")
+    suspend fun loginAs(@Url url: String, @Body request: AbsLoginRequest): AbsLoginResponse
+
     @POST
     suspend fun play(@Url url: String, @Header("Authorization") bearer: String, @Body request: AbsPlayRequest): AbsPlaySession
 
@@ -86,4 +98,9 @@ interface AbsService {
     /** Zařadit epizody ke stažení na ABS server: POST /api/podcasts/{itemId}/download-episodes (tělo = HOLÉ pole). */
     @POST
     suspend fun downloadEpisodesToServer(@Url url: String, @Header("Authorization") bearer: String, @Body episodes: List<com.google.gson.JsonObject>): Response<ResponseBody>
+
+    companion object {
+        /** Požadavek s cizím tokenem — interceptor ho při 401 nepřihlašuje jako dospělého. */
+        const val NO_RELOGIN = "X-Slovo-No-Relogin"
+    }
 }

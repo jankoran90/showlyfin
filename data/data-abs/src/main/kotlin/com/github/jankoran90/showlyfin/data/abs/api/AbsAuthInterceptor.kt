@@ -22,7 +22,12 @@ internal class AbsAuthInterceptor(
     private val lock = Any()
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val response = chain.proceed(chain.request())
+        val original = chain.request()
+        // F8: cizí účet (Matyho token) — bez reloginu, jinak by se po 401 vrátila data dospělého.
+        if (original.header(AbsService.NO_RELOGIN) != null) {
+            return chain.proceed(original.newBuilder().removeHeader(AbsService.NO_RELOGIN).build())
+        }
+        val response = chain.proceed(original)
         if (response.code != 401) return response
 
         val base = prefs.baseUrl.takeIf { it.isNotBlank() } ?: return response

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel.TimelineItem
@@ -53,7 +54,7 @@ enum class HomeRow(val label: String) {
      * Katalog #20 KO1 / MA1: knihy z Matyho police (ABS knihovny dětských profilů), nově přidané první.
      * Živá Matyho pozice a přehrávání pod jeho účtem přijdou s F8 (Pokračovat děti).
      */
-    MATY("Pro Matyho"),
+    MATY("Pokračovat děti"),
 }
 
 object HomeRowsPrefs {
@@ -305,7 +306,18 @@ fun rememberHomeRowsState(
     val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
         if (HomeRow.MATY in order) androidx.hilt.navigation.compose.hiltViewModel() else null
     val matyBooks = knihyVm?.matyBooks?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    // F8: knihy jednou za vstup, Matyho živá pozice při návratu na Domů a pak každých 30 s, dokud je Domů vidět.
     androidx.compose.runtime.LaunchedEffect(knihyVm) { knihyVm?.loadMaty() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.LaunchedEffect(knihyVm, lifecycle) {
+        val vm = knihyVm ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                vm.refreshMatyProgress()
+                kotlinx.coroutines.delay(MATY_REFRESH_MS)
+            }
+        }
+    }
     val timelineVm: com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel? =
         if (needsTimeline) androidx.hilt.navigation.compose.hiltViewModel() else null
     val listenVm: com.github.jankoran90.showlyfin.feature.listen.ListenViewModel? =
@@ -329,11 +341,20 @@ fun rememberHomeRowsState(
                 HomeRow.NEXT_IN_SERIES -> nextInSeriesRow(books)
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
                 HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }
-                HomeRow.MATY -> matyBooks.sortedByDescending { it.addedAt ?: 0L }.take(ROW_LIMIT).map { HomeRowItem.Book(it) }
+                HomeRow.MATY -> matyRow(matyBooks)
             }
         }
     }
     val newAsList = remember(enabled) { HomeRowsPrefs.newAsList(ctx) }
     val listCount = remember(enabled) { HomeRowsPrefs.listCount(ctx) }
     return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount)
+}
+
+private const val MATY_REFRESH_MS = 30_000L
+
+/** F8: co Maty rozposlouchal (naposled poslouchané první), pak nově přidané. */
+private fun matyRow(books: List<Audiobook>): List<HomeRowItem> {
+    val listening = books.filter { it.progress > 0.0 && !it.isFinished }.sortedByDescending { it.lastUpdate ?: 0L }
+    val rest = (books - listening.toSet()).sortedByDescending { it.addedAt ?: 0L }
+    return (listening + rest).take(ROW_LIMIT).map { HomeRowItem.Book(it) }
 }
