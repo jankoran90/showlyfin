@@ -173,6 +173,13 @@ class AudiobookPlayerConnection @Inject constructor(
     private var ownedMediaIds: Set<String> = emptySet()
 
     /**
+     * Revize kola 2 (P1): od nastavení [ownedMediaIds] do chvíle, kdy přehrávač nové položky opravdu hlásí,
+     * hraje ještě odcházející položka — to NENÍ převzetí jinou cestou. Čas začátku čekání (0 = nečeká se);
+     * po [OWN_SWITCH_TIMEOUT_MS] bez potvrzení se to bere jako převzetí.
+     */
+    private var ownSwitchSince = 0L
+
+    /**
      * Prohlídka přehrávače 2026-12-18 (P1): generace startu. Každý start, vymazání i přepnutí profilu ji zvýší;
      * pozdní síťový start (ABS díl z fronty, pokračování pořadu) přehraje jen tehdy, když se mezitím nic jiného
      * nespustilo — jinak by přebil volbu usera nebo zapsal díl do fronty jiného profilu.
@@ -238,7 +245,7 @@ class AudiobookPlayerConnection @Inject constructor(
 
     private fun pushState() {
         val c = controller ?: return
-        dropForeignItem(c)
+        val consistent = dropForeignItem(c)
         val pos = bookPosMs(c)
         val posSec = pos / 1000.0
         val currentChapter = _chapters.value.firstOrNull { posSec >= it.startSec && posSec < it.endSec }
@@ -316,6 +323,8 @@ class AudiobookPlayerConnection @Inject constructor(
         // patří starému posluchači a nesmí se zapsat novému profilu.
         val activeUuid = profileRepository.activeProfile.value?.profileUuid?.takeIf { it.isNotBlank() }
         if (queueProfileUuid != null && activeUuid != null && activeUuid != queueProfileUuid) return
+        // Vlastní přepnutí ještě nedoběhlo → přehrávač hlásí odcházející položku, identita už je nová.
+        if (!consistent) return
 
         // L2b: periodicky ulož pozici DIRECT epizody (RSS/YT) do lokálního resume storu (ekvivalent
         // serverového ABS progresu). Throttle ~4 s, ať netlučeme do SharedPreferences každých 500 ms.
@@ -357,10 +366,16 @@ class AudiobookPlayerConnection @Inject constructor(
         }
     }
 
-    /** Viz [ownedMediaIds]: hraje-li cizí položka, stará identita (díl, kniha, kapitoly, časovač konce) se zahodí. */
-    private fun dropForeignItem(c: MediaController) {
-        val playing = c.currentMediaItem?.mediaId ?: return
-        if (ownedMediaIds.isEmpty() || playing in ownedMediaIds) return
+    /**
+     * Viz [ownedMediaIds]: hraje-li cizí položka, stará identita (díl, kniha, kapitoly, časovač konce) se zahodí.
+     * false = identita a přehrávač se právě rozcházejí (vlastní přepnutí čeká) → nic nezapisovat.
+     */
+    private fun dropForeignItem(c: MediaController): Boolean {
+        val playing = c.currentMediaItem?.mediaId ?: return true
+        if (ownedMediaIds.isEmpty()) return true
+        if (playing in ownedMediaIds) { ownSwitchSince = 0L; return true }
+        if (ownSwitchSince != 0L && System.currentTimeMillis() - ownSwitchSince < OWN_SWITCH_TIMEOUT_MS) return false
+        ownSwitchSince = 0L
         Timber.i("[Listen] přehrávání převzala jiná cesta ($playing) — stará položka se už nezapisuje")
         ownedMediaIds = emptySet()
         currentEpisode = null
@@ -371,6 +386,7 @@ class AudiobookPlayerConnection @Inject constructor(
         bookTitle = ""
         bookAuthor = null
         _state.update { it.copy(currentItemId = null, currentEpisodeId = null, isPodcastEpisode = false, sleepAtEnd = false) }
+        return true
     }
 
     private fun sessionId(extras: Bundle?): String? = extras?.getString(AudiobookPlayerService.KEY_SESSION_ID)
@@ -390,6 +406,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = episode
         localBookProgress = localProgress
         ownedMediaIds = pb.tracks.mapTo(HashSet()) { "${pb.sessionId}_${it.index}" }
+        ownSwitchSince = System.currentTimeMillis()
         // Časovač „do konce kapitoly / epizody“ patří odcházející položce (prohlídka P1).
         clearEndTimers()
         // Podcast epizoda zůstává ve frontě (highlight „hraje") — manuální přeskok ji NEodebírá,
@@ -489,6 +506,7 @@ class AudiobookPlayerConnection @Inject constructor(
         advancing = false
         localBookProgress = true
         ownedMediaIds = setOf(mediaId)
+        ownSwitchSince = System.currentTimeMillis()
         clearEndTimers()
         if (episode != null) queueOrRefresh(episode)
         _chapters.value = emptyList()
@@ -911,5 +929,7 @@ class AudiobookPlayerConnection @Inject constructor(
     private companion object {
         /** L2b: minimální interval mezi zápisy resume pozice direct epizody (ms). */
         const val DIRECT_SAVE_INTERVAL_MS = 4_000L
+        /** Vlastní přepnutí položky, které přehrávač do té doby nepotvrdí, se bere jako převzetí jinou cestou. */
+        const val OWN_SWITCH_TIMEOUT_MS = 15_000L
     }
 }
