@@ -700,11 +700,16 @@ class ListenViewModel @Inject constructor(
     private suspend fun loadBooks(libraryId: String) {
         _uiState.update { it.copy(isLoading = true, error = null) }
         runCatching { repo.getAudiobooks(libraryId) }
-            .onSuccess { books -> _uiState.update { it.copy(isLoading = false, books = filterVisibleBooks(books)) } }
+            .onSuccess { books ->
+                val visible = filterVisibleBooks(books)
+                // Knihy přepnou knihovnu hned po startu → starší načtení nesmí přepsat novější (revize P2).
+                _uiState.update { if (it.selectedLibraryId == libraryId) it.copy(isLoading = false, books = visible) else it }
+            }
             .onFailure { e ->
                 Timber.w(e, "[Listen] knihy selhaly")
                 val offline = downloadedBooks(kidsLibraryIdsNow())
                 _uiState.update {
+                    if (it.selectedLibraryId != libraryId) return@update it
                     it.copy(
                         isLoading = false, books = offline, isOffline = true,
                         error = if (offline.isEmpty()) "Načtení audioknih selhalo." else null,

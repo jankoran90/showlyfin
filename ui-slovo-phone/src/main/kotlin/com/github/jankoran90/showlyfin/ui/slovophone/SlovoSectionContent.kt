@@ -129,7 +129,7 @@ internal fun SlovoSectionContent(
             )
         }
         // Dočasně (do F6 PODCASTY): Nové díly | Sledované.
-        SlovoSection.PORADY -> SectionPager(section.label, onMenu, listOf("Nové díly", "Sledované")) { page ->
+        SlovoSection.PORADY -> SectionPager(section.label, onMenu, listOf("Nové díly", "Sledované"), PoradyJump.page) { page ->
             when {
                 page == 0 -> TimelinePage(
                     state = listenState,
@@ -270,9 +270,20 @@ private fun SlovoSectionScaffold(
 
 /** Místo lišty se záložkami nahoře (Knihy, Podcasty) — přejetím i ťukem. */
 @Composable
-private fun SectionPager(title: String, onMenu: () -> Unit, labels: List<String>, page: @Composable (Int) -> Unit) {
-    val pager = rememberPagerState(initialPage = 0) { labels.size }
+private fun SectionPager(
+    title: String,
+    onMenu: () -> Unit,
+    labels: List<String>,
+    jump: androidx.compose.runtime.MutableIntState? = null,
+    page: @Composable (Int) -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = jump?.intValue?.takeIf { it in labels.indices } ?: 0) { labels.size }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(jump?.intValue) {
+        val target = jump?.intValue ?: return@LaunchedEffect
+        if (target in labels.indices) pager.scrollToPage(target)
+        jump.intValue = -1
+    }
     SlovoSectionScaffold(
         onMenu = onMenu,
         titleContent = { PagerTabs(pager, labels) { p -> scope.launch { pager.animateScrollToPage(p) } } },
@@ -337,3 +348,7 @@ private fun sourceSeriesDetail(src: PodcastSource, slug: String, seriesTitle: St
         else -> SlovoDetailEntry.RssPodcast(src.ref, seriesTitle, seriesFilter = slug)
     }
 
+/** Požadavek otevřít Podcasty na konkrétní straně (offline díl z přehrávače → Sledované, revize P2). */
+internal object PoradyJump {
+    val page = androidx.compose.runtime.mutableIntStateOf(-1)
+}

@@ -154,7 +154,7 @@ fun buildKnihyShelf(books: List<Audiobook>, works: List<SourceSearchResult>, own
 
     // Seskupení podle autora; jakmile je autor vybraný, ukážou se rovnou jeho knihy (série jako jinak).
     val group = if (f.group == KnihyGroup.AUTOR && f.autori.isNotEmpty()) KnihyGroup.SERIE else f.group
-    val items = if (group == KnihyGroup.AUTOR) authorCards(b, w) else mergeWorks(shelfOf(b, f.sort, group), w, ownWorkRefs, f.sort)
+    val items = if (group == KnihyGroup.AUTOR) authorCards(b, w, ownWorkRefs) else mergeWorks(shelfOf(b, f.sort, group), w, ownWorkRefs, f.sort)
     return KnihyShelf(items, b.size + w.size, autorFacets, zanrFacets, hasDrama)
 }
 
@@ -195,11 +195,19 @@ private fun mergeWorks(shelf: List<BookShelfItem>, works: List<SourceSearchResul
 }
 
 /** Autoři A–Z; obal = první kniha s obalem (knihy z knihovny mají přednost před díly z rozhlasu). */
-private fun authorCards(books: List<Audiobook>, works: List<SourceSearchResult>): List<KnihyItem> {
+private fun authorCards(books: List<Audiobook>, works: List<SourceSearchResult>, own: Set<String>): List<KnihyItem> {
     val collator = Collator.getInstance(Locale("cs"))
     val covers = LinkedHashMap<String, String?>()
     val counts = HashMap<String, Int>()
-    books.forEach { bk -> bk.autori().forEach { a -> counts[a] = (counts[a] ?: 0) + 1; if (covers[a] == null) covers[a] = bk.coverUrl } }
-    works.forEach { wk -> wk.autori().forEach { a -> counts[a] = (counts[a] ?: 0) + 1; if (covers[a] == null) covers[a] = wk.thumbnail } }
-    return counts.keys.sortedWith(collator).map { KnihyItem.Author(it, covers[it], counts[it] ?: 0) }
+    fun add(names: List<String>, cover: String?) = names.forEach { a ->
+        counts[a] = (counts[a] ?: 0) + 1
+        if (covers[a] == null) covers[a] = cover
+    }
+    books.forEach { add(it.autori(), it.coverUrl) }
+    works.forEach { add(it.autori(), it.thumbnail) }
+    val cards = counts.keys.sortedWith(collator).map { KnihyItem.Author(it, covers[it], counts[it] ?: 0) }
+    // Knihy bez autora nesmí z police zmizet (revize P2) → na konci jednotlivě.
+    val orphans = books.filter { it.autori().isEmpty() }.map { KnihyItem.Shelf(BookShelfItem.Standalone(it)) } +
+        works.filter { it.autori().isEmpty() }.map { KnihyItem.Work(it, it.ref in own) }
+    return cards + orphans
 }

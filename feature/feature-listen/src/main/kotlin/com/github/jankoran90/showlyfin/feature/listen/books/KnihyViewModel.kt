@@ -31,6 +31,10 @@ class KnihyViewModel @Inject constructor(
     private val _matyLoading = MutableStateFlow(false)
     val matyLoading: StateFlow<Boolean> = _matyLoading.asStateFlow()
 
+    private val _matyLoaded = MutableStateFlow(false)
+    /** Aspoň jedno načtení doběhlo (i neúspěšné) → prázdná police je opravdu prázdná. */
+    val matyLoaded: StateFlow<Boolean> = _matyLoaded.asStateFlow()
+
     fun loadMaty() {
         if (_matyLoading.value) return
         _matyLoading.value = true
@@ -46,6 +50,7 @@ class KnihyViewModel @Inject constructor(
                 // Všechny selhaly (offline) → nechat, co už je, ne vyprázdnit polici.
                 if (parts.any { it != null } || ids.isEmpty()) _matyBooks.value = parts.filterNotNull().flatten()
             } finally {
+                _matyLoaded.value = true
                 _matyLoading.value = false
             }
         }

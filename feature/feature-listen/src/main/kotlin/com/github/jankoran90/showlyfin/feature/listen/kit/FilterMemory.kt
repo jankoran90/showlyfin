@@ -38,16 +38,21 @@ object FilterMemoryPrefs {
     // „Jen do zavření appky“: drží se v procesu.
     private val session = HashMap<String, String>()
 
+    /** Aktivní profil (`trakt_prefs.active_profile_id`, vzor LibraryPrefs) — filtry Nel a Honzy zvlášť (revize P2). */
+    internal fun profileId(ctx: Context): Long =
+        ctx.getSharedPreferences("trakt_prefs", Context.MODE_PRIVATE).getLong("active_profile_id", 0L)
+    private fun key(ctx: Context, screen: String) = "s:p${profileId(ctx)}:$screen"
+
     internal fun load(ctx: Context, screen: String): FilterSnapshot = when (mode(ctx)) {
-        MODE_ALWAYS -> FilterSnapshot.parse(p(ctx).getString("s:$screen", null))
-        MODE_SESSION -> FilterSnapshot.parse(session[screen])
+        MODE_ALWAYS -> FilterSnapshot.parse(p(ctx).getString(key(ctx, screen), null))
+        MODE_SESSION -> FilterSnapshot.parse(session[key(ctx, screen)])
         else -> FilterSnapshot()
     }
 
     internal fun save(ctx: Context, screen: String, s: FilterSnapshot) {
         when (mode(ctx)) {
-            MODE_ALWAYS -> p(ctx).edit().putString("s:$screen", s.toJson()).apply()
-            MODE_SESSION -> session[screen] = s.toJson()
+            MODE_ALWAYS -> p(ctx).edit().putString(key(ctx, screen), s.toJson()).apply()
+            MODE_SESSION -> session[key(ctx, screen)] = s.toJson()
         }
     }
 }
@@ -122,5 +127,6 @@ fun rememberFilterBarState(
     defaultSort: String? = null,
 ): FilterBarState {
     val ctx = LocalContext.current.applicationContext
-    return remember(screen) { FilterBarState(ctx, screen, FilterMemoryPrefs.load(ctx, screen), defaults, defaultSort) }
+    val profile = FilterMemoryPrefs.profileId(ctx)
+    return remember(screen, profile) { FilterBarState(ctx, screen, FilterMemoryPrefs.load(ctx, screen), defaults, defaultSort) }
 }

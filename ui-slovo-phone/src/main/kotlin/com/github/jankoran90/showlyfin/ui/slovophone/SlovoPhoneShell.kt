@@ -174,6 +174,7 @@ private fun SlovoShellContent() {
     // Offline epizoda z přehrávače → seznam stažených (dítě Poslech, dospělý Pořady › Sledované).
     val onGoToPoslech: () -> Unit = {
         detailStack = emptyList()
+        if (!isKidsProfile) PoradyJump.page.intValue = 1
         current = if (isKidsProfile) SlovoSection.POSLECH else SlovoSection.PORADY
     }
     val expandMiniPlayer: () -> Unit = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) }

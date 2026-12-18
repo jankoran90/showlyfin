@@ -108,8 +108,9 @@ fun KnihyScreen(
     val libChoice = bar.value(KnihyKeys.KNIHOVNA)
     LaunchedEffect(libChoice, ownLibs, state.selectedLibraryId) {
         val want = ownLibs.firstOrNull { it.name == libChoice } ?: ownLibs.firstOrNull() ?: return@LaunchedEffect
-        // Otevřená dětská knihovna (stará volba ze záložek) nebo jiná zvolená → přepnout na vlastní.
-        if (state.selectedLibraryId in kidsLibs || (libChoice != null && want.id != state.selectedLibraryId)) viewModel.selectLibrary(want.id)
+        // Knihy ukazují vždy zvolenou (bez volby první) vlastní knihovnu: i po zrušení čipu Knihovna (revize P1)
+        // a když je otevřená dětská ze staré volby záložek.
+        if (want.id != state.selectedLibraryId) viewModel.selectLibrary(want.id)
     }
 
     val books = if (maty) matyBooks else state.books.filter { it.libraryId !in kidsLibs }
@@ -127,12 +128,13 @@ fun KnihyScreen(
     val shelf = remember(books, shownWorks, ownRefs, filter) { buildKnihyShelf(books, shownWorks, ownRefs, filter) }
 
     val chips = buildList {
-        if (kidsLibs.isNotEmpty() || matyWorks.isNotEmpty()) add(FilterChipSpec(KnihyKeys.MATY, "Maty", toggle = true))
+        // Zapamatovaný zapnutý čip musí jít vypnout, i když Matyho police zrovna není (revize P2).
+        if (maty || kidsLibs.isNotEmpty() || matyWorks.isNotEmpty()) add(FilterChipSpec(KnihyKeys.MATY, "Maty", toggle = true))
         add(FilterChipSpec(KnihyKeys.AUTOR, "Autor", shelf.autorFacets))
         add(FilterChipSpec(KnihyKeys.ZANR, "Žánr", shelf.zanrFacets))
         add(FilterChipSpec(KnihyKeys.STAV, "Stav", BookFilter.entries.drop(1).map { BrowseFacet(it.label) }, multi = false))
         add(FilterChipSpec(KnihyKeys.GROUP, "Seskupit", KnihyGroup.entries.map { BrowseFacet(it.label) }, multi = false))
-        if (ownLibs.size > 1 && !maty) add(FilterChipSpec(KnihyKeys.KNIHOVNA, "Knihovna", ownLibs.map { BrowseFacet(it.name) }, multi = false))
+        if ((ownLibs.size > 1 || libChoice != null) && !maty) add(FilterChipSpec(KnihyKeys.KNIHOVNA, "Knihovna", ownLibs.map { BrowseFacet(it.name) }, multi = false))
     }
 
     var listMode by remember { mutableStateOf(LibraryPrefs.listMode(ctx)) }
@@ -169,7 +171,9 @@ fun KnihyScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m),
             )
         }
-        val loading = (if (maty) matyLoading else state.isLoading) && books.isEmpty()
+        val matyLoaded by knihyVm.matyLoaded.collectAsStateWithLifecycle()
+        // Před prvním načtením Matyho police spinner, ne „nic tu není“ (revize P3).
+        val loading = (if (maty) matyLoading || !matyLoaded else state.isLoading) && books.isEmpty()
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             shelf.items.isNotEmpty() -> KnihyItems(
