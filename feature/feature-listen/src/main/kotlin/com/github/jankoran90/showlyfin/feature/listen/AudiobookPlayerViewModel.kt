@@ -326,6 +326,40 @@ class AudiobookPlayerViewModel @Inject constructor(
 
     fun removeFavorite(episodeId: String) = favoriteEpisodes.remove(episodeId)
 
+    /** Zdroj pořadu oblíbeného dílu pro kartu (typ jako v Timeline: rss / youtube / ctv). */
+    data class FavoriteSource(val type: String, val ref: String, val title: String)
+
+    /**
+     * Tester 2.0.3 / user 18. 12. 20:02: ťuk na oblíbený díl otevře kartu pořadu se zvýrazněným dílem.
+     * Typ z klíče dílu (`rss:` / `yt:` / `ctv:`), ref z [QueuedEpisode.itemId] (stejně jako [currentSourceTarget]).
+     * Null = zdroj odvodit nejde (zástupný itemId „rss“/„offline“…, jen název pořadu, ABS díl) → záloha přehrání.
+     */
+    fun favoriteSource(ep: QueuedEpisode): FavoriteSource? {
+        val epId = ep.episodeId
+        val type = when {
+            epId.startsWith("rss:") -> "rss"
+            epId.startsWith("yt:") -> "youtube"
+            epId.startsWith("ctv:") -> "ctv"
+            else -> return null
+        }
+        val raw = ep.itemId.takeIf { it.isNotBlank() } ?: return null
+        val ref = (if (type == "youtube") ytChannelRefs[epId] else null) ?: sourceRef(type, raw)
+        val title = ep.podcastTitle?.takeIf { it.isNotBlank() } ?: ep.direct?.author?.takeIf { it.isNotBlank() } ?: ep.title
+        val known = sourcesRepo.sources.value.any { it.type == type && it.ref == ref }
+        if (!known) {
+            // Neodebíraný zdroj: pustit dál jen ref, který vypadá jako adresa / ID, ne zástupné slovo ani název pořadu.
+            if (ref.lowercase() in FAVORITE_PLACEHOLDER_REFS) return null
+            if (ref.equals(ep.podcastTitle, ignoreCase = true) || ref.equals(ep.direct?.author, ignoreCase = true)) return null
+            val looksLikeRef = when (type) {
+                "rss" -> ref.startsWith("http") || (ref.contains(':') && !ref.contains(' '))
+                "youtube" -> YT_REF_LIKE.matches(ref)
+                else -> !ref.contains(' ')
+            }
+            if (!looksLikeRef) return null
+        }
+        return FavoriteSource(type, ref, title)
+    }
+
     // ──────── Fronta (podcast epizody) ────────
     fun playQueued(episode: QueuedEpisode) = connection.playQueued(episode)
     fun prepareQueued(episode: QueuedEpisode) = connection.prepareQueued(episode)
@@ -372,4 +406,7 @@ class AudiobookPlayerViewModel @Inject constructor(
 private const val OFFLINE_PUSH_TIMEOUT_MS = 4_000L
 
 /** Ref YouTube zdroje (ID kanálu `UC…`, `@handle`, `typ:…` jako `ytkniha:`/`serie:`, playlist) — ne název kanálu. */
+/** Zástupné itemId dílů bez známého zdroje (fallbacky toQueued napříč obrazovkami) — nejsou ref pořadu. */
+private val FAVORITE_PLACEHOLDER_REFS = setOf("rss", "yt", "ctv", "offline", "merged", "search")
+
 private val YT_REF_LIKE = Regex("^(UC[A-Za-z0-9_-]{10,}|@\\S+|[a-z]+:\\S.*|(PL|OL|UU)[A-Za-z0-9_-]{10,})$")

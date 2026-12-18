@@ -119,6 +119,11 @@ fun QueueScreen(
         if (showFavorites) favoritesSection(
             items = favorites,
             onPlay = { viewModel.playQueued(it) },
+            // Tester 2.0.3 / user 18. 12. 20:02: ťuk = karta pořadu se zvýrazněným dílem, bez zdroje záloha přehrání.
+            onOpen = { ep ->
+                viewModel.favoriteSource(ep)?.let { src -> onOpenSourceEpisode(src.type, src.ref, src.title, ep.episodeId) }
+                    ?: viewModel.playQueued(ep)
+            },
             onRemove = { viewModel.removeFavorite(it.episodeId) },
         )
         continueSection(
