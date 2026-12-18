@@ -86,9 +86,12 @@ internal fun MatyPotvrzeniDialog(p: MatyPotvrzeni, onDismiss: () -> Unit) {
 /** Matyho průběh knihy [b] z jeho účtu ([kidBooks]); kniha, kterou nemá rozposlouchanou, je bez průběhu. */
 internal fun matyhoPrubeh(b: Audiobook, kidBooks: List<Audiobook>): Audiobook {
     val k = kidBooks.firstOrNull { it.id == b.id }
+    val pos = k?.currentTimeSec ?: 0.0
+    val dur = k?.durationSec?.takeIf { it > 0.0 } ?: b.durationSec
     return b.copy(
-        progress = k?.progress ?: 0.0,
-        currentTimeSec = k?.currentTimeSec ?: 0.0,
+        // Tester 2.0.3: průběh z Matyho pozice a délky (jako police Pokračovat děti), pole progress jen bez nich.
+        progress = if (pos > 0.0 && dur > 0.0) (pos / dur).coerceIn(0.0, 1.0) else k?.progress ?: 0.0,
+        currentTimeSec = pos,
         isFinished = k?.isFinished ?: false,
         lastUpdate = k?.lastUpdate,
     )

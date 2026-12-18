@@ -66,6 +66,8 @@ class AutorViewModel @Inject constructor(
     fun load(name: String, library: List<Audiobook>) {
         if (loadedName == name) return
         loadedName = name
+        // Tester 2.0.3: nic z předchozího autora (kniha, počet, portrét) do prvních výsledků nového.
+        _state.value = State()
         viewModelScope.launch {
             val info = async { safe { autorRepo.author(name) } }
             val catalog = async { safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results } }
@@ -75,17 +77,17 @@ class AutorViewModel @Inject constructor(
             val yt = async { safe { sources.search(name, "books") } }
 
             val recs = buildList {
-                library.filter { authorMatches(name, it.author) }
+                library.filter { autorSedi(name, it.author) }
                     .forEach { add(Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0)) }
-                savedWorks.works.value.filter { authorMatches(name, it.autor()) }
+                savedWorks.works.value.filter { autorSedi(name, it.autor()) }
                     .forEach { add(Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1)) }
             }.toMutableList()
             _state.value = State(books = group(recs, null), loading = true)
-            catalog.await()?.filter { authorMatches(name, it.autor()) }
+            catalog.await()?.filter { autorSedi(name, it.autor()) }
                 ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
-            yt.await()?.filter { it.isCompleteYtBook() && authorMatches(name, it.autor()) }
+            yt.await()?.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) }
                 ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
-            wf.await()?.filter { authorMatches(name, it.author) }?.forEach { r ->
+            wf.await()?.filter { autorSedi(name, it.author) }?.forEach { r ->
                 recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
                     r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
             }
@@ -93,6 +95,9 @@ class AutorViewModel @Inject constructor(
             _state.value = State(info = i, books = group(recs, i), loading = false)
         }
     }
+
+    /** Stránka autora: i krátké příjmení musí sedět („Karel May“ není „Karel Čapek“). */
+    private fun autorSedi(name: String, other: String?) = authorMatches(name, other, minLen = 3)
 
     private fun minYear(a: Int?, b: Int?): Int? = listOfNotNull(a, b).minOrNull()
 

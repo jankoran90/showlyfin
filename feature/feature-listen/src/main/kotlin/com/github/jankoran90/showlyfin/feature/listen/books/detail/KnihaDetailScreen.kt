@@ -124,7 +124,8 @@ fun KnihaDetailScreen(
     BackHandler(onBack = onBack)
     LaunchedEffect(seed, library) { viewModel.load(seed, library) }
     val st by viewModel.state.collectAsStateWithLifecycle()
-    val bookId = seed.bookId
+    // Tester 2.0.3: otevřeno z Hledat bez ID → ID knihy z její verze v knihovně (Sdílet, Upravit, Stáhnout, kapitoly).
+    val bookId = seed.bookId ?: st.libraryBookId
     val detail = st.book?.takeIf { it.book.id == bookId }
     // Název série z knihovny („Harry Potter #2“) pomůže serveru najít sérii i bez Wikidat podle názvu knihy.
     val seriesHint = remember(seed, library, detail) { library.firstOrNull { it.id == bookId }?.seriesName ?: detail?.book?.seriesName }
@@ -209,7 +210,7 @@ fun KnihaDetailScreen(
                         if (bookId != null && onEditBook != null && st.title.isNotBlank()) IconButton(onClick = { onEditBook(bookId, st.title, st.author) }) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Upravit knihu")
                         }
-                        if (onOpenSerie != null) KnihaSerieMenu(serieVm, st.title, st.author, st.cover, seed.bookId)
+                        if (onOpenSerie != null) KnihaSerieMenu(serieVm, st.title, st.author, st.cover, bookId)
                     },
                 )
             },

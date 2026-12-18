@@ -96,8 +96,10 @@ class FilterBarState internal constructor(
     initial: FilterSnapshot,
     val defaults: Map<String, String>,
     val defaultSort: String?,
+    /** false = hledaný text se neukládá ani nenačítá (žije jen na otevřené obrazovce, tester 2.0.3 karta autora). */
+    val remembersQuery: Boolean = true,
 ) {
-    var snapshot by mutableStateOf(initial)
+    var snapshot by mutableStateOf(if (remembersQuery) initial else initial.copy(query = ""))
         private set
 
     fun value(key: String): String? = snapshot.values[key] ?: defaults[key]
@@ -111,12 +113,12 @@ class FilterBarState internal constructor(
     fun setQuery(value: String) = update(snapshot.copy(query = value))
 
     /** Co se liší od výchozího stavu (pro řádek „Pamatuju si“ a ✕). */
-    val active: Boolean get() = snapshot.values.isNotEmpty() || snapshot.sort != null || snapshot.query.isNotBlank()
+    val active: Boolean get() = snapshot.values.isNotEmpty() || snapshot.sort != null || (remembersQuery && snapshot.query.isNotBlank())
     fun clear() = update(FilterSnapshot())
 
     private fun update(s: FilterSnapshot) {
         snapshot = s
-        FilterMemoryPrefs.save(ctx, screen, s)
+        FilterMemoryPrefs.save(ctx, screen, if (remembersQuery) s else s.copy(query = ""))
     }
 }
 
@@ -125,8 +127,9 @@ fun rememberFilterBarState(
     screen: String,
     defaults: Map<String, String> = emptyMap(),
     defaultSort: String? = null,
+    rememberQuery: Boolean = true,
 ): FilterBarState {
     val ctx = LocalContext.current.applicationContext
     val profile = FilterMemoryPrefs.profileId(ctx)
-    return remember(screen, profile) { FilterBarState(ctx, screen, FilterMemoryPrefs.load(ctx, screen), defaults, defaultSort) }
+    return remember(screen, profile) { FilterBarState(ctx, screen, FilterMemoryPrefs.load(ctx, screen), defaults, defaultSort, rememberQuery) }
 }

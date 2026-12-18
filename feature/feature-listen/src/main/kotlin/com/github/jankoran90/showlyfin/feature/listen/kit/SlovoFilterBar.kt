@@ -229,7 +229,7 @@ private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts:
             )
         }
         state.snapshot.sort?.let { s -> sorts.firstOrNull { it.key == s }?.let { add(it.label) } }
-        if (state.query.isNotBlank()) add("„${state.query.trim()}“")
+        if (state.remembersQuery && state.query.isNotBlank()) add("„${state.query.trim()}“")
     }
     if (parts.isEmpty()) return
     Row(

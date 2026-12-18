@@ -271,7 +271,7 @@ internal fun WorkCard(w: SourceSearchResult, modifier: Modifier, titleLines: Int
         placeholder = Icons.Rounded.TheaterComedy,
         titleLines = titleLines,
         subtitleLines = if (titleLines > 2) 2 else 1,
-        description = w.about?.takeIf { it.isNotBlank() },
+        description = com.github.jankoran90.showlyfin.feature.listen.books.anotace(w.about),
         descriptionLines = aboutLines,
         overlay = if (saved) ({
             Icon(

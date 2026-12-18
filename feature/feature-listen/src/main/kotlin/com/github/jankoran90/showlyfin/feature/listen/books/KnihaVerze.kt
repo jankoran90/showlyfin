@@ -79,6 +79,9 @@ data class KnihaVerze(
 private fun fold(s: String): String =
     Normalizer.normalize(s.lowercase(Locale("cs")), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
+/** Text bez diakritiky a malými písmeny — hledání „vychod“ najde „Na východ od ráje“ (tester 2.0.3, karta autora). */
+internal fun bezDiakritiky(s: String): String = fold(s)
+
 private fun words(s: String?): List<String> = Regex("[0-9a-z]+").findAll(fold(s.orEmpty())).map { it.value }.toList()
 
 /** Název bez závorek, podtitulu za „aneb“ / dvojtečkou / pomlčkou a čísla dílu („1/6“). */
@@ -105,11 +108,12 @@ private val SERIES_PART = Regex("^.*?#\\s*\\d+\\s*[-–:]\\s*(.+)$")
 /**
  * Jméno sedí, i s českým přechýlením („Rowlingová“ ~ „J. K. Rowling“). Bez autora na jedné straně false.
  * Každé delší slovo (≥ 4 znaky) KRATŠÍHO jména musí mít protějšek v delším — tester ZD3: dřív stačilo jedno
- * slovo, takže „Petr Hugo Šilík“ prošel jako „Petra Klabouchová“ (petr ~ petra).
+ * slovo, takže „Petr Hugo Šilík“ prošel jako „Petra Klabouchová“ (petr ~ petra). [minLen] 3 = počítají se i krátká
+ * příjmení (stránka autora, tester 2.0.3: „Karel May“ s Vinnetou prošel jako „Karel Čapek“, „May“ se přeskočilo).
  */
-fun authorMatches(a: String?, b: String?): Boolean {
-    val mine = words(a).filter { it.length >= 4 }
-    val theirs = words(b).filter { it.length >= 4 }
+fun authorMatches(a: String?, b: String?, minLen: Int = 4): Boolean {
+    val mine = words(a).filter { it.length >= minLen }
+    val theirs = words(b).filter { it.length >= minLen }
     if (mine.isEmpty() || theirs.isEmpty()) return false
     val (short, long) = if (mine.size <= theirs.size) mine to theirs else theirs to mine
     return short.all { m -> long.any { t -> m.startsWith(t) || t.startsWith(m) } }
@@ -165,6 +169,13 @@ internal fun parseForumDuration(s: String?): Double? {
 
 private fun yearOf(s: String?): String? = s?.let { Regex("\\b(19|20)\\d{2}\\b").find(it)?.value }
 
+/**
+ * Tester 2.0.3 (Maty, Kámen mudrců): ABS hlásilo progress 0,5, ale pozici 27 868 s z 34 998 s — police Pokračovat
+ * počítá z pozice („zbývá 1 h 58“), karta z pole progress („50 %“). Jeden zdroj: pozice / délka, když jsou obě známé.
+ */
+fun Audiobook.prubeh(): Double =
+    if (currentTimeSec > 0.0 && durationSec > 0.0) (currentTimeSec / durationSec).coerceIn(0.0, 1.0) else progress
+
 fun Audiobook.toVerze(seed: KnihaSeed) = KnihaVerze(
     key = "abs:$id",
     druh = druh(),
@@ -173,7 +184,7 @@ fun Audiobook.toVerze(seed: KnihaSeed) = KnihaVerze(
     people = narrator?.takeIf { it.isNotBlank() && !authorMatches(author, it) },
     year = null,
     durationSec = durationSec.takeIf { it > 0 },
-    progress = progress,
+    progress = prubeh(),
     finished = isFinished,
     cover = coverUrl,
     exact = titleExact(seed.title, title) && authorMatches(seed.author, author),
@@ -193,7 +204,7 @@ fun SourceSearchResult.toVerze(seed: KnihaSeed): KnihaVerze {
         year = year ?: yearOf(subtitle),
         durationSec = parseDurationLabel(bits.lastOrNull()),
         cover = thumbnail,
-        description = about ?: summary,
+        description = anotace(about) ?: anotace(summary),
         complete = !PARTIAL.containsMatchIn("$title ${summary.orEmpty()}"),
         exact = titleExact(seed.title, title) && (seed.author == null || authorMatches(seed.author, autor())),
         work = this,
@@ -256,6 +267,16 @@ fun shortPeople(people: String, max: Int = 3): String {
     val names = people.split(", ").filter { it.isNotBlank() }
     return if (names.size <= max) people else names.take(max).joinToString(", ") + " a další"
 }
+
+/**
+ * Tester 2.0.3 (stránka herce): anotace končila „… pro celou rodinu. a další.“ — server z popisu Radiotéky vyřadí
+ * větu s obsazením, ale zkratka ve výčtu jmen („ml.“, iniciála) ji rozdělí a zbytek „a další.“ zůstane jako věta.
+ * Osiřelý dovětek bez jmen pryč; null = prázdná anotace.
+ */
+fun anotace(text: String?): String? =
+    text?.replace(ORPHAN_TAIL, "")?.trim()?.takeIf { it.isNotBlank() }
+
+private val ORPHAN_TAIL = Regex("(?<=[.!?…])\\s+a\\s+další(ch)?\\s*[.…]*\\s*$", RegexOption.IGNORE_CASE)
 
 fun delkaLabel(sec: Double): String {
     val min = (sec / 60).toInt()
