@@ -2,6 +2,11 @@ package com.github.jankoran90.showlyfin.ui.slovophone
 
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenRelated
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowsePage
+import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel
+import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.books.autor.AutorScreen
+import com.github.jankoran90.showlyfin.feature.listen.books.detail.KnihaDetailScreen
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -54,6 +59,9 @@ sealed interface SlovoDetailEntry {
         val seriesFilter: String? = null,
         /** Dílo z katalogu Procházet › Pohádky otevřené z dětského profilu (projde pojistkou). */
         val kidsCatalog: Boolean = false,
+        /** FOLIANT F4: dílo z detailu knihy = jedna kniha s kapitolami; [autoPlay] = rovnou pustit. */
+        val asBook: Boolean = false,
+        val autoPlay: Boolean = false,
     ) : SlovoDetailEntry
     data class RssPodcast(
         val feedUrl: String,
@@ -62,6 +70,8 @@ sealed interface SlovoDetailEntry {
         /** SLOVO-KIDS-EPISODE — non-null = dětská cesta, jen tahle AUTO-detekovaná série (celý zdroj skrytý). */
         val seriesFilter: String? = null,
         val kidsCatalog: Boolean = false,
+        val asBook: Boolean = false,
+        val autoPlay: Boolean = false,
     ) : SlovoDetailEntry
     data class CtvProgram(
         val ctvId: String,
@@ -69,6 +79,8 @@ sealed interface SlovoDetailEntry {
         val highlightEpisodeKey: String? = null,
         /** SLOVO-KIDS-EPISODE — non-null = dětská cesta, jen tahle AUTO-detekovaná série (celý zdroj skrytý). */
         val seriesFilter: String? = null,
+        val asBook: Boolean = false,
+        val autoPlay: Boolean = false,
     ) : SlovoDetailEntry
     data class MergedPodcast(val groupId: String, val title: String, val highlightEpisodeKey: String? = null) : SlovoDetailEntry
     /** Video verze epizody (RSS/YouTube/ČT „na výbornou") → sdílený přehrávač z :feature:feature-playback. */
@@ -90,6 +102,10 @@ sealed interface SlovoDetailEntry {
     ) : SlovoDetailEntry
     /** DROPSHIP F2 — Nahrát audioknihu z telefonu do ABS knihovny. */
     data object UploadAudiobook : SlovoDetailEntry
+    /** FOLIANT F4 / KD1 — detail knihy s doporučenou verzí a verzemi ze všech zdrojů. */
+    data class Kniha(val seed: KnihaSeed) : SlovoDetailEntry
+    /** FOLIANT F4 / AU1 — stránka autora s bibliografií. */
+    data class Autor(val name: String) : SlovoDetailEntry
     /** Procházet: kategorie / herec (`herec:`) / autor (`autor:`) — cíl „Vše ›“ z polic (user 2026-12-14). */
     data class Browse(val cid: String, val title: String) : SlovoDetailEntry
     /** Katalog Audioteky (user 2026-11-03) — kniha z katalogu / série nebo kolekce. */
@@ -112,12 +128,24 @@ internal fun audiotekaEntry(b: AtBook): SlovoDetailEntry = when {
     else -> SlovoDetailEntry.AudiotekaBook(b.id, b.title)
 }
 
-/** Dílo z katalogu Procházet (ČRo `cro:`, YouTube `ytkniha:`) → detail; [kids] = otevřeno z dětského profilu. */
-internal fun workEntry(r: SourceSearchResult, kids: Boolean): SlovoDetailEntry = when (r.type) {
-    "youtube" -> SlovoDetailEntry.YoutubeChannel(r.ref, r.title, kidsCatalog = kids)
-    "ctv" -> SlovoDetailEntry.CtvProgram(r.ref, r.title)
-    else -> SlovoDetailEntry.RssPodcast(r.ref, r.title, kidsCatalog = kids)
-}
+/**
+ * Dílo z katalogu Procházet (ČRo `cro:`, YouTube `ytkniha:`) → detail; [kids] = otevřeno z dětského profilu.
+ * FOLIANT F4 / C2: kniha (hra, četba, pohádka, audiokniha z YouTube) se dospělému otevře jako DETAIL KNIHY,
+ * ne jako YouTube kanál / RSS / pořad ČT; humor a ostatní pořady jako dřív.
+ */
+internal fun workEntry(r: SourceSearchResult, kids: Boolean): SlovoDetailEntry =
+    if (!kids && r.isBookWork()) SlovoDetailEntry.Kniha(KnihaSeed.of(r)) else workSourceEntry(r, kids)
+
+internal fun SourceSearchResult.isBookWork(): Boolean =
+    ref.startsWith("ytkniha:") || kat in setOf(SavedWorksStore.KAT_HRY, SavedWorksStore.KAT_POHADKY, "cetba")
+
+/** Dílo jako pořad zdroje; [asBook] = celé jako jedna kniha s kapitolami, [autoPlay] = rovnou pustit. */
+internal fun workSourceEntry(r: SourceSearchResult, kids: Boolean, asBook: Boolean = false, autoPlay: Boolean = false): SlovoDetailEntry =
+    when (r.type) {
+        "youtube" -> SlovoDetailEntry.YoutubeChannel(r.ref, r.title, kidsCatalog = kids, asBook = asBook, autoPlay = autoPlay)
+        "ctv" -> SlovoDetailEntry.CtvProgram(r.ref, r.title, asBook = asBook, autoPlay = autoPlay)
+        else -> SlovoDetailEntry.RssPodcast(r.ref, r.title, kidsCatalog = kids, asBook = asBook, autoPlay = autoPlay)
+    }
 
 /** True = tento cíl je fullscreen přehrávač (skryj MiniPlayer overlay nad ním). */
 internal fun SlovoDetailEntry.isFullscreenPlayer(): Boolean =
@@ -228,7 +256,12 @@ internal fun SlovoDetail(
     }
 
     // Související u titulu (user 2026-12-14 19:05): police s proklikem na dílo a „Vše ›“ na stránku Procházet.
-    val openBrowse: (String, String) -> Unit = { cid, t -> onPush(SlovoDetailEntry.Browse(cid, t)) }
+    // FOLIANT F4 / AU1: autor → jeho stránka (bibliografie); čte / hraje → Procházet jako dřív. Děti beze změny.
+    val openBrowse: (String, String) -> Unit = { cid, t ->
+        if (!audioOnly && cid.startsWith(SpokenBrowseViewModel.AUTHOR_PREFIX)) onPush(SlovoDetailEntry.Autor(t))
+        else onPush(SlovoDetailEntry.Browse(cid, t))
+    }
+    val library = listenVm.uiState.collectAsStateWithLifecycle().value.books
     val related: @Composable (title: String, author: String?, people: List<String>, ref: String?, free: Boolean) -> Unit =
         { t, a, ppl, ref, free ->
             SpokenRelated(
@@ -240,6 +273,25 @@ internal fun SlovoDetail(
         if (ref.startsWith("cro:") || ref.startsWith("ytkniha:")) ({ related(title, null, emptyList(), ref, false) }) else null
     }
     when (entry) {
+        is SlovoDetailEntry.Kniha -> KnihaDetailScreen(
+            seed = entry.seed,
+            library = library,
+            onBack = onPop,
+            onPlayBook = { id -> onPush(SlovoDetailEntry.AudiobookPlayer(id, fromStart = false)) },
+            onOpenBook = { id -> onPush(SlovoDetailEntry.AudiobookDetail(id)) },
+            onOpenWork = { w, play -> onPush(workSourceEntry(w, audioOnly, asBook = true, autoPlay = play)) },
+            onOpenForum = { r, play -> onPush(SlovoDetailEntry.RssPodcast(r.id, r.title, asBook = true, autoPlay = play)) },
+            onOpenPerson = openBrowse,
+            modifier = Modifier.fillMaxSize(),
+            related = { t, a -> related(t, a, emptyList(), entry.seed.work?.ref, false) },
+        )
+        is SlovoDetailEntry.Autor -> AutorScreen(
+            name = entry.name,
+            library = library,
+            onBack = onPop,
+            onOpenBook = { onPush(SlovoDetailEntry.Kniha(it)) },
+            modifier = Modifier.fillMaxSize(),
+        )
         is SlovoDetailEntry.Browse -> SpokenBrowsePage(
             cid = entry.cid,
             title = entry.title,
@@ -325,6 +377,8 @@ internal fun SlovoDetail(
             // Jiné nahrávky audioknihy z YouTube — dětský profil je nevidí (jen schválené zdroje).
             onOpenAlbum = if (audioOnly) null else ({ ref, title -> onPush(SlovoDetailEntry.YoutubeChannel(ref, title)) }),
             footer = workRelated(entry.handle, entry.title),
+            asBook = entry.asBook,
+            autoPlay = entry.autoPlay,
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.RssPodcast -> RssPodcastScreen(
@@ -344,6 +398,8 @@ internal fun SlovoDetail(
             },
             onPlayYoutubeVideo = playYoutubeVideo,
             footer = workRelated(entry.feedUrl, entry.title),
+            asBook = entry.asBook || entry.feedUrl.startsWith("wf:"),
+            autoPlay = entry.autoPlay,
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.CtvProgram -> CtvProgramScreen(
@@ -361,6 +417,8 @@ internal fun SlovoDetail(
                 onPush(SlovoDetailEntry.VideoPlayer(externalUrl = url, title = title, posterUrl = poster))
             },
             onOpenAudioPlayer = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) },
+            asBook = entry.asBook,
+            autoPlay = entry.autoPlay,
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.MergedPodcast -> MergedPodcastScreen(

@@ -1,0 +1,270 @@
+package com.github.jankoran90.showlyfin.feature.listen.books.detail
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
+import com.github.jankoran90.showlyfin.feature.listen.books.VerzeZdroj
+import com.github.jankoran90.showlyfin.feature.listen.books.popis
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
+import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
+import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
+import com.github.jankoran90.showlyfin.feature.listen.search.WarforumDialogs
+import com.github.jankoran90.showlyfin.feature.listen.search.WarforumSearchViewModel
+import com.github.jankoran90.showlyfin.feature.listen.ui.ListenExpressiveTheme
+import com.github.jankoran90.showlyfin.feature.listen.ui.SourceHero
+
+/**
+ * FOLIANT (SHW-125) F4 / KD1 — jeden detail pro každou knihu (z knihovny, z fóra, z Rozhlasu i z YouTube):
+ * obal, název, klikací autor, velké Pustit = doporučená verze bez ptaní (user 13:11 „ať nemusím vybírat, ale
+ * jen mohu“), pod tím verze po druzích Audioknihy | Dramatizace, anotace a související police.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KnihaDetailScreen(
+    seed: KnihaSeed,
+    library: List<Audiobook>,
+    onBack: () -> Unit,
+    /** Kniha z knihovny: přehrát od uložené pozice. */
+    onPlayBook: (itemId: String) -> Unit,
+    /** Kniha z knihovny: kapitoly, stažení, záložky (dosavadní detail audioknihy). */
+    onOpenBook: (itemId: String) -> Unit,
+    /** Dílo z katalogu jako kniha s kapitolami; [autoPlay] = rovnou pustit. */
+    onOpenWork: (work: SourceSearchResult, autoPlay: Boolean) -> Unit,
+    /** Nahrávka z fóra (už připravená na serveru) jako kniha s kapitolami. */
+    onOpenForum: (rec: WfRecording, autoPlay: Boolean) -> Unit,
+    onOpenPerson: (cid: String, name: String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Související police (Další od autora, herci, kategorie) pod anotací. */
+    related: (@Composable (title: String, author: String?) -> Unit)? = null,
+    viewModel: KnihaDetailViewModel = hiltViewModel(key = "kniha-${seed.bookId ?: seed.work?.ref ?: seed.forum?.id ?: seed.title}"),
+    forumVm: WarforumSearchViewModel = hiltViewModel(key = "kniha-forum-${seed.title}"),
+) {
+    BackHandler(onBack = onBack)
+    LaunchedEffect(seed, library) { viewModel.load(seed, library) }
+    val st by viewModel.state.collectAsStateWithLifecycle()
+    var forumLibraryFor by remember { mutableStateOf<WfRecording?>(null) }
+    WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
+
+    val open: (KnihaVerze, Boolean) -> Unit = { v, play ->
+        when {
+            v.book != null -> if (play) onPlayBook(v.book.id) else onOpenBook(v.book.id)
+            v.work != null -> onOpenWork(v.work, play)
+            v.forum != null -> forumVm.open(v.forum) { onOpenForum(it, play) }
+        }
+    }
+
+    val druhy = st.versions.map { it.druh }.distinct()
+    var tab by rememberSaveable(seed.title) { mutableStateOf<KnihaDruh?>(null) }
+    val shownDruh = tab?.takeIf { it in druhy } ?: druhy.firstOrNull()
+    val best = st.versions.firstOrNull()
+
+    ListenExpressiveTheme {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
+                    },
+                )
+            },
+        ) { pad ->
+            LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+                item {
+                    SourceHero(coverUrl = st.cover, title = st.title, subtitle = null) {
+                        CreditsLine(CreditRole.AUTHOR, splitPeople(st.author), onOpenPerson, showLabel = false, textAlign = TextAlign.Center)
+                        val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, badges(st.versions))
+                        if (meta.isNotEmpty()) Text(
+                            meta.joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                item { PlayBlock(best, st.searching, onPlay = { best?.let { open(it, true) } }) }
+                if (druhy.size > 1) item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        druhy.forEach { d ->
+                            FilterChip(
+                                selected = d == shownDruh,
+                                onClick = { tab = d },
+                                label = { Text("${druhLabel(d)} ${st.versions.count { it.druh == d }}") },
+                            )
+                        }
+                    }
+                }
+                items(st.versions.filter { it.druh == shownDruh }, key = { it.key }) { v ->
+                    VerzeRow(
+                        v = v,
+                        recommended = v.key == best?.key,
+                        onPlay = { open(v, true) },
+                        onDetail = { open(v, false) },
+                        onSaveToLibrary = v.forum?.let { r -> { forumLibraryFor = r } },
+                    )
+                }
+                if (st.searching && st.versions.isNotEmpty()) item {
+                    Text(
+                        "Hledám další verze…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+                    )
+                }
+                st.description?.let { d -> item { Annotation(d) } }
+                related?.let { r -> item { r(st.title, st.author) } }
+            }
+        }
+    }
+}
+
+private fun druhLabel(d: KnihaDruh) = if (d == KnihaDruh.DRAMA) "Dramatizace" else "Audioknihy"
+
+/** „🎧 2 · 🎭 1“ — kolik verzí kterého druhu kniha má. */
+internal fun badges(versions: List<KnihaVerze>): String? {
+    val a = versions.count { it.druh != KnihaDruh.DRAMA }
+    val d = versions.count { it.druh == KnihaDruh.DRAMA }
+    return listOfNotNull(a.takeIf { it > 0 }?.let { "🎧 $it" }, d.takeIf { it > 0 }?.let { "🎭 $it" }).joinToString(" · ").ifBlank { null }
+}
+
+@Composable
+private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m), horizontalAlignment = Alignment.CenterHorizontally) {
+        when {
+            best != null -> {
+                Button(onClick = onPlay, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Text(if (best.inProgress) "Pokračovat" else "Pustit", modifier = Modifier.padding(start = Spacing.s))
+                }
+                Text(
+                    listOf(best.popis(), best.zdroj.label).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.xs),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            searching -> {
+                Text("Hledám, kde je kniha k poslechu…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Spacing.s))
+            }
+            else -> Text(
+                "Zatím nikde k poslechu — v knihovně, v Rozhlasu, na YouTube ani na fóru.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, onDetail: () -> Unit, onSaveToLibrary: (() -> Unit)?) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (v.druh == KnihaDruh.DRAMA) Icons.Rounded.TheaterComedy else Icons.Rounded.Headphones,
+            contentDescription = druhLabel(v.druh),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Spacing.xl),
+        )
+        Column(Modifier.weight(1f).padding(start = Spacing.m)) {
+            Text(
+                v.people ?: when (v.zdroj) {
+                    VerzeZdroj.KNIHOVNA -> "Audiokniha z knihovny"
+                    VerzeZdroj.FORUM -> v.forum?.title ?: "Nahrávka"
+                    else -> v.work?.title ?: "Nahrávka"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val tags = listOfNotNull(
+                "doporučeno".takeIf { recommended },
+                v.takeIf { it.inProgress }?.let { "rozposlouchané ${(it.progress * 100).toInt()} %" },
+                "dohráno".takeIf { v.finished },
+                "úryvek".takeIf { !v.complete },
+            )
+            Text(
+                (listOf(v.year, v.durationSec?.let { com.github.jankoran90.showlyfin.feature.listen.books.delkaLabel(it) }, v.zdroj.label) + tags)
+                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (recommended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Možnosti verze") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Pustit") }, onClick = { menu = false; onPlay() })
+                DropdownMenuItem(text = { Text("Kapitoly a podrobnosti") }, onClick = { menu = false; onDetail() })
+                onSaveToLibrary?.let { save -> DropdownMenuItem(text = { Text("Uložit do knihovny") }, onClick = { menu = false; save() }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Annotation(text: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = if (expanded) Int.MAX_VALUE else 6,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.l, vertical = Spacing.m),
+    )
+}

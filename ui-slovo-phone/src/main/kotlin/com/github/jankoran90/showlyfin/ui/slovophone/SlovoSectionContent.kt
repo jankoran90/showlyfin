@@ -122,9 +122,14 @@ internal fun SlovoSectionContent(
             com.github.jankoran90.showlyfin.feature.listen.books.KnihyScreen(
                 state = listenState,
                 viewModel = listenVm,
-                onOpenBook = onOpenBook,
+                // FOLIANT F4 / KD1: kniha z knihovny → detail knihy s verzemi (Matyho knihy, které tu nejsou, jako dřív).
+                onOpenBook = { id ->
+                    val b = listenState.books.firstOrNull { it.id == id }
+                    if (b != null) onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(b))) else onOpenBook(id)
+                },
                 onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
+                onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -181,6 +186,8 @@ internal fun SlovoSectionContent(
                     onPush(if (isKidsProfile) workEntry(r, kids = true) else sourceDetail(PodcastSource(id = "", type = r.type, ref = r.ref, title = r.title, thumbnail = r.thumbnail)))
                 },
                 onOpenAudioteka = { onPush(audiotekaEntry(it)) },
+                onOpenForumBook = { rec -> onPush(SlovoDetailEntry.Kniha(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(rec))) }
+                    .takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
                 isKidsProfile = isKidsProfile,
                 modifier = Modifier.fillMaxSize(),

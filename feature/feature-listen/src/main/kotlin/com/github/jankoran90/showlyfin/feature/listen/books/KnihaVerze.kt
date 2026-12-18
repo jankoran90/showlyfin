@@ -1,0 +1,218 @@
+package com.github.jankoran90.showlyfin.feature.listen.books
+
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * FOLIANT (SHW-125) F4 / KD1 — kniha = jedno dílo, zdroj (knihovna, fórum, Rozhlas, YouTube…) je jen „verze“
+ * uvnitř (user 13:01 „ve frontend UI to chci vidět jednoduše a čistě“). Logika bez UI: párování verzí k dílu
+ * a pořadí doporučené verze (Velín #205).
+ */
+
+/** Odkud verze je; [speed] = jak rychle se rozehraje (0 = hned, fórum se musí stáhnout a rozbalit). */
+enum class VerzeZdroj(val label: String, val speed: Int) {
+    KNIHOVNA("v knihovně", 0),
+    ROZHLAS("Rozhlas", 1),
+    YOUTUBE("YouTube", 1),
+    FORUM("ke stažení", 2),
+}
+
+/** Čím se kniha otevřela: knihou z knihovny, dílem z Procházet, nahrávkou z fóra, nebo jen názvem (bibliografie). */
+data class KnihaSeed(
+    val title: String,
+    val author: String?,
+    val bookId: String? = null,
+    val work: SourceSearchResult? = null,
+    val forum: WfRecording? = null,
+    val cover: String? = null,
+    val year: Int? = null,
+) {
+    /** Druh, který user otevřel (dramatizace z Procházet → nejdřív dramatizace); null = neví se. */
+    val druh: KnihaDruh?
+        get() = when {
+            work != null -> work.druh().takeIf { it != KnihaDruh.NEZNAMY }
+            forum != null -> if (forum.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO
+            else -> null
+        }
+
+    companion object {
+        fun of(b: Audiobook) = KnihaSeed(b.title, b.author, bookId = b.id, cover = b.coverUrl)
+        fun of(w: SourceSearchResult) = KnihaSeed(w.title, w.autor(), work = w, cover = w.thumbnail)
+        fun of(r: WfRecording) = KnihaSeed(r.title, r.author, forum = r, cover = r.cover, year = r.year?.take(4)?.toIntOrNull())
+    }
+}
+
+data class KnihaVerze(
+    val key: String,
+    val druh: KnihaDruh,
+    val zdroj: VerzeZdroj,
+    /** Čte (audiokniha) / hrají (dramatizace); null = nevíme. */
+    val people: String?,
+    val year: String?,
+    val durationSec: Double?,
+    val progress: Double = 0.0,
+    val finished: Boolean = false,
+    val cover: String? = null,
+    val description: String? = null,
+    /** Celá kniha (ne úryvek / ukázka / výběr). */
+    val complete: Boolean = true,
+    /** Název i autor sedí přesně (ne jen „začíná stejně“). */
+    val exact: Boolean = false,
+    val book: Audiobook? = null,
+    val work: SourceSearchResult? = null,
+    val forum: WfRecording? = null,
+) {
+    val inProgress: Boolean get() = progress > 0.0 && !finished
+    val inLibrary: Boolean get() = zdroj == VerzeZdroj.KNIHOVNA
+}
+
+// ── párování ─────────────────────────────────────────────────────────────────
+
+private fun fold(s: String): String =
+    Normalizer.normalize(s.lowercase(Locale("cs")), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+private fun words(s: String?): List<String> = Regex("[0-9a-z]+").findAll(fold(s.orEmpty())).map { it.value }.toList()
+
+/** Název bez závorek, podtitulu za „aneb“ / dvojtečkou / pomlčkou a čísla dílu („1/6“). */
+private fun titleWords(t: String): List<String> {
+    val cut = t.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+        .split(Regex("\\s+aneb\\s+|:|\\s[–-]\\s", RegexOption.IGNORE_CASE)).first()
+    return words(cut)
+}
+
+/** Stejná kniha podle názvu: stejná slova, nebo jeden název = druhý + podtitul („Hobit“ ~ „Hobit aneb Cesta…“). */
+fun titleMatches(a: String, b: String): Boolean {
+    val x = titleWords(a)
+    val y = titleWords(b)
+    if (x.isEmpty() || y.isEmpty()) return false
+    return x == y
+}
+
+fun titleExact(a: String, b: String): Boolean = words(a) == words(b)
+
+/** Příjmení (≥ 4 znaky) sedí, i s českým přechýlením („Rowlingová“ ~ „J. K. Rowling“). Bez autora na jedné straně false. */
+fun authorMatches(a: String?, b: String?): Boolean {
+    val mine = words(a).filter { it.length >= 4 }
+    val theirs = words(b).filter { it.length >= 4 }
+    if (mine.isEmpty() || theirs.isEmpty()) return false
+    return mine.any { m -> theirs.any { t -> m.startsWith(t) || t.startsWith(m) } }
+}
+
+/**
+ * Je [title] / [author] táž kniha jako [seed]? Dva nezávislé signály (poučení z falešných shod CZ enrich):
+ * název A autor. Jen když jedna strana autora nemá (rozhlasová hra bez autora), stačí PŘESNĚ stejný název.
+ */
+fun KnihaSeed.matches(title: String, author: String?): Boolean {
+    if (!titleMatches(this.title, title)) return false
+    return when {
+        this.author.isNullOrBlank() || author.isNullOrBlank() -> titleExact(this.title, title)
+        else -> authorMatches(this.author, author)
+    }
+}
+
+private val PARTIAL = Regex("úryvek|ukázka|ukázky|výběr z|zkráceno|zkrácená", RegexOption.IGNORE_CASE)
+
+/** „3 h 47“, „1 h 13 min“, „42 min“ z podtitulku karty díla. */
+internal fun parseDurationLabel(s: String?): Double? {
+    s ?: return null
+    Regex("(\\d+)\\s*h(?:\\s*(\\d+))?").find(s)?.let { m ->
+        return m.groupValues[1].toDouble() * 3600 + (m.groupValues[2].toDoubleOrNull() ?: 0.0) * 60
+    }
+    return Regex("(\\d+)\\s*min").find(s)?.groupValues?.get(1)?.toDouble()?.times(60)
+}
+
+/** „3:47:33“ / „3 h 47 min“ / „227 min“ z fóra. */
+internal fun parseForumDuration(s: String?): Double? {
+    s ?: return null
+    Regex("(\\d+):(\\d{2}):(\\d{2})").find(s)?.let { m ->
+        val (h, mm, ss) = m.destructured
+        return h.toDouble() * 3600 + mm.toDouble() * 60 + ss.toDouble()
+    }
+    return parseDurationLabel(s)
+}
+
+private fun yearOf(s: String?): String? = s?.let { Regex("\\b(19|20)\\d{2}\\b").find(it)?.value }
+
+fun Audiobook.toVerze(seed: KnihaSeed) = KnihaVerze(
+    key = "abs:$id",
+    druh = druh(),
+    zdroj = VerzeZdroj.KNIHOVNA,
+    people = narrator?.takeIf { it.isNotBlank() },
+    year = null,
+    durationSec = durationSec.takeIf { it > 0 },
+    progress = progress,
+    finished = isFinished,
+    cover = coverUrl,
+    exact = titleExact(seed.title, title) && authorMatches(seed.author, author),
+    book = this,
+)
+
+fun SourceSearchResult.toVerze(seed: KnihaSeed): KnihaVerze {
+    val bits = subtitle?.split(" · ").orEmpty()
+    // Podtitulek karty: autor · pořad nebo rok · díly · délka; bez autora jsou vpředu dva herci.
+    // Jen když první část zjevně NENÍ autor knihy, jsou to herci (u autora by „hrají Steinbeck“ lhalo).
+    val people = if (seed.author == null || authorMatches(seed.author, autor())) null else bits.firstOrNull()
+    return KnihaVerze(
+        key = "work:$ref",
+        druh = druh().takeIf { it != KnihaDruh.NEZNAMY } ?: KnihaDruh.AUDIO,
+        zdroj = if (type == "youtube" || ref.startsWith("ytkniha:")) VerzeZdroj.YOUTUBE else VerzeZdroj.ROZHLAS,
+        people = people?.takeIf { it.isNotBlank() && yearOf(it) == null },
+        year = yearOf(subtitle),
+        durationSec = parseDurationLabel(bits.lastOrNull()),
+        cover = thumbnail,
+        description = about ?: summary,
+        complete = !PARTIAL.containsMatchIn("$title ${summary.orEmpty()}"),
+        exact = titleExact(seed.title, title) && (seed.author == null || authorMatches(seed.author, autor())),
+        work = this,
+    )
+}
+
+fun WfRecording.toVerze(seed: KnihaSeed) = KnihaVerze(
+    key = "wf:$id",
+    druh = if (kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
+    zdroj = VerzeZdroj.FORUM,
+    people = interpret,
+    year = year?.take(4),
+    durationSec = parseForumDuration(duration),
+    cover = cover,
+    description = description,
+    complete = !PARTIAL.containsMatchIn("$title ${description.orEmpty()}"),
+    exact = titleExact(seed.title, title) && authorMatches(seed.author, author),
+    forum = this,
+)
+
+// ── pořadí (Velín #205) ──────────────────────────────────────────────────────
+
+/**
+ * Doporučená verze první: 1. kde už posloucháš → 2. tvoje knihovna → 3. celá kniha → 4. přesná shoda →
+ * 5. kvalita zvuku (zatím neznáme) → 6. rychlost spuštění. Druh se NIKDY neodhaduje z délky; délka rozhoduje
+ * jen mezi verzemi stejného druhu (delší = spíš nezkrácená). Verze druhu, který user otevřel, jdou první
+ * (otevřel-li dramatizaci, Pustit hraje dramatizaci).
+ */
+fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
+    val first = preferDruh ?: all.firstOrNull { it.inProgress }?.druh ?: KnihaDruh.AUDIO
+    return all.distinctBy { it.key }.sortedWith(
+        compareByDescending<KnihaVerze> { it.druh == first }
+            .thenByDescending { it.inProgress }
+            .thenByDescending { it.inLibrary }
+            .thenByDescending { it.complete }
+            .thenByDescending { it.exact }
+            .thenBy { it.zdroj.speed }
+            .thenByDescending { it.durationSec ?: 0.0 },
+    )
+}
+
+/** „čte Vladimír Čech · 3 h 47“ — popisek pod Pustit a na kartě verze. */
+fun KnihaVerze.popis(): String = listOfNotNull(
+    people?.let { (if (druh == KnihaDruh.DRAMA) "hrají " else "čte ") + it },
+    year,
+    durationSec?.let(::delkaLabel),
+).joinToString(" · ")
+
+fun delkaLabel(sec: Double): String {
+    val min = (sec / 60).toInt()
+    return if (min >= 60) "${min / 60} h ${min % 60}" else "$min min"
+}

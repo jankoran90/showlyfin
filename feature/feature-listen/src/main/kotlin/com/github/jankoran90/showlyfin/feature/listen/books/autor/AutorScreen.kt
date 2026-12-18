@@ -1,0 +1,170 @@
+package com.github.jankoran90.showlyfin.feature.listen.books.autor
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.kit.FilterChipSpec
+import com.github.jankoran90.showlyfin.feature.listen.kit.SlovoFilterBar
+import com.github.jankoran90.showlyfin.feature.listen.kit.SortOption
+import com.github.jankoran90.showlyfin.feature.listen.kit.TOGGLE_ON
+import com.github.jankoran90.showlyfin.feature.listen.kit.rememberFilterBarState
+import com.github.jankoran90.showlyfin.feature.listen.ui.ListenExpressiveTheme
+import com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaModel
+import com.github.jankoran90.showlyfin.feature.listen.ui.SlovoMediaRow
+import com.github.jankoran90.showlyfin.feature.listen.ui.SourceHero
+import java.text.Collator
+import java.util.Locale
+
+private const val VSE = "vse"
+private const val SORT_YEAR = "rok"
+private const val SORT_TITLE = "nazev"
+
+/**
+ * FOLIANT (SHW-125) F4 / AU1 — stránka autora: foto, jméno, roky, životopis, počty; pod tím jeho knihy
+ * s odznaky verzí 🎧/🎭, výchozí jen Dostupné (čip Vše ukáže i nedostupné zašedlé), řazení rok / název
+ * (paměť lišty jako všude, klíč „autor“). Ťuk na knihu = detail knihy; zašedlá kniha → detail ji hledá i na fóru.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AutorScreen(
+    name: String,
+    library: List<Audiobook>,
+    onBack: () -> Unit,
+    onOpenBook: (KnihaSeed) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AutorViewModel = hiltViewModel(key = "autor-$name"),
+) {
+    BackHandler(onBack = onBack)
+    LaunchedEffect(name) { viewModel.load(name, library) }
+    val st by viewModel.state.collectAsStateWithLifecycle()
+    val bar = rememberFilterBarState("autor", defaultSort = SORT_YEAR)
+    val showAll = bar.value(VSE) == TOGGLE_ON
+    val collator = Collator.getInstance(Locale("cs"))
+    val shown = st.books.filter { showAll || it.available }.let { list ->
+        if (bar.sort == SORT_TITLE) list.sortedWith(compareBy(collator) { it.title })
+        else list.sortedWith(compareBy<AutorKniha> { it.year ?: Int.MAX_VALUE }.thenBy(collator) { it.title })
+    }.filter { bar.query.isBlank() || it.title.contains(bar.query.trim(), ignoreCase = true) }
+    val info = st.info
+    val availableCount = st.books.count { it.available }
+
+    ListenExpressiveTheme {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") } },
+                )
+            },
+        ) { pad ->
+            LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
+                item {
+                    SourceHero(coverUrl = info?.photo, title = info?.name ?: name, subtitle = null, placeholder = Icons.Rounded.Person) {
+                        val life = listOfNotNull(info?.nation, info?.years).joinToString(", ")
+                        if (life.isNotBlank()) Text(life, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val a = st.books.sumOf { it.audio }
+                        val d = st.books.sumOf { it.drama }
+                        Text(
+                            listOfNotNull(
+                                "${knih(availableCount)} k poslechu",
+                                info?.books?.size?.takeIf { it > 0 }?.let { "celkem ${knih(it)}" },
+                                a.takeIf { it > 0 }?.let { "🎧 $it" },
+                                d.takeIf { it > 0 }?.let { "🎭 $it" },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                info?.bio?.let { bio -> item { Bio(bio) } }
+                item {
+                    SlovoFilterBar(
+                        state = bar,
+                        chips = listOf(FilterChipSpec(VSE, "Vše${info?.books?.size?.let { " $it" }.orEmpty()}", toggle = true, hideWhenEmpty = false)),
+                        sorts = listOf(SortOption(SORT_YEAR, "Rok"), SortOption(SORT_TITLE, "Název")),
+                        searchHint = "Hledat v knihách autora",
+                        count = shown.size,
+                    )
+                }
+                if (st.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) }
+                items(shown, key = { "${it.title}|${it.year}" }) { k ->
+                    SlovoMediaRow(
+                        model = SlovoMediaModel(
+                            title = k.title,
+                            subtitle = listOfNotNull(
+                                k.year?.toString(),
+                                k.audio.takeIf { it > 0 }?.let { "🎧 $it" },
+                                k.drama.takeIf { it > 0 }?.let { "🎭 $it" },
+                                "zatím nikde k poslechu".takeIf { !k.available },
+                            ).joinToString(" · "),
+                            coverUrl = k.cover,
+                            placeholder = Icons.Rounded.MenuBook,
+                        ),
+                        onClick = { onOpenBook(k.seed) },
+                        modifier = Modifier.alpha(if (k.available) 1f else 0.5f),
+                        trailing = if (k.available) null else ({ Icon(Icons.Rounded.Search, contentDescription = "Hledat nahrávku") }),
+                    )
+                }
+                if (!st.loading && shown.isEmpty()) item {
+                    Text(
+                        if (showAll || st.books.isEmpty()) "Od autora zatím nic nenacházím." else "Nic k poslechu. Čip Vše ukáže všechny jeho knihy.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Spacing.l),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun knih(n: Int) = when {
+    n == 1 -> "1 kniha"
+    n in 2..4 -> "$n knihy"
+    else -> "$n knih"
+}
+
+@Composable
+private fun Bio(text: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+        if (!expanded) Text("Číst víc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}

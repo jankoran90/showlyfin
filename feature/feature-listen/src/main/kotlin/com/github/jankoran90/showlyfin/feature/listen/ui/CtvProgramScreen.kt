@@ -103,6 +103,9 @@ fun CtvProgramScreen(
     highlightEpisodeKey: String? = null,
     // Slovo 2026-10-13 — dítě offline vidí jen stažené díly (parita s RSS / YouTube).
     onlyDownloaded: Boolean = false,
+    /** FOLIANT F4: dílo z detailu knihy → celý pořad = jedna kniha s kapitolami; [autoPlay] = rovnou pustit. */
+    asBook: Boolean = false,
+    autoPlay: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: CtvProgramViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -207,7 +210,8 @@ fun CtvProgramScreen(
         onDelete = { t -> bookViewModel.removeRule(sourceKey, t); openBookSlug.value = null },
     )
     if (!showSearch && SeriesBookGate(
-            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null) filteredEpisodes else null,
+            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null || asBook) filteredEpisodes else null,
+            wholeAsBook = asBook, autoPlay = autoPlay,
             showTitle = showTitle, seriesTitleOf = seriesTitleOf, keyOf = viewModel::episodeKey,
             chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.date }).map(::chapterOf) },
             openSlug = openBookSlug, highlightKey = highlightEpisodeKey, wideCover = true,

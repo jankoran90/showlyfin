@@ -63,6 +63,8 @@ fun UnifiedSearchScreen(
     onOpenBook: (String) -> Unit,
     onOpenSource: (PodcastSource) -> Unit,
     onOpenNewShow: (SourceSearchResult) -> Unit,
+    /** FOLIANT F4: nahrávka z fóra → detail knihy (Pustit / Uložit do knihovny); null = jako dřív rovnou pořad. */
+    onOpenForumBook: ((com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording) -> Unit)? = null,
     onOpenAudioteka: (AtBook) -> Unit,
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -341,7 +343,7 @@ fun UnifiedSearchScreen(
                             rec,
                             onOpen = {
                                 saveRecent()
-                                forumVm.open(rec) { r ->
+                                if (onOpenForumBook != null) onOpenForumBook(rec) else forumVm.open(rec) { r ->
                                     onOpenNewShow(SourceSearchResult(type = "rss", ref = r.id, title = r.title, thumbnail = r.cover))
                                 }
                             },

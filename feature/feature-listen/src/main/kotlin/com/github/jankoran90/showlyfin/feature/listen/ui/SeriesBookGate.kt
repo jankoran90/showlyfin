@@ -41,8 +41,11 @@ internal fun <T> SeriesBookGate(
     /** Admin: je kniha (série) schválená dětem? null = ne-admin, akce se nezobrazí. */
     kidsVisible: ((title: String) -> Boolean)? = null,
     onToggleKids: (title: String, visible: Boolean) -> Unit = { _, _ -> },
+    /** FOLIANT F4: celý pořad (dílo z detailu knihy, nahrávka z fóra) = jedna kniha, i když série jako kniha vypnuté. */
+    wholeAsBook: Boolean = false,
+    autoPlay: Boolean = false,
 ): Boolean {
-    if (!layout.seriesAsBook) return false
+    if (!layout.seriesAsBook && !wholeAsBook) return false
     val groups = shelfItems.orEmpty().filterIsInstance<PodcastEpisodeSeriesGrouping.EpisodeShelfItem.SeriesGroup<T>>()
     var openedForHighlight by rememberSaveable { mutableStateOf(false) }
     // Tester 2026-11-19: kniha otevřená kvůli dílu z Domů → Zpět vede rovnou zpět (ne na seznam pořadu, 2× Zpět).
@@ -59,6 +62,7 @@ internal fun <T> SeriesBookGate(
     val openGroup = groups.firstOrNull { it.slug == openSlug.value }
     val book: Pair<String, List<T>> = when {
         openGroup != null -> openGroup.title to openGroup.members
+        wholeAsBook && !seriesFiltered.isNullOrEmpty() -> showTitle to seriesFiltered
         !seriesFiltered.isNullOrEmpty() -> (seriesTitleOf(seriesFiltered.first()) ?: showTitle) to seriesFiltered
         seriesFiltered == null && layout.singleSeriesOpensBook && shelfItems?.size == 1 && groups.size == 1 ->
             groups.first().title to groups.first().members
@@ -78,6 +82,7 @@ internal fun <T> SeriesBookGate(
         onEdit = onEditBook?.let { edit -> { edit(book.first) } },
         kidsVisible = kidsVisible?.invoke(book.first),
         onToggleKids = { onToggleKids(book.first, it) },
+        autoPlay = autoPlay,
     )
     return true
 }

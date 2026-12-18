@@ -20,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -114,8 +114,9 @@ fun SlovoFilterBar(
             count?.let {
                 Text("$it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // Odsazení VNĚ posuvné oblasti: čip se ořízne na okraji, nevleze pod počet ani řazení (user 13:16 „10laty“).
             Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.s),
+                Modifier.weight(1f).padding(horizontal = Spacing.s).clipToBounds().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -145,11 +146,15 @@ fun SlovoFilterBar(
                     )
                 }
             }
+            // Řazení jen ikonou (dlouhý popisek „Naposledy poslouchané“ bral čipům půl řádku); jiné než výchozí = oranžová.
             if (sorts.isNotEmpty()) {
                 val cur = sorts.firstOrNull { it.key == state.sort } ?: sorts.first()
-                TextButton(onClick = { open = SORT }) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(Spacing.l))
-                    Text(cur.label, modifier = Modifier.padding(start = Spacing.xs), maxLines = 1)
+                IconButton(onClick = { open = SORT }) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Sort,
+                        contentDescription = "Řazení: ${cur.label}",
+                        tint = if (state.snapshot.sort != null) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             trailing?.invoke()

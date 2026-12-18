@@ -107,6 +107,9 @@ fun YoutubeChannelScreen(
     onOpenAlbum: ((ref: String, title: String) -> Unit)? = null,
     /** Související z katalogu Procházet (police pod díly). */
     footer: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+    /** FOLIANT F4: dílo z detailu knihy → celý pořad = jedna kniha s kapitolami; [autoPlay] = rovnou pustit. */
+    asBook: Boolean = false,
+    autoPlay: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: YoutubeChannelViewModel = hiltViewModel(),
     bookViewModel: SeriesBookViewModel = hiltViewModel(),
@@ -246,7 +249,8 @@ fun YoutubeChannelScreen(
     }
 
     if (!showSearch && SeriesBookGate(
-            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null) filteredEpisodes else null,
+            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null || asBook) filteredEpisodes else null,
+            wholeAsBook = asBook, autoPlay = autoPlay,
             showTitle = state.channelTitle ?: channelTitle, seriesTitleOf = { seriesTitleOf(it.title) },
             keyOf = viewModel::episodeKey,
             chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.uploadDate }).map(::chapterOf) },

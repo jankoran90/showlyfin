@@ -1,0 +1,129 @@
+package com.github.jankoran90.showlyfin.feature.listen.books.autor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
+import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
+import com.github.jankoran90.showlyfin.data.uploader.autor.AutorInfo
+import com.github.jankoran90.showlyfin.data.uploader.autor.AutorRepository
+import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaDruh
+import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.books.authorMatches
+import com.github.jankoran90.showlyfin.feature.listen.books.autor
+import com.github.jankoran90.showlyfin.feature.listen.books.druh
+import com.github.jankoran90.showlyfin.feature.listen.books.titleMatches
+import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
+import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/** Kniha autora: z bibliografie (Databáze knih) a/nebo z nahrávek; [seed] = čím se otevře detail knihy. */
+data class AutorKniha(
+    val title: String,
+    val year: Int?,
+    val cover: String?,
+    val audio: Int,
+    val drama: Int,
+    val seed: KnihaSeed,
+) {
+    val available: Boolean get() = audio + drama > 0
+}
+
+/**
+ * FOLIANT F4 / AU1 — stránka autora jako interpret v hudební knihovně: kdo to je (Databáze knih) a jeho knihy.
+ * Dostupnost knihy = verze v knihovně, uložených dílech, katalogu (Rozhlas, YouTube) nebo na fóru.
+ */
+@HiltViewModel
+class AutorViewModel @Inject constructor(
+    private val autorRepo: AutorRepository,
+    private val sources: PodcastSourcesRepository,
+    private val forum: WarforumRepository,
+    private val savedWorks: SavedWorksStore,
+) : ViewModel() {
+
+    data class State(
+        val info: AutorInfo? = null,
+        val books: List<AutorKniha> = emptyList(),
+        val loading: Boolean = true,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    private var loadedName: String? = null
+
+    /** Nahrávka autora před seskupením do knih. */
+    private data class Rec(val title: String, val druh: KnihaDruh, val cover: String?, val seed: KnihaSeed, val rank: Int)
+
+    fun load(name: String, library: List<Audiobook>) {
+        if (loadedName == name) return
+        loadedName = name
+        viewModelScope.launch {
+            val info = async { safe { autorRepo.author(name) } }
+            val catalog = async { safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results } }
+            val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
+            val wf = async { safe { forum.search(surname) } }
+
+            val recs = buildList {
+                library.filter { authorMatches(name, it.author) }
+                    .forEach { add(Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0)) }
+                savedWorks.works.value.filter { authorMatches(name, it.autor()) }
+                    .forEach { add(Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1)) }
+            }.toMutableList()
+            _state.value = State(books = group(recs, null), loading = true)
+            catalog.await()?.filter { authorMatches(name, it.autor()) }
+                ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+            wf.await()?.filter { authorMatches(name, it.author) }?.forEach { r ->
+                recs += Rec(r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO, r.cover, KnihaSeed.of(r), 2)
+            }
+            val i = info.await()
+            _state.value = State(info = i, books = group(recs, i), loading = false)
+        }
+    }
+
+    private fun KnihaDruh.orAudio() = if (this == KnihaDruh.NEZNAMY) KnihaDruh.AUDIO else this
+
+    /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal knihy z Databáze knih má přednost. */
+    private fun group(recs: List<Rec>, info: AutorInfo?): List<AutorKniha> {
+        val groups = mutableListOf<MutableList<Rec>>()
+        recs.sortedBy { it.rank }.forEach { r ->
+            groups.firstOrNull { g -> titleMatches(g.first().title, r.title) }?.add(r) ?: groups.add(mutableListOf(r))
+        }
+        val dk = info?.books.orEmpty()
+        val usedDk = mutableSetOf<Int>()
+        val available = groups.map { g ->
+            val best = g.first()
+            val idx = dk.indexOfFirst { titleMatches(it.title, best.title) }.takeIf { it >= 0 }
+            idx?.let(usedDk::add)
+            val b = idx?.let { dk[it] }
+            AutorKniha(
+                title = b?.title ?: best.title,
+                year = b?.year ?: best.seed.year,
+                cover = b?.cover ?: g.firstNotNullOfOrNull { it.cover },
+                audio = g.count { it.druh != KnihaDruh.DRAMA },
+                drama = g.count { it.druh == KnihaDruh.DRAMA },
+                seed = best.seed.copy(cover = best.seed.cover ?: b?.cover, year = best.seed.year ?: b?.year),
+            )
+        }
+        val missing = dk.filterIndexed { i, _ -> i !in usedDk }.map { b ->
+            AutorKniha(b.title, b.year, b.cover, 0, 0, KnihaSeed(b.title, info?.name, cover = b.cover, year = b.year))
+        }
+        return available + missing
+    }
+
+    private suspend fun <T> safe(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w(e, "[AUTOR] %s", loadedName)
+        null
+    }
+}

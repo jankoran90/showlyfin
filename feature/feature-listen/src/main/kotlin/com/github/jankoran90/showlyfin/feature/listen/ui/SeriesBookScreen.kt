@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +90,8 @@ fun SeriesBookScreen(
     completeness: String? = null,
     /** Pod kapitolami (Slovo 2026-12-14: „Jiné nahrávky“ audioknihy z YouTube). */
     footer: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** FOLIANT F4: Pustit z detailu knihy → jednou rovnou pustit (od rozposlouchané kapitoly) a otevřít přehrávač. */
+    autoPlay: Boolean = false,
     viewModel: SeriesBookViewModel = hiltViewModel(),
 ) {
     BackHandler(onBack = onBack)
@@ -110,6 +113,15 @@ fun SeriesBookScreen(
         years.isEmpty() -> null
         years.size == 1 -> "${years.first()}"
         else -> "${years.first()}–${years.last()}"
+    }
+
+    var autoPlayed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoPlay, chapters.isNotEmpty()) {
+        if (autoPlay && !autoPlayed && chapters.isNotEmpty()) {
+            autoPlayed = true
+            viewModel.playFrom(chapters, viewModel.continueIndex(chapters))
+            onOpenAudioPlayer()
+        }
     }
 
     val listState = rememberLazyListState()

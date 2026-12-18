@@ -77,6 +77,8 @@ fun KnihyScreen(
     onEditBook: (String, String, String?) -> Unit,
     onOpenWork: (SourceSearchResult) -> Unit,
     modifier: Modifier = Modifier,
+    /** FOLIANT F4 / AU1: karta autora → stránka autora; null = jako dřív vybere autora v čipu. */
+    onOpenAuthorPage: ((String) -> Unit)? = null,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
     LifecycleResumeEffect(Unit) {
@@ -188,7 +190,7 @@ fun KnihyScreen(
                 onOpenSeries = { openSeries = it },
                 onOpenWork = onOpenWork,
                 onWorkActions = { actionWork = it },
-                onOpenAuthor = { bar.set(KnihyKeys.AUTOR, it) },
+                onOpenAuthor = { a -> onOpenAuthorPage?.invoke(a) ?: bar.set(KnihyKeys.AUTOR, a) },
             )
             !state.isConfigured && !maty -> CenteredMessage("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
             state.error != null && books.isEmpty() && shownWorks.isEmpty() -> CenteredMessage(state.error)
