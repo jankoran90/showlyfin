@@ -176,6 +176,12 @@ fun KnihyScreen(
     var rowSize by remember { mutableStateOf(LibraryPrefs.rowSize(ctx)) }
     var openSeries by remember { mutableStateOf<BookShelfItem.SeriesGroup?>(null) }
     var actionBook by remember { mutableStateOf<Audiobook?>(null) }
+    var finishedForMaty by remember { mutableStateOf<String?>(null) }
+    // MA2: ťuk s čipem Maty pustí knihu pod jeho účtem; dohranou až po potvrzení.
+    val playForMaty: (String) -> Unit = { id ->
+        if (books.firstOrNull { it.id == id }?.isFinished == true) finishedForMaty = id
+        else playerVm.open(id, fromStart = false, asKid = true)
+    }
     var actionWork by remember { mutableStateOf<KnihyItem.Work?>(null) }
     val notDownloaded = !maty && books.any { it.id !in state.downloadedBookIds }
 
@@ -220,7 +226,7 @@ fun KnihyScreen(
                 state = state,
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
                 // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
-                onOpenBook = if (maty) ({ id -> playerVm.open(id, fromStart = false, asKid = true) }) else onOpenBook,
+                onOpenBook = if (maty) ({ id -> playForMaty(id) }) else onOpenBook,
                 onBookActions = { actionBook = it },
                 onEndListening = { viewModel.resetBookProgress(it) },
                 onOpenSeries = { openSeries = it },
@@ -247,6 +253,18 @@ fun KnihyScreen(
         }
     }
 
+    // Tester 2.0.2 P2: dohraná kniha by se Matymu pustila od začátku a ABS mu smaže stav Dohráno → zeptat se.
+    finishedForMaty?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { finishedForMaty = null },
+            title = { Text("Maty má knihu dohranou") },
+            text = { Text("Pustit ji znovu od začátku? Zmizí mu tím značka Dohráno.") },
+            confirmButton = {
+                TextButton(onClick = { finishedForMaty = null; playerVm.open(id, fromStart = false, asKid = true) }) { Text("Pustit od začátku") }
+            },
+            dismissButton = { TextButton(onClick = { finishedForMaty = null }) { Text("Zrušit") } },
+        )
+    }
     openSeries?.let { group ->
         SeriesVolumesSheet(
             group = group,
@@ -262,7 +280,7 @@ fun KnihyScreen(
             book, state, viewModel, onEditBook, onDismiss = { actionBook = null },
             leadingActions = if (!maty) emptyList() else listOf(
                 ListenEpisodeAction(Icons.Rounded.ChildCare, "Pustit pro Matyho") {
-                    actionBook = null; playerVm.open(book.id, fromStart = false, asKid = true)
+                    actionBook = null; playForMaty(book.id)
                 },
                 ListenEpisodeAction(Icons.Rounded.OpenInNew, "Otevřít detail") { actionBook = null; onOpenBook(book.id) },
             ),
