@@ -60,6 +60,15 @@ class KnihyViewModel @Inject constructor(
     /** Knihy dětských knihoven s průběhem DOSPĚLÉHO — karta knihy / série v nich hledá verze „Moje knihovna“
      *  (tester 2.0.3: Harry Potter je v knihovně děti, Knihy dospělého ho ukazují, karta série ne). */
     val kidsLibrary: StateFlow<List<Audiobook>> = _kidsLibrary.asStateFlow()
+    private var kidsLibraryFor: String? = null
+
+    /** Revize: ViewModel přežije přepnutí profilu (recreate) → dětskou knihovnu načti znovu pro každý profil, jednou. */
+    fun ensureKidsLibrary(profileKey: String?) {
+        if (kidsLibraryFor == profileKey) return
+        kidsLibraryFor = profileKey
+        _kidsLibrary.value = emptyList()
+        loadMaty()
+    }
 
     // Hraje jinde: Maty právě teď poslouchá na svém telefonu (user 18. 12. 19:58).
     private val _matyLiveIds = MutableStateFlow<Set<String>>(emptySet())

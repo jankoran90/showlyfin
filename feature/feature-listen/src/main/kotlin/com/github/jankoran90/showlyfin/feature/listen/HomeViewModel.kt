@@ -452,7 +452,7 @@ class HomeViewModel @Inject constructor(
         val myGeneration = refreshGeneration
         // User (2026-09-29, „zkrať dobu načítání") — cold start: hned poslední známý obsah, čerstvý doběhne.
         val profileUuid = profileRepository.activeProfile.value?.profileUuid
-        val absUser = absPrefs.username
+        val absUser = absPrefs.username + "@" + absPrefs.baseUrl.substringAfter("://").substringBefore('/')
         if (_items.value.isEmpty()) _items.value = HomeSnapshotStore.load(prefs, profileUuid, absUser)
         coroutineScope {
             _isLoading.value = true

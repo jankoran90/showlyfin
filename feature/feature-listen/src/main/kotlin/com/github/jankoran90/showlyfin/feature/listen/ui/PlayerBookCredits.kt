@@ -12,7 +12,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
-import com.github.jankoran90.showlyfin.feature.listen.kit.readersOf
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import com.github.jankoran90.showlyfin.feature.listen.player.PlayerState
 
@@ -33,7 +32,7 @@ internal fun PlayerBookCredits(
         modifier = Modifier.fillMaxWidth(), showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
     )
     CreditsLine(
-        CreditRole.READS, readersOf(state.narrator, state.author), onOpenPerson,
+        CreditRole.READS, splitPeople(state.narrator), onOpenPerson,
         modifier = Modifier.fillMaxWidth(), showLabel = true, textAlign = TextAlign.Center, maxLines = 1,
         style = MaterialTheme.typography.bodySmall,
     )

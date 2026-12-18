@@ -17,8 +17,9 @@ import timber.log.Timber
 internal object HomeSnapshotStore {
     // Dozor 2.0.3 (záměna účtu): snímek je vázaný i na ABS účet — po změně přihlášení se starý (cizí knihy)
     // neukáže ani na okamžik; profil+účet = jiný klíč, starý snímek se prostě nenačte.
+    // Revize: i server (dva servery se stejným jménem) a vždy nový tvar klíče — staré snímky z doby záměny se už nenačtou.
     private fun key(profileUuid: String?, absUser: String?) =
-        "slovo_home_snapshot_${profileUuid ?: "none"}" + (absUser?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { "_$it" } ?: "")
+        "slovo_home_snap2_${profileUuid ?: "none"}_" + (absUser?.trim()?.lowercase() ?: "")
 
     fun save(prefs: SharedPreferences, profileUuid: String?, absUser: String?, items: List<HomeViewModel.ContinueItem>) {
         val arr = JSONArray()

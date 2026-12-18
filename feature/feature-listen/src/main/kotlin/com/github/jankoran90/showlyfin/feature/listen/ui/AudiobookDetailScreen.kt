@@ -39,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
-import com.github.jankoran90.showlyfin.feature.listen.kit.readersOf
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
@@ -178,7 +177,7 @@ private fun DetailContent(
             // FOLIANT C1: autor a čtenář jsou klikací → stránka člověka (dřív jen text „Čte:“).
             SourceHero(coverUrl = book.coverUrl, title = book.title, subtitle = null) {
                 CreditsLine(CreditRole.AUTHOR, splitPeople(book.author), onOpenBrowse, showLabel = false, textAlign = TextAlign.Center)
-                CreditsLine(CreditRole.READS, readersOf(book.narrator, book.author), onOpenBrowse, textAlign = TextAlign.Center)
+                CreditsLine(CreditRole.READS, splitPeople(book.narrator), onOpenBrowse, textAlign = TextAlign.Center)
                 val lines = buildList {
                     // DROPSHIP série: „Série: Správná pětka · 1. díl" (sequence jen v detailu).
                     book.seriesName?.let { s -> add("Série: " + (if (book.seriesSequence != null) s.substringBefore(" #") else s) + book.seriesSequence?.let { " · $it. díl" }.orEmpty()) }

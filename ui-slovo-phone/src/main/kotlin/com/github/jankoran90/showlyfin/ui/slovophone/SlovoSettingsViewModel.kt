@@ -71,9 +71,19 @@ class SlovoSettingsViewModel @Inject constructor(
                 }
                 return@launch
             }
+            // Revize: když první pojistka neměla spojení se serverem profilů (místní pahýl Dětí), rozhodne druhá
+            // až po přihlášení — pak se musí vrátit i místní přihlášení, ne jen vynechat zápis na server.
+            val before = arrayOf(absPrefs.baseUrl, absPrefs.username, absPrefs.password, absPrefs.token)
             absRepo.login(url, username, password)
                 .onSuccess {
-                    persistAbsCredsToProfile()
+                    if (!persistAbsCredsToProfile()) {
+                        absPrefs.baseUrl = before[0]; absPrefs.username = before[1]
+                        absPrefs.password = before[2]; absPrefs.token = before[3]
+                        _account.update {
+                            it.copy(absLoading = false, absError = "Účet $username patří profilu Děti. Přihlas se v profilu Děti.")
+                        }
+                        return@onSuccess
+                    }
                     _account.update {
                         it.copy(absLoading = false, absConfigured = true, absBaseUrl = absRepo.baseUrl)
                     }
@@ -118,7 +128,8 @@ class SlovoSettingsViewModel @Inject constructor(
      * k účtu). Honzovy creds se jim zrcadlí JEN dokud dědí jeho účet (stará instalace bez vlastního).
      * Token přiložíme, ať se nová instance nemusí re-loginovat; heslo drží re-login na 401 po expiraci.
      */
-    private suspend fun persistAbsCredsToProfile() {
+    /** False = odmítnuto (účet Dětí v dospělém profilu) → volající vrátí místní přihlášení. */
+    private suspend fun persistAbsCredsToProfile(): Boolean {
         val creds = AbsCreds(
             url = absPrefs.baseUrl,
             username = absPrefs.username,
@@ -128,13 +139,13 @@ class SlovoSettingsViewModel @Inject constructor(
         val active = profileRepository.activeProfile.value
         if (active == null) {
             Timber.w("[SLOVO] persistAbsCreds: žádný aktivní profil — creds jen v prefs (bez cross-device)")
-            return
+            return true
         }
         val previousUser = ProfileConfig.fromJson(active.configJson).credentials.abs?.username
         // Druhá pojistka (první je v [absLogin] před přihlášením): účet Dětí se do dospělého profilu nezapíše.
         if (isKidsAccountForAdult(creds.username)) {
             Timber.w("[SLOVO] persistAbsCreds: účet Dětí %s se do dospělého profilu nezapisuje", creds.username)
-            return
+            return false
         }
         profileRepository.updateConfig(active.id) { c -> c.copy(credentials = c.credentials.copy(abs = creds)) }
         if (active.isDefault) {
@@ -145,6 +156,7 @@ class SlovoSettingsViewModel @Inject constructor(
                 }
             }
         }
+        return true
     }
 
     /**
@@ -161,11 +173,13 @@ class SlovoSettingsViewModel @Inject constructor(
         var kidsUser: String? = null
         runCatching {
             profileRepository.updateConfigIfChanged(kids.id) { c -> kidsUser = c.credentials.abs?.username; c }
-        }.onFailure { Timber.w(it, "[SLOVO] účet Dětí ze serveru nezjištěn") }
-        val kidsOwnUser = kidsUser
-            ?: profileRepository.getAll().firstOrNull { it.id == kids.id }
-                ?.let { ProfileConfig.fromJson(it.configJson).credentials.abs?.username }
-            ?: return false
+        }.onFailure {
+            Timber.w(it, "[SLOVO] účet Dětí ze serveru nezjištěn")
+            kidsUser = profileRepository.getAll().firstOrNull { p -> p.id == kids.id }
+                ?.let { p -> ProfileConfig.fromJson(p.configJson).credentials.abs?.username }
+        }
+        // Transformace vidí config po stažení ze serveru (bez spojení místní kopii) — null = Děti účet nemají.
+        val kidsOwnUser = kidsUser ?: return false
         val previousUser = ProfileConfig.fromJson(active.configJson).credentials.abs?.username
         return kidsOwnUser.equals(username, ignoreCase = true) && !kidsOwnUser.equals(previousUser, ignoreCase = true)
     }

@@ -279,7 +279,7 @@ internal fun SlovoDetail(
     val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
         if (audioOnly) null else androidx.hilt.navigation.compose.hiltViewModel()
     val kidsLibrary = knihyVm?.kidsLibrary?.collectAsStateWithLifecycle()?.value.orEmpty()
-    androidx.compose.runtime.LaunchedEffect(knihyVm) { if (knihyVm != null && knihyVm.kidsLibrary.value.isEmpty()) knihyVm.loadMaty() }
+    androidx.compose.runtime.LaunchedEffect(knihyVm, activeProfile?.profileUuid) { knihyVm?.ensureKidsLibrary(activeProfile?.profileUuid) }
     val library = androidx.compose.runtime.remember(listenBooks, kidsLibrary) {
         if (kidsLibrary.isEmpty()) listenBooks else (listenBooks + kidsLibrary).distinctBy { it.id }
     }
