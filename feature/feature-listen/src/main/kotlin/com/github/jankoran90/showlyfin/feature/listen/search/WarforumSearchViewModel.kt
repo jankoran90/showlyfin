@@ -69,7 +69,8 @@ class WarforumSearchViewModel @Inject constructor(
             var misses = 0
             while (true) {
                 val st = repo.status(rec.id, start)
-                start = false
+                // start platí, dokud server požadavek opravdu nepřijal (revize P2: výpadek prvního dotazu)
+                start = st == null || st.state == "nic"
                 if (st == null) {
                     if (++misses >= 5) { _prep.value = Prep(rec, error = "Server neodpovídá."); return@launch }
                 } else {
@@ -101,8 +102,17 @@ class WarforumSearchViewModel @Inject constructor(
     fun addToLibrary(rec: WfRecording, library: AbsLibrary) {
         viewModelScope.launch {
             val ok = repo.addToLibrary(rec.id, library.id, profileRepository.activeProfile.value?.profileUuid)
-            _message.value = if (ok) "„${rec.title}“ se stahuje do knihovny ${library.name}, objeví se za pár minut."
-            else "Přidání do knihovny se nepodařilo."
+            if (!ok) { _message.value = "Přidání do knihovny se nepodařilo."; return@launch }
+            _message.value = "„${rec.title}“ se stahuje do knihovny ${library.name}, objeví se za pár minut."
+            // Server ukládá na pozadí → sleduj výsledek a ohlas konec i chybu (revize P2).
+            repeat(600) {
+                delay(3000)
+                val st = repo.status(rec.id, start = false) ?: return@repeat
+                when (st.libraryState) {
+                    "hotovo" -> { _message.value = "„${rec.title}“ je v knihovně ${library.name}."; return@launch }
+                    "chyba" -> { _message.value = "„${rec.title}“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}"; return@launch }
+                }
+            }
         }
     }
 
