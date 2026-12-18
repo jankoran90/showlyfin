@@ -67,6 +67,20 @@ class DirectResumeStore @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
 
+    /**
+     * Prohlídka přehrávače 2026-12-18 (P0): zápisy pozic dřív běžely v nezávislých korutinách → starší upsert
+     * mohl doběhnout po novějším (nebo po smazání / dohrání) a přepsat ho, a nový dirty zápis během syncu
+     * potvrdilo `clearDirty` spolu s odeslanými. Teď jeden sériový zapisovač ve frontě pořadí volání a pod
+     * [syncMutex] (Mutex je férový → pořadí zůstane), takže během syncu žádný nový dirty řádek nevznikne.
+     * Paměť [_marks] se mění hned (UI), Room až v pořadí.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+
+    private fun write(block: suspend () -> Unit) {
+        scope.launch(writer) { syncMutex.withLock { runCatching { block() }.onFailure { Timber.w(it, "[SUBSTRATE] zápis pozice selhal") } } }
+    }
+
     private val _marks = MutableStateFlow<Map<String, Mark>>(emptyMap())
     /** mediaId → [Mark]; reaktivní (seznamy ukáží progres/„Pokračovat" bez pollingu). */
     val marks: StateFlow<Map<String, Mark>> = _marks.asStateFlow()
@@ -108,7 +122,7 @@ class DirectResumeStore @Inject constructor(
     fun save(mediaId: String, posMs: Long, durMs: Long) {
         val mark = remember(mediaId, posMs, durMs) ?: return
         val key = activeKey() ?: return
-        scope.launch { dao.upsert(entity(key, mediaId, mark)) }
+        write { dao.upsert(entity(key, mediaId, mark)) }
     }
 
     /** Pozice do paměti ([marks]); null = beze změny / pod prahem (nic nezapisovat). */
@@ -133,10 +147,13 @@ class DirectResumeStore @Inject constructor(
     )
 
     fun clear(mediaId: String) {
-        if (mediaId.isBlank() || !_marks.value.containsKey(mediaId)) return
+        if (mediaId.isBlank()) return
+        // Prohlídka (P3): hned po startu / přepnutí profilu ještě [_marks] z Room nedorazily → dřív se smazání
+        // tiše přeskočilo a „Ukončit poslech“ se neprojevil. Smaž v Room vždy (neexistující řádek = nic).
         _marks.update { it - mediaId }
         val key = activeKey() ?: return
-        scope.launch { dao.markDeleted(key, mediaId, System.currentTimeMillis()) }
+        val now = System.currentTimeMillis()
+        write { dao.markDeleted(key, mediaId, now) }
     }
 
     /**
@@ -152,7 +169,7 @@ class DirectResumeStore @Inject constructor(
         val now = System.currentTimeMillis()
         _marks.update { it + (mediaId to Mark(durMs, durMs, now)) }
         val key = activeKey() ?: return
-        scope.launch {
+        write {
             dao.upsert(
                 PlaybackStateEntity(
                     profileKey = key, mediaKey = mediaId, posMs = durMs, durMs = durMs,
@@ -186,10 +203,11 @@ class DirectResumeStore @Inject constructor(
         val cookie = cookie()
         val ok = withTimeoutOrNull(timeoutMs) {
             syncMutex.withLock {
+                // Prohlídka: chyba serveru výjimku nehází → úspěch jen při true ze [SyncEngine.sync].
                 runCatching { syncEngine.sync(DOMAIN, syncableDao, k, base, cookie) }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .onFailure { Timber.w(it, "[SPOJKA] sync pozic selhal") }
-                    .isSuccess
+                    .getOrDefault(false)
             }
         }
         if (ok == null) Timber.w("[SPOJKA] sync pozic nestihl %d ms", timeoutMs)
@@ -206,8 +224,13 @@ class DirectResumeStore @Inject constructor(
         // syncu a vrátit starou pozici jako dirty / přepsat čerstvě staženou).
         val mark = remember(mediaId, posMs, durMs) ?: _marks.value[mediaId] ?: return
         val key = activeKey() ?: return
-        runCatching { dao.upsert(entity(key, mediaId, mark)) }
-            .onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+        // Prohlídka: přes sériový zapisovač — dřív zařazený starší zápis nesmí doběhnout až po tomhle.
+        kotlinx.coroutines.withContext(writer) {
+            syncMutex.withLock {
+                runCatching { dao.upsert(entity(key, mediaId, mark)) }
+                    .onFailure { Timber.w(it, "[SPOJKA] zápis pozice před předáním selhal") }
+            }
+        }
     }
 
     /**

@@ -19,6 +19,8 @@ class SeriesQueueBuilder @Inject constructor(
     private val connection: AudiobookPlayerConnection,
 ) {
     suspend fun enqueueRestOfSeries(sourceType: String, sourceRef: String, current: SourceEpisode, toQueued: (SourceEpisode) -> QueuedEpisode) {
+        // Prohlídka (P2): profil, pro který se řada načítá — po přepnutí profilu do jeho fronty nic nezapisovat.
+        val profileAtStart = connection.queueProfileUuid
         val source = sourcesRepo.sources.value.firstOrNull { it.type == sourceType && it.ref == sourceRef } ?: return
         val slug = SeriesResolver.seriesSlug(rules, source.key, source.title, current.title, current.seriesTitle) ?: return
         val members = runCatching { sourcesRepo.loadEpisodes(source, limit = if (source.type == "rss") 1000 else 500) }
@@ -36,7 +38,7 @@ class SeriesQueueBuilder @Inject constructor(
         if (rest.isEmpty()) return
         // Během načítání se mohl přepnout profil / spustit jiný díl → do cizí fronty nic nezapisuj (Codex P1).
         val currentKey = current.resumeKey ?: current.id
-        if (connection.state.value.currentEpisodeId != currentKey) return
+        if (connection.state.value.currentEpisodeId != currentKey || connection.queueProfileUuid != profileAtStart) return
         val restKeys = rest.mapTo(HashSet()) { it.episodeId }
         val q = connection.queue.value.filterNot { it.episodeId in restKeys }
         val curIdx = q.indexOfFirst { it.episodeId == currentKey }

@@ -125,8 +125,11 @@ class AudiobookPlayerConnection @Inject constructor(
                 if (queueProfileUuid != null && queueProfileUuid != uuid) {
                     stopPlaybackForProfileSwitch()
                 }
+                // Prohlídka (P2): opětovné zveřejnění TÉHOŽ profilu (PIN, úprava) frontu nepřenačítá — s vypnutým
+                // „Pamatovat frontu“ by z úložiště přišla prázdná a fronta by za běhu zmizela.
+                val sameProfile = queueProfileUuid == uuid
                 queueProfileUuid = uuid
-                _queue.value = loadPersistedQueue(prefs, uuid, profile.isDefault)
+                if (!sameProfile) _queue.value = loadPersistedQueue(prefs, uuid, profile.isDefault)
             }
         }
     }
@@ -135,6 +138,8 @@ class AudiobookPlayerConnection @Inject constructor(
      * profilu a zůstává netknutá — na rozdíl od [clearAll], což je uživatelská akce „vyprázdnit"). */
     private fun stopPlaybackForProfileSwitch() {
         cancelSleepTimers()
+        startGen++
+        ownedMediaIds = emptySet()
         episodeStartJob?.cancel() // rozběhnutý start ABS epizody starého profilu nesmí doběhnout (Codex sweep)
         withController { c -> c.stop(); c.clearMediaItems() }
         currentEpisode = null
@@ -158,6 +163,27 @@ class AudiobookPlayerConnection @Inject constructor(
     // velkým písmem + kapitolu zvlášť, kdežto lišta systému ukáže kapitolu (dřív se duplikoval titul).
     private var bookTitle: String = ""
     private var bookAuthor: String? = null
+
+    /**
+     * Prohlídka přehrávače 2026-12-18 (P0): mediaId položek, které spustila appka ([playBook]/[playDirect]).
+     * Převezme-li přehrávání jiná cesta (Android Auto přes `onSetMediaItems` ve službě), hraje položka mimo
+     * tuhle sadu a [currentEpisode]/[PlayerState.currentItemId] patří STARÉ položce → zápis pozice by přepsal
+     * starý díl pozicí nového. [pushState] to pozná a starou identitu zahodí (pozici nové ukládá služba).
+     */
+    private var ownedMediaIds: Set<String> = emptySet()
+
+    /**
+     * Prohlídka přehrávače 2026-12-18 (P1): generace startu. Každý start, vymazání i přepnutí profilu ji zvýší;
+     * pozdní síťový start (ABS díl z fronty, pokračování pořadu) přehraje jen tehdy, když se mezitím nic jiného
+     * nespustilo — jinak by přebil volbu usera nebo zapsal díl do fronty jiného profilu.
+     */
+    private var startGen = 0
+
+    /**
+     * Prohlídka přehrávače 2026-12-18 (P0): false = kniha hraje pod Matyho ABS účtem (asKid) → nezapisovat
+     * lokální průběh stažené knihy (index stažených patří účtu dospělého, odeslal by se mu).
+     */
+    private var localBookProgress = true
 
     /** Sleep „do konce kapitoly/epizody": cílový čas kapitoly (book ms) nebo -1 = do konce epizody. */
     private var sleepEndChapterMs: Long? = null
@@ -212,6 +238,7 @@ class AudiobookPlayerConnection @Inject constructor(
 
     private fun pushState() {
         val c = controller ?: return
+        dropForeignItem(c)
         val pos = bookPosMs(c)
         val posSec = pos / 1000.0
         val currentChapter = _chapters.value.firstOrNull { posSec >= it.startSec && posSec < it.endSec }
@@ -285,6 +312,11 @@ class AudiobookPlayerConnection @Inject constructor(
         listenStats.tick(listenItemNow(), c.isPlaying, c.playbackParameters.speed)
         forumAutoSave.tick(currentEpisode?.episodeId, c.isPlaying)
 
+        // Prohlídka (P1): aktivní profil se už přepnul, ale zastavení přehrávání ještě nedoběhlo → pozice
+        // patří starému posluchači a nesmí se zapsat novému profilu.
+        val activeUuid = profileRepository.activeProfile.value?.profileUuid?.takeIf { it.isNotBlank() }
+        if (queueProfileUuid != null && activeUuid != null && activeUuid != queueProfileUuid) return
+
         // L2b: periodicky ulož pozici DIRECT epizody (RSS/YT) do lokálního resume storu (ekvivalent
         // serverového ABS progresu). Throttle ~4 s, ať netlučeme do SharedPreferences každých 500 ms.
         val ep = currentEpisode
@@ -312,7 +344,7 @@ class AudiobookPlayerConnection @Inject constructor(
             // Codex sweep 2026-10-12: po dohrání (STATE_ENDED) a ve stojící pauze NEzapisuj — dřív
             // periodický zápis `isFinished = false` přepsal dokončení z [onPlaybackEnded].
             val itemId = _state.value.currentItemId
-            if (!itemId.isNullOrBlank() && c.playbackState != Player.STATE_ENDED &&
+            if (localBookProgress && !itemId.isNullOrBlank() && c.playbackState != Player.STATE_ENDED &&
                 (c.isPlaying || pos != lastDirectSavedPos)
             ) {
                 val now = System.currentTimeMillis()
@@ -325,6 +357,22 @@ class AudiobookPlayerConnection @Inject constructor(
         }
     }
 
+    /** Viz [ownedMediaIds]: hraje-li cizí položka, stará identita (díl, kniha, kapitoly, časovač konce) se zahodí. */
+    private fun dropForeignItem(c: MediaController) {
+        val playing = c.currentMediaItem?.mediaId ?: return
+        if (ownedMediaIds.isEmpty() || playing in ownedMediaIds) return
+        Timber.i("[Listen] přehrávání převzala jiná cesta ($playing) — stará položka se už nezapisuje")
+        ownedMediaIds = emptySet()
+        currentEpisode = null
+        localBookProgress = false
+        sleepEndChapterMs = null
+        sleepEndOfEpisode = false
+        _chapters.value = emptyList()
+        bookTitle = ""
+        bookAuthor = null
+        _state.update { it.copy(currentItemId = null, currentEpisodeId = null, isPodcastEpisode = false, sleepAtEnd = false) }
+    }
+
     private fun sessionId(extras: Bundle?): String? = extras?.getString(AudiobookPlayerService.KEY_SESSION_ID)
 
     fun playBook(
@@ -335,8 +383,15 @@ class AudiobookPlayerConnection @Inject constructor(
         itemId: String? = null,
         /** false = jen připravit (klep na miniplayer ve frontě), nepřehrávat. */
         play: Boolean = true,
+        /** false = kniha pod jiným ABS účtem (Maty) → bez lokálního průběhu stažené knihy (viz [localBookProgress]). */
+        localProgress: Boolean = true,
     ) {
+        startGen++
         currentEpisode = episode
+        localBookProgress = localProgress
+        ownedMediaIds = pb.tracks.mapTo(HashSet()) { "${pb.sessionId}_${it.index}" }
+        // Časovač „do konce kapitoly / epizody“ patří odcházející položce (prohlídka P1).
+        clearEndTimers()
         // Podcast epizoda zůstává ve frontě (highlight „hraje") — manuální přeskok ji NEodebírá,
         // odejde až přirozeným dohráním. Když ve frontě ještě není (spuštěná z detailu), přidej ji nahoru.
         if (episode != null) queueOrRefresh(episode)
@@ -429,8 +484,12 @@ class AudiobookPlayerConnection @Inject constructor(
         // LEVER (SHW-61): RSS/YT epizoda smí žít ve frontě (auto-advance) — když [episode] != null,
         // sledujeme ji jako aktuální a zařadíme do fronty (jako playBook u ABS). Bez [episode] = staré
         // chování (jednorázové přehrání bez fronty/auto-advance).
+        startGen++
         currentEpisode = episode
         advancing = false
+        localBookProgress = true
+        ownedMediaIds = setOf(mediaId)
+        clearEndTimers()
         if (episode != null) queueOrRefresh(episode)
         _chapters.value = emptyList()
         bookTitle = title
@@ -501,6 +560,9 @@ class AudiobookPlayerConnection @Inject constructor(
     private fun saveOutgoingDirectResume(c: MediaController, outExtras: Bundle?, incomingMediaId: String? = null) {
         val mediaId = c.currentMediaItem?.mediaId
         if (mediaId.isNullOrBlank()) return
+        // Prohlídka (P2): offline kniha (prázdná session → mediaId „_<stopa>“) není díl — nesmyslný záznam
+        // sdílený všemi offline knihami by se synchronizoval; její průběh drží index stažených.
+        if (mediaId.startsWith("_")) return
         // 2026-09-29: znovuspuštění TÉŽE epizody (pozastavené audio → mezitím video dál) — neukládej
         // starou audio pozici přes čerstvou sdílenou (start se už spočetl z ní).
         if (mediaId == incomingMediaId) return
@@ -540,6 +602,9 @@ class AudiobookPlayerConnection @Inject constructor(
     private fun catchUpToSharedPosition(c: MediaController) {
         val key = currentEpisode?.takeIf { it.direct != null }?.episodeId?.takeIf { it.isNotBlank() } ?: return
         val shared = resumeStore.get(key)?.takeUnless { it.isFinished }?.posMs ?: return
+        // Prohlídka (P1): vlastní zápis tohohle přehrávače (až 4 s starý, při 2× rychlosti 8 s audia) není
+        // „pozice odjinud“ — skok zpět na něj po pauze+play by vrátil poslech o kus zpátky.
+        if (shared == lastDirectSavedPos) return
         if (kotlin.math.abs(shared - c.currentPosition) > 3_000L) {
             c.seekTo(shared)
             lastDirectSavedPos = shared
@@ -605,6 +670,14 @@ class AudiobookPlayerConnection @Inject constructor(
     }
 
     /** Revize F4: vyprázdnění přehrávače / přepnutí profilu ruší i spánek (jinak by uspal novou položku). */
+    /** Časovač „do konce kapitoly / epizody“ zruší při spuštění jiné položky (prohlídka P1); minutový běží dál. */
+    private fun clearEndTimers() {
+        if (sleepEndChapterMs == null && !sleepEndOfEpisode) return
+        sleepEndChapterMs = null
+        sleepEndOfEpisode = false
+        _state.update { it.copy(sleepAtEnd = false) }
+    }
+
     private fun cancelSleepTimers() {
         sleepEndChapterMs = null
         sleepEndOfEpisode = false
@@ -644,6 +717,9 @@ class AudiobookPlayerConnection @Inject constructor(
     /** Vymaže CELOU frontu včetně aktuálně přehrávaného → přehrávač zůstane prázdný (neaktivní). */
     fun clearAll() {
         cancelSleepTimers()
+        startGen++
+        ownedMediaIds = emptySet()
+        episodeStartJob?.cancel() // prohlídka (P1): rozběhnutý start dílu by po vymazání frontu znovu naplnil
         withController { c ->
             c.stop()
             c.clearMediaItems()
@@ -690,6 +766,7 @@ class AudiobookPlayerConnection @Inject constructor(
             )
             return
         }
+        val gen = ++startGen
         episodeStartJob = scope.launch {
             runCatching {
                 // Stažená ABS epizoda hraje z lokálního souboru i z fronty / auto-advance (dřív jen
@@ -706,7 +783,7 @@ class AudiobookPlayerConnection @Inject constructor(
             }
                 // isActive: vnitřní runCatching mohl spolknout zrušení a spadnout do offline větve.
                 .onSuccess { pb ->
-                    if (isActive) playBook(pb, fromStart = false, startOverrideSec = startOverrideMs?.let { it / 1000.0 }, episode = episode, itemId = episode.itemId, play = play)
+                    if (isActive && gen == startGen) playBook(pb, fromStart = false, startOverrideSec = startOverrideMs?.let { it / 1000.0 }, episode = episode, itemId = episode.itemId, play = play)
                 }
                 .onFailure { Timber.w(it, "[Listen] přehrání epizody z fronty selhalo") }
         }
@@ -752,6 +829,8 @@ class AudiobookPlayerConnection @Inject constructor(
      */
     private fun onPlaybackEnded() {
         if (advancing) return
+        // Prohlídka (P2): user už mezitím zvolil jiný díl a jeho síťový start běží → dohrání starého ho nepřebije.
+        if (episodeStartJob?.isActive == true) return
         listenItemNow()?.let(listenStats::markFinished)
         val ended = currentEpisode
         if (ended == null) {
@@ -761,7 +840,8 @@ class AudiobookPlayerConnection @Inject constructor(
             val itemId = _state.value.currentItemId
             val extras = controller?.currentMediaItem?.mediaMetadata?.extras
             // I při serverové session (viz [pushState]) — výpadek sítě by jinak dohrání ztratil.
-            if (!itemId.isNullOrBlank()) {
+            // Matyho účet (asKid) ne — lokální index patří dospělému (prohlídka P0).
+            if (localBookProgress && !itemId.isNullOrBlank()) {
                 val durSec = extras?.getDouble(AudiobookPlayerService.KEY_DURATION_SEC) ?: 0.0
                 audiobookDownloads.updateLocalProgress(itemId, durSec, isFinished = true)
             }
@@ -810,13 +890,15 @@ class AudiobookPlayerConnection @Inject constructor(
         // Fronta prázdná → volitelně pokračuj další nepřehranou epizodou téhož podcastu (jen ABS;
         // RSS/YT nemá serverový seznam navazujících epizod).
         if (ended.direct == null && prefs.continuePodcastAfterQueue) {
+            val gen = ++startGen
             scope.launch {
                 val detail = runCatching { repo.getPodcastDetail(ended.itemId) }.getOrNull()
                 val nextEp = detail?.episodes?.firstOrNull { !it.isFinished && it.id != ended.episodeId }
                 if (nextEp != null) {
                     val q = QueuedEpisode(nextEp.itemId, nextEp.id, nextEp.title, ended.coverUrl, nextEp.guest, nextEp.description, detail.podcast.title)
                     runCatching { repo.startEpisodePlayback(nextEp.itemId, nextEp.id) }
-                        .onSuccess { pb -> playBook(pb, fromStart = false, episode = q, itemId = nextEp.itemId) }
+                        // Prohlídka (P1): mezitím jiný start / profil / vymazání → nepřebíjet.
+                        .onSuccess { pb -> if (gen == startGen) playBook(pb, fromStart = false, episode = q, itemId = nextEp.itemId) }
                         .onFailure { Timber.w(it, "[Listen] pokračování podcastu selhalo") }
                 }
                 advancing = false

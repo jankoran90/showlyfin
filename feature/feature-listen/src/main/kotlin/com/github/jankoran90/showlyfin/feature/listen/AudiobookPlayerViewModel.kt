@@ -282,7 +282,7 @@ class AudiobookPlayerViewModel @Inject constructor(
                     val ep = if (episodeId != null) {
                         QueuedEpisode(itemId, episodeId, pb.title, pb.coverUrl)
                     } else null
-                    connection.playBook(pb, fromStart, startSec, ep, itemId)
+                    connection.playBook(pb, fromStart, startSec, ep, itemId, localProgress = kidPb == null)
                 }
                 .onFailure {
                     Timber.w(it, "[Listen] startPlayback selhal")

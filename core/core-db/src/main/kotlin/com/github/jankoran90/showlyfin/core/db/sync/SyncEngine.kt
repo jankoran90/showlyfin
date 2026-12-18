@@ -28,6 +28,8 @@ class SyncEngine @Inject constructor(
      * @param dao adaptér domény nad jejím Room DAO
      * @param profileKey per-profil klíč (= profileUuid)
      * @param baseUrl / [cookie] serverové přístupy (stejné jako full-blob volání; prázdné = jen lokál)
+     * @return true = push i pull se serverem proběhly (prohlídka Slova 2026-12-18: volající, který čeká na
+     *   čerstvá data — předání Slovo × Filmy — musí poznat selhání serveru, které výjimku nehází).
      */
     suspend fun sync(
         domain: String,
@@ -35,8 +37,8 @@ class SyncEngine @Inject constructor(
         profileKey: String,
         baseUrl: String,
         cookie: String,
-    ) {
-        if (profileKey.isBlank() || baseUrl.isBlank()) return  // nepřihlášeno / žádný profil → jen lokál
+    ): Boolean {
+        if (profileKey.isBlank() || baseUrl.isBlank()) return false  // nepřihlášeno / žádný profil → jen lokál
 
         // ── 1) PUSH dirty ───────────────────────────────────────────────────────
         val dirty = dao.dirtyRows(profileKey)
@@ -48,13 +50,13 @@ class SyncEngine @Inject constructor(
                 Timber.i("[SUBSTRATE] %s push: %d řádků → verze %d", domain, resp.applied, resp.version)
             } else {
                 Timber.w("[SUBSTRATE] %s push selhal (offline?) — dirty zůstává", domain)
-                return  // nepokračuj na pull, ať se dirty nepřepíše serverem před úspěšným pushem
+                return false  // nepokračuj na pull, ať se dirty nepřepíše serverem před úspěšným pushem
             }
         }
 
         // ── 2) PULL since=lastPullVersion ───────────────────────────────────────
         val since = syncMetaDao.lastPullVersion(profileKey, domain) ?: 0L
-        val delta = uploaderDs.getProfileDelta(baseUrl, cookie, profileKey, domain, since) ?: return
+        val delta = uploaderDs.getProfileDelta(baseUrl, cookie, profileKey, domain, since) ?: return false
         if (delta.rows.isNotEmpty()) {
             dao.applyServerRows(profileKey, delta.rows)
             Timber.i("[SUBSTRATE] %s pull since=%d: %d řádků → verze %d", domain, since, delta.rows.size, delta.version)
@@ -62,5 +64,6 @@ class SyncEngine @Inject constructor(
         if (delta.version != since) {
             syncMetaDao.upsert(SyncMetaEntity(profileKey, domain, delta.version))
         }
+        return true
     }
 }
