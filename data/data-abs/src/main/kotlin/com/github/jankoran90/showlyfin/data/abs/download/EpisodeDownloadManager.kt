@@ -114,7 +114,8 @@ class EpisodeDownloadManager @Inject constructor(
                     // Prohlídka Slova 19. 12.: zrušeno (Zrušit / Smazat) → stav nastavil ten, kdo rušil; nepřepsat
                     // na „Selhalo“ a nesmazat `.tmp` znovu zařazené úlohy téže epizody.
                     if (e is CancellationException || !isActive) {
-                        if (jobs[id] === me) tempFile(id).delete()
+                        // cancel() úlohu z [jobs] už odebral → uklidit, pokud tam není NOVÁ úloha.
+                        if (jobs[id].let { it == null || it === me }) tempFile(id).delete()
                         return@onFailure
                     }
                     Timber.w(e, "[ABS] stažení epizody '%s' selhalo", episode.title)

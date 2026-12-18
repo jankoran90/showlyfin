@@ -156,7 +156,8 @@ class AudiobookDownloadManager @Inject constructor(
                     // Zrušeno (Zrušit / Smazat) → stav už nastavil ten, kdo rušil; nepřepsat ho na „Selhalo“
                     // a nesmazat složku, do které mezitím stahuje znovu zařazená úloha téhož titulu.
                     if (e is CancellationException || !isActive) {
-                        if (jobs[itemId] === me) itemDir(itemId).deleteRecursively()
+                        // cancel() úlohu z [jobs] už odebral → uklidit, pokud tam není NOVÁ úloha.
+                        if (jobs[itemId].let { it == null || it === me }) itemDir(itemId).deleteRecursively()
                         return@onFailure
                     }
                     itemDir(itemId).deleteRecursively()
