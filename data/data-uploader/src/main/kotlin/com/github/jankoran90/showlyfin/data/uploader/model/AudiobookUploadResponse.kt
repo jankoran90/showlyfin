@@ -27,6 +27,8 @@ data class AudiobookMatchResponse(
     @SerializedName("title") val title: String? = null,
     @SerializedName("authors") val authors: List<String>? = null,
     @SerializedName("description") val description: String? = null,
+    // Server (19. 12.): matched=true jen když se údaje i obal v ABS opravdu uložily; při chybě uložení přijde text.
+    @SerializedName("error") val error: String? = null,
 )
 
 data class AudiobookUploadDetected(

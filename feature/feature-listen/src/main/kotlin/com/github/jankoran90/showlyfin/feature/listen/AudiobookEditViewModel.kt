@@ -81,7 +81,8 @@ class AudiobookEditViewModel @Inject constructor(
                             )
                         }
                     } else {
-                        _state.update { it.copy(isWorking = false, message = "Audiolibrix knihu nenašel") }
+                        val msg = if (r.error.isNullOrBlank()) "Audiolibrix knihu nenašel" else "Dohledání se nepovedlo uložit: ${r.error}"
+                        _state.update { it.copy(isWorking = false, message = msg) }
                     }
                 }
                 .onFailure { e -> Timber.w(e, "[DROPSHIP] match"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
