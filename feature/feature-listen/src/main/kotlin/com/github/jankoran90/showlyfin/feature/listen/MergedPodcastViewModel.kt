@@ -87,6 +87,7 @@ class MergedPodcastViewModel @Inject constructor(
 
     private var loadedFor: String? = null
     private var loadedProfile: String? = null
+    private var loadGen = 0
 
     init {
         // Revize prohlídky (Codex P1): změna profilu nebo dětského schválení → otevřený sloučený pořad se načte znovu.
@@ -104,14 +105,16 @@ class MergedPodcastViewModel @Inject constructor(
 
     /** Načti sloučený pohled propojené skupiny [groupId]. */
     fun load(groupId: String) {
-        val profile = profileRepository.activeProfile.value
+        // Revize (Codex P1): profil a config atomicky z jedné dvojice; každé načtení má vlastní generaci.
+        val (profile, cfg) = profileRepository.activeProfileWithConfig.value
         val profileKey = profile?.profileUuid
         if (loadedFor == groupId && loadedProfile == profileKey && _state.value.episodes.isNotEmpty()) return
         // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly jiné skupiny (i jiného profilu) neukazovat, pozdní odpověď zahodit.
         if (loadedFor != groupId || loadedProfile != profileKey) _state.update { it.copy(episodes = emptyList()) }
         loadedFor = groupId
         loadedProfile = profileKey
-        fun stale() = loadedFor != groupId || loadedProfile != profileKey
+        val myGen = ++loadGen
+        fun stale() = myGen != loadGen
         val group = linkStore.links.value.firstOrNull { it.id == groupId }
         if (group == null) {
             _state.update { it.copy(isLoading = false, error = "Propojení už neexistuje.") }
@@ -119,7 +122,7 @@ class MergedPodcastViewModel @Inject constructor(
         }
         // Prohlídka P1: dítě (i neověřený profil) vidí jen díly zdrojů, které rodič schválil celé — dřív stačil
         // jeden schválený zdroj a dítě pustilo i díly neschváleného kanálu propojeného s ním.
-        val kidsKeys = profileRepository.activeConfig.value.visibleForKidsSourceKeys
+        val kidsKeys = cfg.visibleForKidsSourceKeys
         members = group.members.mapNotNull { mk -> repo.sources.value.firstOrNull { linkStore.key(it) == mk } }
             .filter { profile?.isAdmin == true || linkStore.key(it) in kidsKeys }
         val title = group.title ?: members.firstOrNull()?.title.orEmpty()
