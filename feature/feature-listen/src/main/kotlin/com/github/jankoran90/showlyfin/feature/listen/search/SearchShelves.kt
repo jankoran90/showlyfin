@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -23,6 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.github.jankoran90.showlyfin.core.ui.CoverCard
@@ -32,6 +39,8 @@ import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceEpisode
 import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
+import com.github.jankoran90.showlyfin.feature.listen.ui.ListenEpisodeAction
+import com.github.jankoran90.showlyfin.feature.listen.ui.ListenEpisodeActionSheet
 import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
 
 /**
@@ -112,17 +121,41 @@ internal fun SourceShelf(sources: List<PodcastSource>, onOpen: (PodcastSource) -
     )
 }
 
-/** Epizody v polici: ťuk = poslech, dlouhý stisk = celá skupina (akce Video, fronta, stažení). */
+/**
+ * Epizody v polici: ťuk = nabídka dílu (Přehrát / Na konec fronty / Stáhnout), nikdy rovnou poslech
+ * (pravidlo „ťuk otevře kartu“, tester 2.0.7); dlouhý stisk = celá skupina (akce Video, fronta, stažení).
+ */
 @Composable
-internal fun EpisodeShelf(episodes: List<SourceEpisode>, onPlay: (SourceEpisode) -> Unit, onMore: () -> Unit) =
+internal fun EpisodeShelf(
+    episodes: List<SourceEpisode>,
+    onPlay: (SourceEpisode) -> Unit,
+    onEnqueue: (SourceEpisode) -> Unit,
+    onDownload: (SourceEpisode) -> Unit,
+    onMore: () -> Unit,
+) {
+    var sheetFor by remember { mutableStateOf<SourceEpisode?>(null) }
     Shelf(episodes, { "e" + (it.resumeKey ?: it.id) }) { ep ->
         CoverCard(
             title = ep.title,
             subtitle = listOfNotNull(ep.subtitle, episodeLength(ep.durationSec)).joinToString(" · ").ifBlank { null },
-            imageUrl = ep.imageUrl, onClick = { onPlay(ep) }, onLongClick = onMore,
+            imageUrl = ep.imageUrl, onClick = { sheetFor = ep }, onLongClick = onMore,
             modifier = Modifier.width(CoverSize.card),
         )
     }
+    sheetFor?.let { ep ->
+        ListenEpisodeActionSheet(
+            title = ep.title,
+            infoLine = listOfNotNull(ep.subtitle, episodeLength(ep.durationSec)).joinToString(" · ").ifBlank { null },
+            actions = listOf(
+                ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát") { onPlay(ep) },
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Na konec fronty") { onEnqueue(ep) },
+                ListenEpisodeAction(Icons.Rounded.Download, "Stáhnout do telefonu") { onDownload(ep) },
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.LibraryBooks, "Všechny nalezené díly") { onMore() },
+            ),
+            onDismiss = { sheetFor = null },
+        )
+    }
+}
 
 @Composable
 internal fun NewShowShelf(shows: List<SourceSearchResult>, onOpen: (SourceSearchResult) -> Unit, onFollow: (SourceSearchResult) -> Unit) =

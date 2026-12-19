@@ -130,6 +130,8 @@ internal fun InlineQueueList(
     onClear: () -> Unit,
     /** AMPHORA F1: obrazovka Fronta má vlastní hlavičku (souhrn + akce) → tady bez. */
     showHeader: Boolean = true,
+    /** „Vymazat frontu“ pod posledním dílem (user 19. 12. 08:34) — v přehrávači; obrazovka Fronta má akci v hlavičce. */
+    clearAtEnd: Boolean = showHeader,
     contentPadding: PaddingValues = PaddingValues(),
     /** AMPHORA F1: druhý řádek s průběhem („zbývá 42 min“) a průběh 0..1 — jen kde je znám. */
     metaFor: (QueuedEpisode) -> String? = { null },
@@ -294,10 +296,13 @@ internal fun InlineQueueList(
                                             val itemH = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
                                             if (itemH > 0) {
                                                 val cur = queueState.value.indexOfFirst { it.episodeId == draggingId }
+                                                // Tester 2.0.7: cizí díl přeskočí celou knihu (souvislé díly), nevloží se doprostřed.
                                                 if (dragAccum > itemH && cur in 0 until queueState.value.lastIndex) {
-                                                    onMove(cur, cur + 1); dragAccum -= itemH
+                                                    val to = bookRunEnd(queueState.value, cur + 1, +1)
+                                                    onMove(cur, to); dragAccum -= itemH // skok přes knihu: odečíst jen jeden řádek, jinak by se díl vracel zpět (kmitání)
                                                 } else if (dragAccum < -itemH && cur > 0) {
-                                                    onMove(cur, cur - 1); dragAccum += itemH
+                                                    val to = bookRunEnd(queueState.value, cur - 1, -1)
+                                                    onMove(cur, to); dragAccum += itemH
                                                 }
                                             }
                                         },
@@ -308,7 +313,7 @@ internal fun InlineQueueList(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             }
-            if (showHeader && queue.isNotEmpty()) {
+            if (clearAtEnd && queue.isNotEmpty()) {
                 item(key = "queue-clear") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                         TextButton(onClick = onClear) { Text("Vymazat frontu") }
@@ -318,6 +323,22 @@ internal fun InlineQueueList(
             footer?.invoke(this)
         }
     }
+}
+
+/**
+ * Kam až doskočí přesouvaný díl: je-li na [idx] díl knihy ([QueuedEpisode.bookPart]), konec souvislé řady dílů
+ * téže knihy ve směru [dir] (stejný pořad); jinak [idx]. Tak se kniha přetažením nerozdělí.
+ */
+internal fun bookRunEnd(queue: List<QueuedEpisode>, idx: Int, dir: Int): Int {
+    val start = queue.getOrNull(idx) ?: return idx
+    if (!start.bookPart) return idx
+    var j = idx
+    while (true) {
+        val next = queue.getOrNull(j + dir) ?: break
+        if (!next.bookPart || next.podcastTitle != start.podcastTitle) break
+        j += dir
+    }
+    return j
 }
 
 /** Pozadí swipe gesta: akce podle Nastavení, „odebrat" červeně, ostatní v barvě akcentu. */

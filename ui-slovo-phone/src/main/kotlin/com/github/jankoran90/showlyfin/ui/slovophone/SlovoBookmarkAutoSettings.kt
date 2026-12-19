@@ -63,7 +63,7 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
         )
         SettingSwitchRow(
             title = "Hned se zeptat na poznámku",
-            subtitle = "Po ťuknutí na Záložka v přehrávači. Vypnuto = jen potvrzení s tlačítkem Poznámka",
+            subtitle = "Po ťuknutí na Záložku v přehrávači. Vypnuto = jen potvrzení s tlačítkem Poznámka",
             checked = askNote, onCheckedChange = { lp.bookmarkAskNote = it; askNote = it },
         )
         SettingSwitchRow(

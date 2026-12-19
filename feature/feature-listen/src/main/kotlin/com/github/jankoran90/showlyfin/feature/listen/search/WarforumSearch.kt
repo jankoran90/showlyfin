@@ -71,6 +71,7 @@ internal fun WarforumDialogs(vm: WarforumSearchViewModel, libraryFor: WfRecordin
     val ctx = LocalContext.current
     val prep by vm.prep.collectAsStateWithLifecycle()
     val libraries by vm.libraries.collectAsStateWithLifecycle()
+    val librariesLoaded by vm.librariesLoaded.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.consumeMessage() }
@@ -110,7 +111,10 @@ internal fun WarforumDialogs(vm: WarforumSearchViewModel, libraryFor: WfRecordin
             text = {
                 Column {
                     Text("„${rec.title}“ se stáhne z fóra a uloží do vybrané knihovny.", style = MaterialTheme.typography.bodyMedium)
-                    if (libraries.isEmpty()) Text("Načítám knihovny…", modifier = Modifier.padding(top = Spacing.m))
+                    if (libraries.isEmpty()) Text(
+                        if (librariesLoaded) "Žádná knihovna k dispozici (profil bez účtu knihovny nebo chyba spojení)." else "Načítám knihovny…",
+                        modifier = Modifier.padding(top = Spacing.m),
+                    )
                     libraries.forEach { lib ->
                         Text(
                             lib.name,

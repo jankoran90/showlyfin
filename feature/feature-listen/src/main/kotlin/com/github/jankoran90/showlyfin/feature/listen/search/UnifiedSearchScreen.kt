@@ -503,6 +503,8 @@ fun UnifiedSearchScreen(
                             EpisodeShelf(
                                 epState.results.take(shelf),
                                 onPlay = { saveRecent(); episodesVm.play(it) },
+                                onEnqueue = { saveRecent(); episodesVm.enqueue(it) },
+                                onDownload = { saveRecent(); episodesVm.download(it) },
                                 onMore = { group = SearchGroup.EPISODES },
                             )
                         } else {

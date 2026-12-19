@@ -41,6 +41,9 @@ class WarforumSearchViewModel @Inject constructor(
     val prep: StateFlow<Prep?> = _prep.asStateFlow()
     private val _libraries = MutableStateFlow<List<AbsLibrary>>(emptyList())
     val libraries: StateFlow<List<AbsLibrary>> = _libraries.asStateFlow()
+    /** Tester 2.0.7: načítání doběhlo (i bez výsledku) → dialog místo věčného „Načítám…“ řekne, že knihovny nejsou. */
+    private val _librariesLoaded = MutableStateFlow(false)
+    val librariesLoaded: StateFlow<Boolean> = _librariesLoaded.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -96,8 +99,10 @@ class WarforumSearchViewModel @Inject constructor(
 
     fun loadLibraries() {
         if (_libraries.value.isNotEmpty()) return
+        _librariesLoaded.value = false
         viewModelScope.launch {
             _libraries.value = runCatching { absRepo.getAudiobookLibraries() }.getOrDefault(emptyList())
+            _librariesLoaded.value = true
             if (_libraries.value.isEmpty()) _message.value = "Knihovny se nepodařilo načíst."
         }
     }

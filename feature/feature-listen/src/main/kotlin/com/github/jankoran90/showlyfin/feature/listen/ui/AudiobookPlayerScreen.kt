@@ -377,6 +377,9 @@ fun AudiobookPlayerScreen(
                     onMove = { from, to -> viewModel.moveQueueItem(from, to) },
                     // Prohlídka 2026-12-19: zastaví přehrávání a smaže celou frontu — jen po potvrzení.
                     onClear = { confirmClearAll = true },
+                    // Tester 2.0.7: s přepínačem „Fronta | Záložky“ nad seznamem by nadpis „Fronta“ byl dvakrát.
+                    showHeader = itemBookmarks.isEmpty() || audioOnly,
+                    clearAtEnd = true,
                 )
             } else if (chapters.isNotEmpty()) {
                 InlineChapterList(

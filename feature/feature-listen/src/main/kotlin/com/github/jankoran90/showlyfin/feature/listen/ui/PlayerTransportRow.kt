@@ -1,11 +1,14 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
@@ -177,17 +180,23 @@ internal fun PlayerTransportRow(
                         )
                     }
                 } else {
-                    IconButton(onClick = { sleepMenu = true }, modifier = Modifier.size(40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.Bedtime,
-                                contentDescription = "Časovač spánku",
-                                tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            state.sleepMinutesLeft?.let {
-                                Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            }
+                    // Tester 2.0.7: zbývající minuty VEDLE měsíčku (přes ikonu ve stejné barvě splývaly — „15“ jako „5“).
+                    Row(
+                        Modifier
+                            .height(40.dp)
+                            .widthIn(min = 40.dp)
+                            .clickable(onClickLabel = "Časovač spánku") { sleepMenu = true },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Bedtime,
+                            contentDescription = "Časovač spánku",
+                            tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        state.sleepMinutesLeft?.let {
+                            Text("$it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
                         }
                     }
                 }
