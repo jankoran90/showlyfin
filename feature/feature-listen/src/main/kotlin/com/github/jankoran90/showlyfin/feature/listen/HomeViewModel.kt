@@ -507,6 +507,7 @@ class HomeViewModel @Inject constructor(
         }
         coroutineScope {
             _isLoading.value = true
+            val startedAt = android.os.SystemClock.elapsedRealtime()   // Domů do 3 s (user 19. 12.): do 2,5 s od startu knihy s díly z minula, čerstvé díly až dorazí
             val booksDeferred = async {
                 runCatching {
                     val fetched = if (!repo.isConfigured) emptyList()
@@ -554,8 +555,7 @@ class HomeViewModel @Inject constructor(
                     .let { filterVisibleBooks(it) }
             }.getOrDefault(emptyList())
             val bookItems = (networkBooks + offlineExtra).map(ContinueItem::Book)
-            // Domů do 3 s (user 19. 12.): pomalý feed nedrží knihy — po 2,5 s knihy s díly z minula, čerstvé díly na konci.
-            val quickEpisodes = kotlinx.coroutines.withTimeoutOrNull(2_500L) { episodesDeferred.await() }
+            val quickEpisodes = kotlinx.coroutines.withTimeoutOrNull((2_500L - (android.os.SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(1L)) { episodesDeferred.await() }
             if (quickEpisodes == null && refreshGeneration == myGeneration)
                 _items.value = (bookItems + _items.value.filterIsInstance<ContinueItem.Episode>()).sortedByDescending { it.updatedAt }
             val result = (bookItems + (quickEpisodes ?: episodesDeferred.await())).sortedByDescending { it.updatedAt }
