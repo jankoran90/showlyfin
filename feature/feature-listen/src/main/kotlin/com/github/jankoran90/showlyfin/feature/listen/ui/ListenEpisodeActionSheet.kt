@@ -121,7 +121,11 @@ fun offlineDownloadAction(
     onDelete: () -> Unit,
 ): ListenEpisodeAction = when (status) {
     OfflineStatus.DOWNLOADED ->
-        ListenEpisodeAction(Icons.Rounded.DownloadDone, "Smazat z telefonu", onClick = onDelete)
+        ListenEpisodeAction(
+            Icons.Rounded.DownloadDone, "Smazat z telefonu",
+            confirmMessage = "Stažený soubor se smaže z telefonu. Pozice poslechu zůstane.",
+            onClick = onDelete,
+        )
     OfflineStatus.DOWNLOADING ->
         ListenEpisodeAction(Icons.Rounded.Downloading, "Stahuje se… ${(progress * 100).toInt()} %", enabled = false) {}
     OfflineStatus.QUEUED ->

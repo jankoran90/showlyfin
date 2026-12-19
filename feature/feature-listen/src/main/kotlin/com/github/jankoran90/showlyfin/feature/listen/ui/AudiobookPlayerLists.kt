@@ -302,7 +302,8 @@ private fun QueueSwipeBackground(state: SwipeToDismissBoxState, swipeLeft: Int, 
     val (icon, label) = when (action) {
         1 -> Icons.Rounded.Delete to "Odebrat"
         3 -> Icons.Rounded.PlayArrow to "Přehrát"
-        4 -> Icons.Rounded.ArrowUpward to "Na začátek"
+        // Akce 4 = moveAfterCurrent (za hraný díl) — popisek jako v Nastavení (prohlídka 2026-12-19).
+        4 -> Icons.Rounded.ArrowUpward to "Přehrát další"
         else -> Icons.Rounded.CloudDownload to "Stáhnout"
     }
     val remove = action == 1

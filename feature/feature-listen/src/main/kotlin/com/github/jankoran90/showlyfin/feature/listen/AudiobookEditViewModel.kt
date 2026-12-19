@@ -43,8 +43,17 @@ class AudiobookEditViewModel @Inject constructor(
     val state = _state.asStateFlow()
 
     fun init(itemId: String, title: String, author: String?) {
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → editace jiné knihy začíná čistá a výsledky akcí
+        // předchozí knihy se do ní nezapíšou ([updateFor]) — jinak by dohledání A přepsalo pole B a Uložit je zapsal.
+        if (_state.value.itemId != itemId) _state.value = UiState()
         _state.update { it.copy(itemId = itemId, title = title, author = author.orEmpty()) }
     }
+
+    /** Výsledek jen pro knihu, pro kterou se akce spustila. */
+    private inline fun updateFor(itemId: String, f: (UiState) -> UiState) {
+        _state.update { if (it.itemId == itemId) f(it) else it }
+    }
+
 
     fun onTitleChange(v: String) = _state.update { it.copy(title = v) }
     fun onAuthorChange(v: String) = _state.update { it.copy(author = v) }
@@ -58,8 +67,8 @@ class AudiobookEditViewModel @Inject constructor(
             val authors = s.author.ifBlank { null }?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
             // Repo vrací Result — vnější runCatching by failure spolkl jako úspěch (Codex sweep 2026-10-12).
             absRepo.updateItemMedia(s.itemId, s.title.ifBlank { null }, authors)
-                .onSuccess { _state.update { it.copy(isWorking = false, message = "Uloženo") }; onDone() }
-                .onFailure { e -> Timber.w(e, "[DROPSHIP] save metadata"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
+                .onSuccess { updateFor(s.itemId) { it.copy(isWorking = false, message = "Uloženo") }; if (_state.value.itemId == s.itemId) onDone() }
+                .onFailure { e -> Timber.w(e, "[DROPSHIP] save metadata"); updateFor(s.itemId) { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
         }
     }
 
@@ -68,11 +77,11 @@ class AudiobookEditViewModel @Inject constructor(
         val s = _state.value
         if (s.itemId.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true, message = null) }
+            updateFor(s.itemId) { it.copy(isWorking = true, message = null) }
             runCatching { uploaderRepo.match(s.itemId, s.title.ifBlank { s.itemId }, s.author.ifBlank { null }) }
                 .onSuccess { r ->
                     if (r.matched) {
-                        _state.update {
+                        updateFor(s.itemId) {
                             it.copy(
                                 isWorking = false,
                                 title = r.title ?: s.title,
@@ -82,10 +91,10 @@ class AudiobookEditViewModel @Inject constructor(
                         }
                     } else {
                         val msg = if (r.error.isNullOrBlank()) "Audiolibrix knihu nenašel" else r.error
-                        _state.update { it.copy(isWorking = false, message = msg) }
+                        updateFor(s.itemId) { it.copy(isWorking = false, message = msg) }
                     }
                 }
-                .onFailure { e -> Timber.w(e, "[DROPSHIP] match"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
+                .onFailure { e -> Timber.w(e, "[DROPSHIP] match"); updateFor(s.itemId) { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
         }
     }
 
@@ -94,13 +103,13 @@ class AudiobookEditViewModel @Inject constructor(
         val s = _state.value
         if (s.itemId.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true, message = null) }
+            updateFor(s.itemId) { it.copy(isWorking = true, message = null) }
             runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Obálku nelze načíst")
                 absRepo.uploadCover(s.itemId, bytes).getOrThrow()
-            }.onSuccess { _state.update { it.copy(isWorking = false, message = "Obálka nahrána") } }
-                .onFailure { e -> Timber.w(e, "[DROPSHIP] upload cover"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
+            }.onSuccess { updateFor(s.itemId) { it.copy(isWorking = false, message = "Obálka nahrána") } }
+                .onFailure { e -> Timber.w(e, "[DROPSHIP] upload cover"); updateFor(s.itemId) { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
         }
     }
 
@@ -111,10 +120,10 @@ class AudiobookEditViewModel @Inject constructor(
         val s = _state.value
         if (s.title.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true, message = null) }
+            updateFor(s.itemId) { it.copy(isWorking = true, message = null) }
             runCatching { uploaderRepo.searchCovers(s.title, s.author.ifBlank { null }) }
                 .onSuccess { list ->
-                    _state.update {
+                    updateFor(s.itemId) {
                         it.copy(
                             isWorking = false,
                             coverCandidates = list,
@@ -123,7 +132,7 @@ class AudiobookEditViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure { e -> Timber.w(e, "[EXCISE] cover_search"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
+                .onFailure { e -> Timber.w(e, "[EXCISE] cover_search"); updateFor(s.itemId) { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
         }
     }
 
@@ -134,10 +143,10 @@ class AudiobookEditViewModel @Inject constructor(
         val s = _state.value
         if (s.itemId.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true, coverSearchOpen = false, message = null) }
+            updateFor(s.itemId) { it.copy(isWorking = true, coverSearchOpen = false, message = null) }
             runCatching { uploaderRepo.setCover(s.itemId, url) }
-                .onSuccess { _state.update { it.copy(isWorking = false, message = "Obálka nastavena") } }
-                .onFailure { e -> Timber.w(e, "[EXCISE] set_cover"); _state.update { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
+                .onSuccess { updateFor(s.itemId) { it.copy(isWorking = false, message = "Obálka nastavena") } }
+                .onFailure { e -> Timber.w(e, "[EXCISE] set_cover"); updateFor(s.itemId) { it.copy(isWorking = false, message = "Chyba: ${e.message ?: e.localizedMessage ?: "neznámá"}") } }
         }
     }
 }

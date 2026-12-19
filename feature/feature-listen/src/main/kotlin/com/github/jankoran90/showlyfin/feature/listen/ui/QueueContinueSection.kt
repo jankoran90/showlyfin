@@ -79,10 +79,12 @@ internal fun LazyListScope.continueSection(
         LaunchedEffect(state.currentValue) {
             val v = state.currentValue
             if (v != SwipeToDismissBoxValue.Settled) {
-                // Revize: nejdřív vrátit (rememberSaveable stav by po návratu položky akci zopakoval), pak akce.
+                // Prohlídka 2026-12-19 (parita s frontou, tester 2.0.4): akce PŘED vrácením — reset() mění
+                // currentValue, tím zruší tenhle efekt a akce by se nezavolala. Vrácení okamžité (snapTo),
+                // ať si saveable stav „odtaženo“ nezapamatuje a akci po návratu položky nezopakuje.
                 val action = actionFor(v)
-                state.reset()
                 if (action != ContinueSwipe.OFF) onSwipe(swiped, action)
+                state.snapTo(SwipeToDismissBoxValue.Settled)
             }
         }
         SwipeToDismissBox(

@@ -97,8 +97,17 @@ fun AudiobookPlayerScreen(
     // Revize (Codex+Claude): chyba Matyho účtu musí být vidět i v přehrávači (Domů/Knihy tu nejsou ve stromu).
     val kidCtx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
-        viewModel.kidNotice.collect { android.widget.Toast.makeText(kidCtx, it, android.widget.Toast.LENGTH_LONG).show() }
+        viewModel.kidNotice.collect {
+            android.widget.Toast.makeText(kidCtx, it, android.widget.Toast.LENGTH_LONG).show()
+            // Prohlídka 2026-12-19: Matyho kniha se nespustila → přehrávač zavřít, jinak by ukazoval (a ovládal)
+            // položku dospělého, jako by byla Matyho, nebo trvale „Načítám…“.
+            if (itemId != null && asKid) onBack()
+        }
     }
+    LaunchedEffect(Unit) {
+        viewModel.notice.collect { android.widget.Toast.makeText(kidCtx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     // itemId != null = otevřeno z detailu (spustit knihu / epizodu); null = expand z mini-playeru (už hraje).
     // Jen při PRVNÍM vstupu: návrat Zpět na tento krok (stav kroku drží SaveableStateProvider) nebo otočení
@@ -392,7 +401,11 @@ fun AudiobookPlayerScreen(
 
                 SeekButton(seconds = state.skipSeconds, forward = true) { viewModel.seekBy(state.skipSeconds * 1000L) }
 
-                val canSkipNext = if (state.isPodcastEpisode) queue.isNotEmpty() else chapters.isNotEmpty()
+                // Prohlídka 2026-12-19: hraný díl poslední ve frontě → ▶▶ nemá kam (playNextInQueue nic neudělá).
+                val queueIdx = queue.indexOfFirst { it.episodeId == state.currentEpisodeId }
+                val canSkipNext = if (state.isPodcastEpisode) {
+                    if (queueIdx >= 0) queueIdx < queue.lastIndex else queue.isNotEmpty()
+                } else chapters.isNotEmpty()
                 IconButton(
                     onClick = { if (state.isPodcastEpisode) viewModel.playNextInQueue() else viewModel.nextChapter() },
                     enabled = canSkipNext,
@@ -475,7 +488,8 @@ fun AudiobookPlayerScreen(
                     },
                     onSwipe = { ep, action -> viewModel.onQueueSwipe(ep, action) },
                     onMove = { from, to -> viewModel.moveQueueItem(from, to) },
-                    onClear = { viewModel.clearAll() },
+                    // Prohlídka 2026-12-19: zastaví přehrávání a smaže celou frontu — jen po potvrzení.
+                    onClear = { confirmClearAll = true },
                 )
             } else if (chapters.isNotEmpty()) {
                 InlineChapterList(
@@ -486,6 +500,17 @@ fun AudiobookPlayerScreen(
                 )
             }
         }
+    }
+    if (confirmClearAll) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Vymazat vše?") },
+            text = { Text("Zastaví se přehrávání a z fronty zmizí všechny díly včetně právě hraného. Stažené soubory ani pozice poslechu se nesmažou.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmClearAll = false; viewModel.clearAll() }) { Text("Vymazat") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmClearAll = false }) { Text("Zrušit") } },
+        )
     }
 }
 

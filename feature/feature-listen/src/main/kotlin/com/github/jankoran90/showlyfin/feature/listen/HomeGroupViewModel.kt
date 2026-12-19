@@ -41,10 +41,17 @@ class HomeGroupViewModel @Inject constructor(
     /** Klíč skupiny → seřazené položky (null = ještě se načítá / nenačetlo se → ukázat jen rozposlouchané). */
     private val _full = MutableStateFlow<Map<String, List<Entry>>>(emptyMap())
     val full = _full.asStateFlow()
-    private val requested = HashSet<String>()
+    /** Klíč skupiny → složení rozposlouchaných, pro které se seznam načetl. */
+    private val requested = HashMap<String, String>()
 
+    /**
+     * Prohlídka 2026-12-19: znovu načíst, když se změní složení rozposlouchaných (díl dohrán / ukončen / přibyl) —
+     * jinak rozbalená skupina ukazovala staré položky. Samotný průběh překryje panel z aktuálních [items].
+     */
     fun load(key: String, items: List<ContinueItem>, refresh: Boolean = false) {
-        if (!requested.add(key) && !refresh) return
+        val signature = items.map { itemKey(it) }.sorted().joinToString("|")
+        if (requested[key] == signature && !refresh) return
+        requested[key] = signature
         viewModelScope.launch {
             val list = runCatching {
                 when (val first = items.first()) {
@@ -52,8 +59,15 @@ class HomeGroupViewModel @Inject constructor(
                     is ContinueItem.Episode -> loadEpisodes(first, items)
                 }
             }.getOrNull() ?: return@launch
+            // Mezitím spuštěné novější načtení téže skupiny má přednost.
+            if (requested[key] != signature) return@launch
             if (list.isNotEmpty()) _full.value = _full.value + (key to list)
         }
+    }
+
+    private fun itemKey(i: ContinueItem): String = when (i) {
+        is ContinueItem.Book -> "b:" + i.book.id
+        is ContinueItem.Episode -> "e:" + i.episode.id
     }
 
     private suspend fun loadBooks(sample: Audiobook, items: List<ContinueItem>): List<Entry> {

@@ -75,12 +75,21 @@ class AudiobookPlayerViewModel @Inject constructor(
      */
     private val ytChannelRefs = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    // Před init blokem níž (ten ji čte hned při startu sběru).
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
     init {
         viewModelScope.launch {
             connection.state
                 .map { it.currentEpisodeId to it.currentItemId }
                 .distinctUntilChanged()
-                .collect { (epId, itemId) -> resolveYtChannel(epId, itemId) }
+                .collect { (epId, itemId) ->
+                    // Prohlídka 2026-12-19: chyba startu platí jen do změny hrané položky (VM je sdílený
+                    // pro celou aktivitu — jinak by „nepodařilo se spustit“ zakrylo přehrávač natrvalo).
+                    if (itemId != null) _error.value = null
+                    resolveYtChannel(epId, itemId)
+                }
         }
     }
 
@@ -105,11 +114,12 @@ class AudiobookPlayerViewModel @Inject constructor(
             fontScale = absPrefs.episodeFontScale,
         )
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error = _error.asStateFlow()
     private val _kidNotice = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
     /** F8: jednorázová hláška pro Domů (police Pokračovat děti), přehrávač se při ní neotevírá. */
     val kidNotice = _kidNotice.asSharedFlow()
+    private val _notice = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** Jednorázová hláška k akci ve frontě (Fronta, přehrávač) — toast. */
+    val notice = _notice.asSharedFlow()
 
     private var openedFor: String? = null
 
@@ -229,6 +239,7 @@ class AudiobookPlayerViewModel @Inject constructor(
             return
         }
         openedFor = key
+        _error.value = null
         viewModelScope.launch {
             // Matyho session; vlastní účet, který nejde otevřít → chyba, nikdy účet dospělého.
             val kidCreds = if (kid) kidAccount.creds() else null
@@ -378,9 +389,18 @@ class AudiobookPlayerViewModel @Inject constructor(
     fun clearFinishedFromQueue(): Int = connection.removeFinishedFromQueue { q ->
         directMarks.value[q.episodeId]?.isFinished == true
     }
-    /** Stáhnout položku fronty offline. ABS přes server; RSS/YT (`direct`) zatím no-op (L3 = NOMAD). */
+    /**
+     * Stáhnout položku fronty offline. ABS přes server; RSS/YT (`direct`) odsud nejde (chybí zdroj pořadu pro
+     * dětský filtr) → poctivá hláška místo tichého nic (prohlídka 2026-12-19).
+     */
     fun downloadQueued(ep: QueuedEpisode) {
-        if (ep.direct != null) return
+        if (ep.direct != null) {
+            _notice.tryEmit(
+                if (ep.direct.url.startsWith("file:")) "Díl už je stažený v telefonu."
+                else "Díl z RSS nebo YouTube stáhneš z karty pořadu (nabídka dílu → Stáhnout do telefonu).",
+            )
+            return
+        }
         downloadManager.downloadByIds(ep.itemId, ep.episodeId, ep.title, ep.coverUrl)
     }
 

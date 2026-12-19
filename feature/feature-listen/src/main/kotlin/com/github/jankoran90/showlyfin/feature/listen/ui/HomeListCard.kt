@@ -62,6 +62,8 @@ fun HomeListCard(
     isPlaying: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onEndListening: (() -> Unit)? = null,
+    /** Text potvrzení ✕; null = výchozí pro jednu položku (skupina má vlastní). */
+    endListeningMessage: String? = null,
     /** User (2026-09-29, „mini play/pause na kartě, ať Domů nezmizí") — null = tlačítko se neukáže. */
     playing: Boolean? = null,
     onPlayPause: () -> Unit = {},
@@ -81,7 +83,7 @@ fun HomeListCard(
             } else {
                 Icon(placeholder, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
             }
-            CoverBadges(isPlaying, onEndListening)
+            CoverBadges(isPlaying, onEndListening, endListeningMessage)
         }
     }
     val texts: @Composable (Modifier) -> Unit = { m ->
@@ -123,7 +125,7 @@ fun HomeListCard(
 }
 
 @Composable
-private fun BoxScope.CoverBadges(isPlaying: Boolean, onEndListening: (() -> Unit)?) {
+private fun BoxScope.CoverBadges(isPlaying: Boolean, onEndListening: (() -> Unit)?, endMessage: String?) {
     if (isPlaying) {
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
@@ -138,7 +140,9 @@ private fun BoxScope.CoverBadges(isPlaying: Boolean, onEndListening: (() -> Unit
         )
     }
     if (onEndListening != null) {
-        EndListeningButton(compact = true, modifier = Modifier.align(Alignment.BottomStart).padding(6.dp), onConfirm = onEndListening)
+        val mod = Modifier.align(Alignment.BottomStart).padding(6.dp)
+        if (endMessage != null) EndListeningButton(mod, compact = true, message = endMessage, onConfirm = onEndListening)
+        else EndListeningButton(mod, compact = true, onConfirm = onEndListening)
     }
 }
 

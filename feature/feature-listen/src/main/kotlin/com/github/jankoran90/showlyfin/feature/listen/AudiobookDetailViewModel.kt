@@ -33,6 +33,7 @@ class AudiobookDetailViewModel @Inject constructor(
 
     private val _itemId = MutableStateFlow<String?>(null)
     private var loadedId: String? = null
+    private var loadJob: kotlinx.coroutines.Job? = null
 
     /** Stav stažení CELÉ audioknihy (řádek v hlavičce detailu). */
     val downloadState: kotlinx.coroutines.flow.StateFlow<DownloadState> =
@@ -57,11 +58,15 @@ class AudiobookDetailViewModel @Inject constructor(
         _itemId.value = itemId
         if (loadedId == itemId && _uiState.value.detail != null) return
         loadedId = itemId
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → při přechodu A → B zahodit rozběhnuté načtení A
+        // a detail A neukazovat pod ID knihy B (kapitola by pak spustila jinou knihu na cizí pozici).
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null, detail = it.detail?.takeIf { d -> d.book.id == itemId }) }
             runCatching { repo.getAudiobookDetail(itemId) }
-                .onSuccess { d -> _uiState.update { it.copy(isLoading = false, detail = d) } }
+                .onSuccess { d -> if (loadedId == itemId) _uiState.update { it.copy(isLoading = false, detail = d) } }
                 .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException || loadedId != itemId) return@onFailure
                     // Plan CASTAWAY — offline/selhání serveru: postav detail ze stažené knihy, ať jde
                     // otevřít a spustit přehrávač i bez sítě.
                     val offline = audiobookDownloads.downloadRecord(itemId)?.toAudiobookDetail()

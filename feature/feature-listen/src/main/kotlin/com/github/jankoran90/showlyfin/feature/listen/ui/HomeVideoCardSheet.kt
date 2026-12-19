@@ -26,6 +26,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +56,17 @@ internal fun HomeVideoCardSheet(
     onEndListening: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Prohlídka 2026-12-19: ukončení maže pozici nevratně → potvrdit jako všude jinde (EndListeningButton).
+    var confirmEnd by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (confirmEnd) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmEnd = false },
+            title = { Text("Ukončit poslech?") },
+            text = { Text("Smaže se uložená pozice videa a zmizí z řady Pokračovat na Domů.") },
+            confirmButton = { TextButton(onClick = { confirmEnd = false; onDismiss(); onEndListening() }) { Text("Ukončit") } },
+            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Zrušit") } },
+        )
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
@@ -94,7 +107,7 @@ internal fun HomeVideoCardSheet(
                     modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
                 )
             }
-            TextButton(onClick = { onDismiss(); onEndListening() }) {
+            TextButton(onClick = { confirmEnd = true }) {
                 Icon(Icons.Rounded.Close, null)
                 Text("Ukončit poslech", Modifier.padding(start = 6.dp))
             }

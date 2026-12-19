@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.border
@@ -97,6 +98,7 @@ internal fun HomeGroupCard(
             playing = playing,
             onPlayPause = onPlayPause,
             onEndListening = onEndListening,
+            endListeningMessage = endGroupMessage(group, count),
         )
         ExpandHint(expanded, onToggle)
     } else {
@@ -139,7 +141,7 @@ internal fun HomeGroupCard(
                 if (onEndListening != null) {
                     EndListeningButton(
                         compact = true,
-                        message = "Smaže se uložená pozice u všech rozposlouchaných (${if (group.isBooks) knihyCz(count) else dilyCz(count)}) a celá skupina zmizí z řady Pokračovat na Domů.",
+                        message = endGroupMessage(group, count),
                         modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                         onConfirm = onEndListening,
                     )
@@ -191,10 +193,14 @@ internal fun HomeGroupPanel(
     other: @Composable (HomeGroupViewModel.Entry) -> Unit,
     groupVm: HomeGroupViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(group.key) { groupVm.load(group.key, group.items) }
+    LaunchedEffect(group.key, group.items) { groupVm.load(group.key, group.items) }
     val full by groupVm.full.collectAsStateWithLifecycle()
     val marks by groupVm.resumeMarks.collectAsStateWithLifecycle()
-    val entries = full[group.key] ?: group.items.sortedBy { it.updatedAt }.map { HomeGroupViewModel.Entry.Listened(it) }
+    // Prohlídka 2026-12-19: rozposlouchané v načteném seznamu s AKTUÁLNÍM průběhem (seznam je snímek z načtení).
+    val current = remember(group.items) { group.items.associateBy { continueItemKey(it) } }
+    val entries = full[group.key]?.map { e ->
+        if (e is HomeGroupViewModel.Entry.Listened) current[continueItemKey(e.item)]?.let { HomeGroupViewModel.Entry.Listened(it) } ?: e else e
+    } ?: group.items.sortedBy { it.updatedAt }.map { HomeGroupViewModel.Entry.Listened(it) }
     val latestKey = continueItemKey(group.latest)
     val latestIndex = entries.indexOfFirst { it is HomeGroupViewModel.Entry.Listened && continueItemKey(it.item) == latestKey }
     val count = group.items.size
@@ -276,3 +282,6 @@ private fun entryKey(e: HomeGroupViewModel.Entry, index: Int): String = when (e)
     is HomeGroupViewModel.Entry.Book -> "book:${e.book.id}"
 } + "#$index"
 
+/** Potvrzení ✕ u skupiny — týká se všech rozposlouchaných (mřížka i seznam; prohlídka 2026-12-19). */
+private fun endGroupMessage(group: HomeEntry.Group, count: Int): String =
+    "Smaže se uložená pozice u všech rozposlouchaných (${if (group.isBooks) knihyCz(count) else dilyCz(count)}) a celá skupina zmizí z řady Pokračovat na Domů."
