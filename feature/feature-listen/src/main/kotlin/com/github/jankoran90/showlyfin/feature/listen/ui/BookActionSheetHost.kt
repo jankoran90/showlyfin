@@ -33,7 +33,7 @@ fun BookActionSheetHost(
     // Prohlídka 2026-12-19: Knihy jsou i v dětském profilu — dítě metadata neupravuje ani knihy nemaže
     // (audit dětí 2026-10-12, parita s [KidsListenContent]); sdílení mezi dospělými ho netýká.
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
-    val isKid = activeProfile?.isAdmin == false
+    val isKid = activeProfile?.isAdmin != true // neznámý profil (načítá se) = opatrně jako dítě
     AudiobookActionSheet(
         book = book,
         canDownload = !state.isOffline && book.id !in state.downloadedBookIds,

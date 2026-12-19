@@ -58,10 +58,13 @@ class HomeGroupViewModel @Inject constructor(
                     is ContinueItem.Book -> loadBooks(first.book, items)
                     is ContinueItem.Episode -> loadEpisodes(first, items)
                 }
-            }.getOrNull() ?: return@launch
+            }.getOrNull()
             // Mezitím spuštěné novější načtení téže skupiny má přednost.
             if (requested[key] != signature) return@launch
-            if (list.isNotEmpty()) _full.value = _full.value + (key to list)
+            // Revize: selhání ani prázdný výsledek nesmí nechat starý seznam (ukázal by ukončené díly);
+            // panel pak ukáže aktuální rozposlouchané. Po selhání další rozbalení zkusí načíst znovu.
+            if (list == null) requested.remove(key)
+            _full.value = if (list.isNullOrEmpty()) _full.value - key else _full.value + (key to list)
         }
     }
 
