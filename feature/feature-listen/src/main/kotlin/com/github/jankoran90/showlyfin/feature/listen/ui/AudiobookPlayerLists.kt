@@ -147,10 +147,8 @@ internal fun InlineQueueList(
 
     Column(modifier) {
         if (showHeader) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ListHeader("Fronta · ${queue.size}", Modifier.weight(1f))
-                TextButton(onClick = onClear) { Text("Vymazat vše") }
-            }
+            // User 19. 12. 08:34: bez počtu; Vymazat frontu až pod posledním dílem uprostřed (níž v seznamu).
+            ListHeader("Fronta", Modifier.fillMaxWidth())
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), contentPadding = contentPadding) {
             itemsIndexed(queue, key = { _, q -> q.episodeId }) { _, q ->
@@ -307,6 +305,13 @@ internal fun InlineQueueList(
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            }
+            if (showHeader && queue.isNotEmpty()) {
+                item(key = "queue-clear") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = onClear) { Text("Vymazat frontu") }
+                    }
+                }
             }
             footer?.invoke(this)
         }
