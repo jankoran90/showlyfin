@@ -886,6 +886,20 @@ class ProfileRepository @Inject constructor(
         return changedLocal
     }
 
+    /**
+     * Slovo 2026-12-20 (user „Domů do 3 s“, měření: ~2,5 s černá obrazovka): zveřejni naposledy aktivní profil
+     * HNED z místní DB — bez seedu, applieru a sítě. Prefs (adresa serveru, přihlášení) jsou z minulého běhu už
+     * aplikované pro tentýž profil. Plná [restoreActive] → [setActive] doběhne hned potom se stejným profilem
+     * (bez signálu přepnutí). Nic nedělá, je-li už profil aktivní nebo žádný uložený není (čistá instalace).
+     */
+    suspend fun publishLastActiveFast() {
+        if (_activeProfile.value != null) return
+        val id = prefs.getLong(PREF_ACTIVE_PROFILE_ID, 0L).takeIf { it > 0L } ?: return
+        val profile = dao.getById(id) ?: return
+        val config = effectiveConfigFor(profile)
+        synchronized(this) { if (_activeProfile.value == null) publishActive(profile, config) }
+    }
+
     suspend fun restoreActive(preferTv: Boolean = false) {
         val id = prefs.getLong(PREF_ACTIVE_PROFILE_ID, 0L).takeIf { it > 0L }
         val profile = id?.let { dao.getById(it) }

@@ -2,6 +2,9 @@ package com.github.jankoran90.showlyfin.data.uploader
 
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.data.uploader.api.UploaderService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
@@ -44,15 +47,22 @@ class AudiobookOwnershipRepository @Inject constructor(
     private val cookie get() = prefs.getString("uploader_session_cookie", "").orEmpty()
         .let { if (it.isNotBlank()) "session=$it" else "" }
 
+    // Domů do 3 s (2026-12-20): start se ptal 2× (Domů + Knihy) → souběžná a brzká obnovení jedním dotazem.
+    private val shared = SharedRefresh(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
     suspend fun refresh() {
-        if (baseUrl.isBlank()) return // bez uploaderu drž poslední známou mapu (ne „všechno legacy")
-        runCatching { service.getAudiobookOwnership("${baseUrl.trimEnd('/')}/api/audiobook/ownership", cookie) }
-            .onSuccess { map ->
-                val m = map.mapNotNull { (id, e) -> e.addedBy?.let { id to it } }.toMap()
-                _ownership.value = m
-                saveCache(m)
-            }
-            .onFailure { Timber.w(it, "[PROFIL] načtení vlastnictví audioknih selhalo — držím poslední známou mapu") }
+        val url = baseUrl
+        if (url.isBlank()) return // bez uploaderu drž poslední známou mapu (ne „všechno legacy")
+        shared.run(url) {
+            runCatching { service.getAudiobookOwnership("${url.trimEnd('/')}/api/audiobook/ownership", cookie) }
+                .onSuccess { map ->
+                    val m = map.mapNotNull { (id, e) -> e.addedBy?.let { id to it } }.toMap()
+                    _ownership.value = m
+                    saveCache(m)
+                }
+                .onFailure { Timber.w(it, "[PROFIL] načtení vlastnictví audioknih selhalo — držím poslední známou mapu") }
+                .isSuccess
+        }
     }
 
     /** true = audiokniha [itemId] je viditelná profilu [myUuid] s [sharedIds] (nasdílené jemu). */

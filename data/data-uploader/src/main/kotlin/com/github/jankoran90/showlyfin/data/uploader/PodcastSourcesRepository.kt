@@ -93,13 +93,19 @@ class PodcastSourcesRepository @Inject constructor(
         // Offline start: volající hned po refresh čtou [sources] → paměť musí být dočtená (Codex review).
         cacheRestore.join()
         if (baseUrl.isBlank()) { synchronized(this) { sourcesTouched = true; _sources.value = emptyList() }; return }
-        runCatching { remote.listSources(baseUrl, cookie) }
-            .onSuccess {
-                setSources(it.normalized())
-                Timber.i("[PRESET] zdrojů načteno: %d", it.size)
-            }
-            .onFailure { Timber.w(it, "[PRESET] načtení zdrojů selhalo — držím poslední známý seznam") }
+        // Domů do 3 s (2026-12-20): start volal /api/sources 5–6× (Domů, Poslech, Auto, Děti…) → jeden dotaz.
+        val url = baseUrl
+        sourcesRefresh.run(url) {
+            runCatching { remote.listSources(url, cookie) }
+                .onSuccess {
+                    setSources(it.normalized())
+                    Timber.i("[PRESET] zdrojů načteno: %d", it.size)
+                }
+                .onFailure { Timber.w(it, "[PRESET] načtení zdrojů selhalo — držím poslední známý seznam") }
+                .isSuccess
+        }
     }
+    private val sourcesRefresh = SharedRefresh(cacheScope)
 
     /**
      * Přidá zdroj (sdíleně na server) a aktualizuje flow. Vrací true při úspěchu.
@@ -253,6 +259,13 @@ class PodcastSourcesRepository @Inject constructor(
      * stavbu URL: YouTube = proxy `/api/yt/stream?kind=audio`, RSS = přímá enclosure `audioUrl`.
      */
     suspend fun loadEpisodes(source: PodcastSource, limit: Int = 50): List<SourceEpisode> {
+        if (baseUrl.isBlank()) return emptyList()
+        // Domů do 3 s (2026-12-20): Nové díly a Pokračovat chtějí na startu tytéž feedy → jeden dotaz (viz [EpisodesMemo]).
+        return episodesMemo.get("$baseUrl|${source.type}:${source.ref}", limit) { fetchEpisodes(source, it) }
+    }
+    private val episodesMemo = EpisodesMemo(cacheScope)
+
+    private suspend fun fetchEpisodes(source: PodcastSource, limit: Int): List<SourceEpisode> {
         // WEFT (SHW-75/W4): gate jen na baseUrl, NE na cookie. Na cold startu je cookie prázdná
         // (ProfileConfigApplier ji při aplikaci profilu čistí) → `!isConfigured` dřív tiše vracel []
         // → Timeline „Nepodařilo se načíst nové epizody" dokud user nepřepnul záložku. Request
