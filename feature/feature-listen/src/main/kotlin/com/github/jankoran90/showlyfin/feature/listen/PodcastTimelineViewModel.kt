@@ -114,9 +114,9 @@ class PodcastTimelineViewModel @Inject constructor(
             srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || "${it.type}:${it.ref}" in shared } to hidden
         }
             .onEach { (visible, hidden) ->
-                // Jen skutečná změna načítá znovu (obnova seznamu se stejnými zdroji ani prázdný start ne);
+                // První emise vždy (stav „bez zdrojů“ s odkazem na Objev), pak jen skutečná změna;
                 // názvy a obrázky zdrojů se převezmou vždy.
-                val changed = visible.map { it.id } != sources.map { it.id } || (lastHidden != null && hidden != lastHidden)
+                val changed = visible.map { it.id } != sources.map { it.id } || lastHidden == null || hidden != lastHidden
                 sources = visible
                 lastHidden = hidden
                 if (changed) load()

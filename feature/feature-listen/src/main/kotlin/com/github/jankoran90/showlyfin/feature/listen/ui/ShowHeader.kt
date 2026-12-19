@@ -139,15 +139,16 @@ private fun FollowChip(ref: ShowSourceRef, title: String, cover: String?) {
     val vm: ShowFollowViewModel = hiltViewModel()
     val list by vm.sources.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val canFollow by vm.canFollowState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val source = vm.sourceOf(list, ref.type, ref.ref)
     val followed = source != null
     var confirm by remember { mutableStateOf(false) }
     // Dítě nesleduje (zdroje schvaluje rodič) → u sledovaného jen informativní štítek, jinak nic.
-    if (!vm.canFollow() && !followed) return
+    if (!canFollow && !followed) return
     FilterChip(
         selected = followed,
-        enabled = !busy && vm.canFollow() && source?.premium != true,
+        enabled = !busy && canFollow && source?.premium != true,
         onClick = {
             if (followed) {
                 confirm = true

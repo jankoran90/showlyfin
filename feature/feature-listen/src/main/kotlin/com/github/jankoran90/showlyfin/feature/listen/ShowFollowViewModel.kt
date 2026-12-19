@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -43,10 +44,15 @@ class ShowFollowViewModel @Inject constructor(
     ): List<PodcastSource> =
         srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == active?.profileUuid || it.key in cfg.sharedSourceKeys }
 
+    /** Sledovat smí jen ověřeně dospělý profil; živě (profil se po studeném startu načítá). */
+    val canFollowState: StateFlow<Boolean> = profiles.activeProfile
+        .map { sourcesRepo.isConfigured && it?.isAdmin == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, canFollow())
+
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
-    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin != false
+    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin == true
 
     fun sourceOf(list: List<PodcastSource>, type: String, ref: String): PodcastSource? =
         list.firstOrNull { it.type == type && it.ref == ref }

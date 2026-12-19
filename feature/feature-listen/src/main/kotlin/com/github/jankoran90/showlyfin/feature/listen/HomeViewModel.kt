@@ -535,7 +535,10 @@ class HomeViewModel @Inject constructor(
             // Výpadek ABS (P3): knihy z minula zůstanou a snímek se nepřepíše prázdnou knihovnou.
             val fetchedBooks = booksDeferred.await()
             // Stažené knihy ne — ty dodá níž `offlineExtra` z místního stavu (offline poslech / doposlechnutí).
-            val downloadedIds = audiobookDownloads.downloads.value.mapTo(HashSet()) { it.itemId }
+            // …ale jen ty s použitelným místním postupem; stažená a tady nehraná kniha zůstane ze snímku.
+            val downloadedIds = audiobookDownloads.downloads.value
+                .filter { it.localIsFinished || it.localPositionSec >= com.github.jankoran90.showlyfin.feature.listen.ui.STARTED_MIN_SEC }
+                .mapTo(HashSet()) { it.itemId }
             val networkBooks = fetchedBooks
                 ?: _items.value.filterIsInstance<ContinueItem.Book>().map { it.book }.filter { it.id !in downloadedIds }
             // User (2026-08-16 17:38, „Domů je offline prázdné, nezaznamenává změny") — knihy STAŽENÉ
