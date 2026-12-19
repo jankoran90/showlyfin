@@ -57,6 +57,8 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
     // AMPHORA F5 / PR2: právě uložená záložka (potvrzení) a dialog poznámky.
     var saved by remember { mutableStateOf<Bookmark?>(null) }
     var noteFor by remember { mutableStateOf<Bookmark?>(null) }
+    // Revize 2.0.8: Zrušit maže jen čerstvou záložku (dialog hned po přidání), ne potvrzenou z proužku.
+    var noteFresh by remember { mutableStateOf(false) }
     var guardUntil by remember { mutableStateOf(0L) }
     LaunchedEffect(saved) {
         if (saved != null) { delay(BANNER_MS); saved = null; guardUntil = android.os.SystemClock.uptimeMillis() + TAP_GUARD_MS }
@@ -68,7 +70,7 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
                 initial = b.note, time = formatBookmarkTime(b.posMs),
                 onSave = { viewModel.updateBookmarkNote(b.id, it); noteFor = null },
                 // N56 (user 19. 12.): Zrušit u čerstvé záložky = žádná záložka (ne uložená bez poznámky).
-                onDismiss = { viewModel.deleteBookmark(b.id); noteFor = null },
+                onDismiss = { if (noteFresh) viewModel.deleteBookmark(b.id); noteFor = null },
             )
         }
         state.wakeOffer?.let { mark ->
@@ -92,7 +94,7 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
                 FilterChip(
                     selected = false,
                     onClick = {
-                        if (tapOk() && saved == null) viewModel.addBookmark()?.let { b -> if (viewModel.playerPrefs.bookmarkAskNote) noteFor = b else saved = b }
+                        if (tapOk() && saved == null) viewModel.addBookmark()?.let { b -> if (viewModel.playerPrefs.bookmarkAskNote) { noteFresh = true; noteFor = b } else saved = b }
                     },
                     label = { Text("Záložka") },
                     leadingIcon = { BookmarkChipIcon() },
@@ -112,7 +114,7 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
                 leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
             )
         }
-        saved?.let { b -> BookmarkSavedBanner(b, onNote = { noteFor = b; saved = null }, onDismiss = { saved = null }) }
+        saved?.let { b -> BookmarkSavedBanner(b, onNote = { noteFresh = false; noteFor = b; saved = null }, onDismiss = { saved = null }) }
         }
     }
 }
