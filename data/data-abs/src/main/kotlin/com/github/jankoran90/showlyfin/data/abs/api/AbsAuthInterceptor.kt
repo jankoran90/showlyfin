@@ -27,21 +27,29 @@ internal class AbsAuthInterceptor(
         if (original.header(AbsService.NO_RELOGIN) != null) {
             return chain.proceed(original.newBuilder().removeHeader(AbsService.NO_RELOGIN).build())
         }
+        // Prohlídka 19. 12. (P1): účet, pod kterým požadavek odešel — po přepnutí profilu během požadavku
+        // se nesmí přihlásit nový účet a původní požadavek zopakovat pod ním (zápis pozice cizímu člověku).
+        val account = prefs.accountKey()
         val response = chain.proceed(original)
         if (response.code != 401) return response
 
         val base = prefs.baseUrl.takeIf { it.isNotBlank() } ?: return response
         val user = prefs.username.takeIf { it.isNotBlank() } ?: return response
+        if (prefs.accountKey() != account) {
+            Timber.w("[AbsAuth] 401 po přepnutí účtu → bez reloginu")
+            return response
+        }
         val pass = prefs.password.takeIf { it.isNotBlank() } ?: run {
             Timber.w("[AbsAuth] 401 a chybí uložené heslo → nelze auto-relogin")
             return response
         }
 
-        val newToken = synchronized(lock) { relogin(base, user, pass) } ?: run {
-            Timber.w("[AbsAuth] auto-relogin selhal")
+        val newToken = synchronized(lock) {
+            relogin(base, user, pass)?.takeIf { prefs.accountKey() == account }?.also { prefs.token = it }
+        } ?: run {
+            Timber.w("[AbsAuth] auto-relogin selhal (nebo se mezitím přepnul účet)")
             return response
         }
-        prefs.token = newToken
         Timber.i("[AbsAuth] 401 → auto-relogin OK, opakuji požadavek")
 
         response.close()

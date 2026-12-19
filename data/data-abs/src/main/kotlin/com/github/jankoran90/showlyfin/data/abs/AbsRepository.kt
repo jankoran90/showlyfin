@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.data.abs
 import com.github.jankoran90.showlyfin.data.abs.api.AbsService
 import com.github.jankoran90.showlyfin.data.abs.model.AbsDeviceInfo
 import com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary
+import com.github.jankoran90.showlyfin.data.abs.model.AbsLibraryItem
 import com.github.jankoran90.showlyfin.data.abs.model.AbsLoginRequest
 import com.github.jankoran90.showlyfin.data.abs.model.AbsMediaProgress
 import com.github.jankoran90.showlyfin.data.abs.model.AbsMediaUpdate
@@ -80,6 +81,21 @@ class AbsRepository @Inject constructor(
         Timber.i("[ABS] login OK jako '${resp.user?.username}' @ $base")
     }
 
+    /**
+     * Všechny položky knihovny po stránkách — dřív jen první stránka (500), větší knihovna byla neúplná
+     * (prohlídka 19. 12.). Strop [MAX_ITEM_PAGES] chrání před nekonečnou smyčkou při chybném `total`.
+     */
+    private suspend fun allLibraryItems(libraryId: String, query: String): List<AbsLibraryItem> {
+        val out = ArrayList<AbsLibraryItem>()
+        for (page in 0 until MAX_ITEM_PAGES) {
+            val url = api("/api/libraries/$libraryId/items") + "?limit=$ITEM_PAGE&page=$page&$query"
+            val resp = service.getLibraryItems(url, bearer())
+            out += resp.results
+            if (resp.results.size < ITEM_PAGE || out.size >= resp.total) break
+        }
+        return out
+    }
+
     /** Audioknihovní knihovny (mediaType == book). */
     suspend fun getAudiobookLibraries(): List<AbsLibrary> =
         service.getLibraries(api("/api/libraries"), bearer())
@@ -87,16 +103,14 @@ class AbsRepository @Inject constructor(
 
     /** Audioknihy v knihovně, obohacené o progress uživatele. */
     suspend fun getAudiobooks(libraryId: String): List<Audiobook> {
-        val progressByItem: Map<String, AbsMediaProgress> = runCatching {
-            service.getMe(api("/api/me"), bearer())
-                .mediaProgress
-                .filter { it.episodeId == null && it.libraryItemId != null }
-                .associateBy { it.libraryItemId!! }
-        }.getOrElse { emptyMap() }
+        // Prohlídka 19. 12. (P1): výpadek průběhu dřív udělal ze všech knih neposlouchané (zmizely z Pokračovat
+        // i Dohráno) — chyba teď projde volajícímu, ten nechá poslední seznam a zkusí to znovu.
+        val progressByItem: Map<String, AbsMediaProgress> = service.getMe(api("/api/me"), bearer())
+            .mediaProgress
+            .filter { it.episodeId == null && it.libraryItemId != null }
+            .associateBy { it.libraryItemId!! }
 
-        val url = api("/api/libraries/$libraryId/items") +
-            "?limit=500&page=0&sort=media.metadata.title&desc=0&minified=1"
-        return service.getLibraryItems(url, bearer()).results.map { item ->
+        return allLibraryItems(libraryId, "sort=media.metadata.title&desc=0&minified=1").map { item ->
             val m = item.media
             val md = m?.metadata
             val p = progressByItem[item.id]
@@ -143,6 +157,9 @@ class AbsRepository @Inject constructor(
             currentTimeSec = progress?.currentTime ?: 0.0,
             isFinished = progress?.isFinished ?: false,
             progressId = progress?.id,
+            // Prohlídka 19. 12. (P2): ABS `libraryId` u položky vrací — bez něj dětský filtr skryl knihu
+            // staženou z detailu offline (do obnovení Domů).
+            libraryId = item.libraryId.orEmpty(),
         )
         val parsedChapters = (m?.chapters ?: emptyList()).map {
             Chapter(it.id, it.title ?: "Kapitola ${it.id + 1}", it.start, it.end)
@@ -177,9 +194,7 @@ class AbsRepository @Inject constructor(
                 .eachCount()
         }.getOrElse { emptyMap() }
 
-        val url = api("/api/libraries/$libraryId/items") +
-            "?limit=500&page=0&sort=media.metadata.title&desc=0&minified=1"
-        return service.getLibraryItems(url, bearer()).results.map { item ->
+        return allLibraryItems(libraryId, "sort=media.metadata.title&desc=0&minified=1").map { item ->
             val m = item.media
             val md = m?.metadata
             val total = m?.numEpisodes ?: m?.episodes?.size ?: 0
@@ -246,8 +261,8 @@ class AbsRepository @Inject constructor(
     }
 
     /** Otevře play session epizody podcastu. Epizoda = jeden soubor (single track, bez kapitol). */
-    suspend fun startEpisodePlayback(itemId: String, episodeId: String): AbsPlayback {
-        val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = prefs.deviceId))
+    suspend fun startEpisodePlayback(itemId: String, episodeId: String, forDownload: Boolean = false): AbsPlayback {
+        val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = deviceIdFor(forDownload)))
         val s = service.play(api("/api/items/$itemId/play/$episodeId"), bearer(), req)
         val tracks = s.audioTracks
             .sortedBy { it.startOffset ?: it.index?.toDouble() ?: 0.0 }
@@ -292,8 +307,7 @@ class AbsRepository @Inject constructor(
     suspend fun getPodcastsWithServerAutoDownload(): List<PodcastServerAutoDownload> {
         val libs = getPodcastLibraries()
         return libs.flatMap { lib ->
-            val url = api("/api/libraries/${lib.id}/items") + "?limit=500&page=0&sort=media.metadata.title&desc=0"
-            runCatching { service.getLibraryItems(url, bearer()).results }.getOrElse { emptyList() }
+            runCatching { allLibraryItems(lib.id, "sort=media.metadata.title&desc=0") }.getOrElse { emptyList() }
                 .map { item ->
                     PodcastServerAutoDownload(
                         itemId = item.id,
@@ -477,10 +491,18 @@ class AbsRepository @Inject constructor(
     }
 
     /** Otevře ABS play session a vrátí streamovatelnou URL + uloženou pozici. */
-    suspend fun startPlayback(itemId: String): AbsPlayback {
-        val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = prefs.deviceId))
+    suspend fun startPlayback(itemId: String, forDownload: Boolean = false): AbsPlayback {
+        val req = AbsPlayRequest(deviceInfo = AbsDeviceInfo(deviceId = deviceIdFor(forDownload)))
         return service.play(api("/api/items/$itemId/play"), bearer(), req).toPlayback(prefs.baseUrl, prefs.token, coverUrl(itemId))
     }
+
+    /**
+     * Prohlídka 19. 12. (P1): ABS při nové relaci zavře otevřenou relaci téhož účtu a zařízení — relace jen kvůli
+     * adresám souborů ke stažení (stejné `deviceId`) tak zabila relaci, kterou právě hraje přehrávač (pozice pak
+     * tiše neodcházela). Stahování se proto hlásí jako jiné zařízení.
+     */
+    private fun deviceIdFor(forDownload: Boolean): String =
+        if (forDownload) "${prefs.deviceId}-download" else prefs.deviceId
 
     /** Periodický sync pozice na server (drží Continue Listening). */
     suspend fun syncProgress(sessionId: String, currentTimeSec: Double, listenedSec: Double, durationSec: Double) {
@@ -583,3 +605,6 @@ private fun stripHtml(html: String): String =
         .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
         .replace(Regex("\\s+"), " ")
         .trim()
+
+private const val ITEM_PAGE = 500
+private const val MAX_ITEM_PAGES = 40

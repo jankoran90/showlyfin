@@ -2,6 +2,7 @@ package com.github.jankoran90.showlyfin.data.abs
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.github.jankoran90.showlyfin.data.abs.model.accountKeyOf
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Named
@@ -373,6 +374,12 @@ class AbsPreferences @Inject constructor(
             remove(KEY_URL); remove(KEY_USER); remove(KEY_PASS); remove(KEY_TOKEN)
         }
     }
+
+    /** Identita přihlášeného účtu (`jméno|server`), null = nepřihlášeno. Stejné jméno na jiném serveru je jiný účet. */
+    fun accountKey(): String? = accountKeyOf(username, baseUrl)
+
+    /** Klíč SharedPreferences, jehož změna mění přihlášený účet (posluchač přepnutí profilu). */
+    fun isAccountPrefKey(key: String?): Boolean = key == KEY_URL || key == KEY_USER
 
     companion object {
         private const val KEY_URL = "abs_base_url"

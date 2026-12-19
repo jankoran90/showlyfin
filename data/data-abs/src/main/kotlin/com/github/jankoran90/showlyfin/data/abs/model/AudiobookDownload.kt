@@ -53,7 +53,63 @@ data class AudiobookDownload(
     /** Pozice/dohrání naposled sladěné se serverem — pozná, že server mezitím změnil někdo jiný (bez hodin). */
     val syncedPositionSec: Double? = null,
     val syncedFinished: Boolean? = null,
+    /**
+     * Prohlídka 19. 12. (P0): stažená kniha je jedna pro všechny profily zařízení, pozice ale patří účtu.
+     * Pole výše = slot účtu [localUser]/[localServer]; sloty ostatních účtů čekají tady (klíč [accountKeyOf]),
+     * jinak by poslech dalšího profilu přepsal ještě neodeslanou pozici předchozího. Nullable kvůli Gson.
+     */
+    val parkedProgress: Map<String, LocalProgressSlot>? = null,
 )
+
+/** Lokální pozice jednoho ABS účtu u stažené knihy (odložená, když je přihlášený jiný účet). */
+data class LocalProgressSlot(
+    val user: String,
+    val server: String,
+    val positionSec: Double,
+    val updatedAt: Long,
+    val isFinished: Boolean,
+    val syncedAt: Long?,
+    val syncedPositionSec: Double?,
+    val syncedFinished: Boolean?,
+)
+
+/** Identita ABS účtu `jméno|server`; null = nepřihlášeno (prázdné jméno nebo server). */
+fun accountKeyOf(user: String?, server: String?): String? =
+    if (user.isNullOrBlank() || server.isNullOrBlank()) null else "$user|${server.trimEnd('/')}"
+
+/** Účet, kterému patří aktivní slot pozice (null = bez vlastníka: prázdný, nebo starý záznam před 2026-11-19). */
+val AudiobookDownload.slotOwner: String? get() = accountKeyOf(localUser, localServer)
+
+/**
+ * Přepne aktivní slot pozice na účet [user]/[server]: slot jiného účtu odloží do [AudiobookDownload.parkedProgress],
+ * odložený slot cílového účtu vrátí (jinak prázdný slot bez vlastníka — zapíše ho až první poslech).
+ * Starý slot bez vlastníka zůstává vidět všem, dokud cílový účet nemá vlastní odložený.
+ */
+fun AudiobookDownload.forAccount(user: String?, server: String?): AudiobookDownload {
+    val target = accountKeyOf(user, server)
+    val owner = slotOwner
+    if (owner == target) return this
+    val parked = parkedProgress.orEmpty().toMutableMap()
+    val mine = target?.let { parked.remove(it) }
+    if (owner == null && mine == null) return this
+    if (owner != null && localUpdatedAt > 0L) {
+        parked[owner] = LocalProgressSlot(
+            localUser!!, localServer!!, localPositionSec, localUpdatedAt, localIsFinished,
+            localSyncedAt, syncedPositionSec, syncedFinished,
+        )
+    }
+    return copy(
+        localPositionSec = mine?.positionSec ?: 0.0,
+        localUpdatedAt = mine?.updatedAt ?: 0L,
+        localIsFinished = mine?.isFinished ?: false,
+        localUser = mine?.user,
+        localServer = mine?.server,
+        localSyncedAt = mine?.syncedAt,
+        syncedPositionSec = mine?.syncedPositionSec,
+        syncedFinished = mine?.syncedFinished,
+        parkedProgress = parked.takeIf { it.isNotEmpty() },
+    )
+}
 
 /** Jedna lokálně stažená audio stopa audioknihy (offset v rámci celé knihy zachován). */
 data class LocalAudiobookTrack(

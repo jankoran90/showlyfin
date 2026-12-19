@@ -105,6 +105,8 @@ class EpisodeDownloadManager @Inject constructor(
             val me = coroutineContext[Job]
             runCatching { doDownload(episode, podcastTitle, coverUrl) }
                 .onSuccess { dl ->
+                    // Smazáno/zrušeno těsně před koncem → nevzkřísit záznam (prohlídka 19. 12.).
+                    if (jobs[id] !== me) return@onSuccess
                     index[id] = dl
                     persistIndex()
                     setState(id, DownloadState(DownloadStatus.DOWNLOADED))
@@ -154,7 +156,7 @@ class EpisodeDownloadManager @Inject constructor(
         podcastTitle: String?,
         coverUrl: String?,
     ): EpisodeDownload = withContext(Dispatchers.IO) {
-        val pb = repo.startEpisodePlayback(episode.itemId, episode.id)
+        val pb = repo.startEpisodePlayback(episode.itemId, episode.id, forDownload = true)
         // FIX (2026-08-15, incident „audioknihy/epizody nedrží pozici při stahování více kusů") —
         // startEpisodePlayback otevře na serveru ABS ostrou play session jen kvůli URL stopy na
         // stažení, ale nikdy se nezavírala → při dalším SKUTEČNÉM přehrání ji ABS zavíral MÍSTO
@@ -300,6 +302,8 @@ class EpisodeDownloadManager @Inject constructor(
         }.getOrElse { emptyMap() }
     }
 
+    /** Serializováno: souběžné zápisy by jinak mohly uložit starší snímek jako poslední (prohlídka 19. 12.). */
+    @Synchronized
     private fun persistIndex() {
         prefs.edit { putString(KEY_INDEX, gson.toJson(index)) }
     }

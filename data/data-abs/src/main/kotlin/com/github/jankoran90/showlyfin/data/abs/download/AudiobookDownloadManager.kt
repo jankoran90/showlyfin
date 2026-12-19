@@ -17,6 +17,8 @@ import com.github.jankoran90.showlyfin.data.abs.model.DownloadState
 import com.github.jankoran90.showlyfin.data.abs.model.DownloadStatus
 import com.github.jankoran90.showlyfin.data.abs.model.LocalAudiobookTrack
 import com.github.jankoran90.showlyfin.data.abs.model.displayCover
+import com.github.jankoran90.showlyfin.data.abs.model.forAccount
+import com.github.jankoran90.showlyfin.data.abs.model.slotOwner
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,6 +97,33 @@ class AudiobookDownloadManager @Inject constructor(
     /** Seznam všech stažených audioknih (offline police v Poslechu, Plan CASTAWAY CA-2). */
     val downloads = _downloads.asStateFlow()
 
+    /** Přepnutí ABS účtu (profilu) → aktivní slot pozice každé stažené knihy patří novému účtu. Silná reference (SharedPreferences drží slabě). */
+    private val accountListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (absPrefs.isAccountPrefKey(key)) scope.launch { activateCurrentAccount() }
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(accountListener)
+        scope.launch { activateCurrentAccount() }
+    }
+
+    /**
+     * Prohlídka 19. 12. (P0): pozice stažené knihy je per účet — slot přihlášeného účtu dopředu, ostatní odložit
+     * (viz [forAccount]). Volá se při přepnutí účtu a před každým čtením/zápisem pozice. Bez změny nic nezapíše.
+     */
+    private fun activateCurrentAccount() {
+        val user = absPrefs.username
+        val server = absPrefs.baseUrl
+        var changed = false
+        for (id in index.keys) {
+            index.computeIfPresent(id) { _, dl -> dl.forAccount(user, server).also { if (it !== dl) changed = true } }
+        }
+        if (changed) {
+            persistIndex()
+            refreshDownloads()
+        }
+    }
+
     private val _batchProgress = MutableStateFlow<BatchDownloadProgress?>(null)
     /** User (2026-08-15) „Stáhnout vše" — souhrnný postup dávky (null = žádná dávka neběží). */
     val batchProgress = _batchProgress.asStateFlow()
@@ -108,11 +137,17 @@ class AudiobookDownloadManager @Inject constructor(
         if (targets.isEmpty()) return
         val pending = targets.map { it.id }.toMutableSet()
         _batchProgress.value = BatchDownloadProgress(0, targets.size)
+        // Nejdřív zařadit (stav DOWNLOADING hned) — sběr pak smí brát NONE/chybějící stav jako konec.
+        targets.forEach { download(it.id, it.title, it.author, it.coverUrl, it.libraryId, it.seriesName) }
         scope.launch {
             // takeWhile ukončí sběr sám, jakmile poslední kniha dojde (bez ruční Job.cancel() —
             // ta uvnitř collect lambdy narazí na přetíženou členskou fun cancel(itemId), ne na Job).
+            // Prohlídka 19. 12. (P1): zrušená/smazaná kniha (NONE) nebo „Smazat vše“ (stav zmizí) dávku taky
+            // uzavře — dřív zůstala viset „X/Y“ i s notifikací na popředí do zabití appky.
             states.takeWhile { current ->
-                val justDone = pending.filter { current[it]?.status in TERMINAL_STATUSES }
+                val justDone = pending.filter { id ->
+                    current[id]?.status.let { it == null || it == DownloadStatus.NONE || it in TERMINAL_STATUSES }
+                }
                 if (justDone.isNotEmpty()) {
                     pending.removeAll(justDone.toSet())
                     _batchProgress.value =
@@ -121,7 +156,6 @@ class AudiobookDownloadManager @Inject constructor(
                 pending.isNotEmpty()
             }.collect {}
         }
-        targets.forEach { download(it.id, it.title, it.author, it.coverUrl, it.libraryId, it.seriesName) }
     }
 
     fun stateFor(itemId: String): DownloadState = _states.value[itemId] ?: DownloadState()
@@ -147,6 +181,8 @@ class AudiobookDownloadManager @Inject constructor(
             val me = coroutineContext[Job]
             runCatching { doDownload(itemId, title, author, coverUrl, libraryId, seriesName) }
                 .onSuccess { dl ->
+                    // Smazáno/zrušeno těsně před koncem → nevzkřísit záznam ke smazané složce (prohlídka 19. 12.).
+                    if (jobs[itemId] !== me) return@onSuccess
                     index[itemId] = dl
                     persistIndex()
                     setState(itemId, DownloadState(DownloadStatus.DOWNLOADED))
@@ -190,7 +226,7 @@ class AudiobookDownloadManager @Inject constructor(
         libraryId: String?,
         seriesName: String?,
     ): AudiobookDownload = withContext(Dispatchers.IO) {
-        val pb = repo.startPlayback(itemId)
+        val pb = repo.startPlayback(itemId, forDownload = true)
         // FIX (2026-08-15, incident „audioknihy nedrží pozici při stahování více kusů") — startPlayback
         // otevře na serveru ABS ostrou play session (jen kvůli URL stop na stažení), ale nikdy se
         // nezavírala → při dalším SKUTEČNÉM přehrání ABS log „Closing open session" tuhle zapomenutou
@@ -294,14 +330,18 @@ class AudiobookDownloadManager @Inject constructor(
      * `onPlaybackEnded`). No-op, pokud kniha není (už) stažená — nepřidává nový záznam.
      */
     fun updateLocalProgress(itemId: String, positionSec: Double, isFinished: Boolean) {
-        val dl = index[itemId] ?: return
-        index[itemId] = dl.copy(
-            localPositionSec = positionSec,
-            localUpdatedAt = System.currentTimeMillis(),
-            localIsFinished = isFinished,
-            localUser = absPrefs.username.takeIf { it.isNotBlank() },
-            localServer = absPrefs.baseUrl.takeIf { it.isNotBlank() },
-        )
+        val user = absPrefs.username
+        val server = absPrefs.baseUrl
+        // Slot jiného účtu se odloží, nepřepíše (prohlídka 19. 12., P0).
+        index.computeIfPresent(itemId) { _, dl ->
+            dl.forAccount(user, server).copy(
+                localPositionSec = positionSec,
+                localUpdatedAt = System.currentTimeMillis(),
+                localIsFinished = isFinished,
+                localUser = user.takeIf { it.isNotBlank() },
+                localServer = server.takeIf { it.isNotBlank() },
+            )
+        } ?: return
         persistIndex()
         refreshDownloads()
         // Síť se mohla vrátit uprostřed offline poslechu (lokální session nemá serverový sync) →
@@ -323,6 +363,7 @@ class AudiobookDownloadManager @Inject constructor(
 
     /** Lokální (offline) pozice knihy, která ještě není na serveru — přehrávač pak nevěří pozici ze serveru. */
     fun hasUnsyncedLocalProgress(itemId: String): Boolean {
+        activateCurrentAccount()
         val dl = index[itemId] ?: return false
         return dl.ownedByCurrentAccount() && dl.localUpdatedAt > (dl.localSyncedAt ?: 0L)
     }
@@ -341,6 +382,8 @@ class AudiobookDownloadManager @Inject constructor(
      * aktivita při návratu do popředí a [updateLocalProgress] občas během hraní. Vrací počet odeslaných.
      */
     suspend fun pushOfflineProgress(): Int = pushMutex.withLock {
+        activateCurrentAccount()
+        val account = absPrefs.accountKey() ?: return@withLock 0
         val mine = index.values.filter { it.ownedByCurrentAccount() && it.localUpdatedAt > 0L }
         if (mine.isEmpty()) return@withLock 0
         val server = runCatching { repo.bookProgressByItem() }
@@ -352,6 +395,14 @@ class AudiobookDownloadManager @Inject constructor(
         var pushed = 0
         var changed = false
         for (dl in mine) {
+            // Prohlídka 19. 12. (P0): během čekání na síť se mohl přepnout profil (zápis by šel cizímu účtu)
+            // nebo změnit/smazat pozice (starý snímek by ji vrátil) → jen nezměněný záznam stále téhož účtu.
+            if (absPrefs.accountKey() != account) {
+                Timber.i("[ABS] offline progres: účet se během synchronizace změnil → přerušuji")
+                break
+            }
+            val now = index[dl.itemId]
+            if (now == null || now.localUpdatedAt != dl.localUpdatedAt || now.slotOwner != account) continue
             val sp = server[dl.itemId]
             val serverAt = sp?.lastUpdate ?: 0L
             val pending = dl.localUpdatedAt > (dl.localSyncedAt ?: 0L)
@@ -390,7 +441,7 @@ class AudiobookDownloadManager @Inject constructor(
                     // Server se změnil (poslech online / jiné zařízení) a lokálně nic novějšího → převzít.
                     if (pending) Timber.i("[ABS] offline progres: ${dl.itemId} na serveru změněn jinde a novější → přebírám serverový")
                     index.computeIfPresent(dl.itemId) { _, cur ->
-                        if (cur.localUpdatedAt == dl.localUpdatedAt) {
+                        if (cur.localUpdatedAt == dl.localUpdatedAt && cur.slotOwner == dl.slotOwner) {
                             changed = true
                             cur.copy(
                                 localPositionSec = serverPos,
@@ -416,7 +467,7 @@ class AudiobookDownloadManager @Inject constructor(
     private fun markSynced(dl: AudiobookDownload, pos: Double, finished: Boolean): Boolean {
         var done = false
         index.computeIfPresent(dl.itemId) { _, cur ->
-            if (cur.localUpdatedAt == dl.localUpdatedAt) {
+            if (cur.localUpdatedAt == dl.localUpdatedAt && cur.slotOwner == dl.slotOwner) {
                 done = true
                 cur.copy(localSyncedAt = dl.localUpdatedAt, syncedPositionSec = pos, syncedFinished = finished)
             } else cur
@@ -426,6 +477,7 @@ class AudiobookDownloadManager @Inject constructor(
 
     /** „Ukončit poslech"/reset u stažené knihy — smaže i lokálně uloženou pozici (mirror server DELETE). */
     fun clearLocalProgress(itemId: String) {
+        activateCurrentAccount()
         val dl = index[itemId] ?: return
         if (dl.localPositionSec == 0.0 && !dl.localIsFinished) return
         index[itemId] = dl.copy(
@@ -471,6 +523,7 @@ class AudiobookDownloadManager @Inject constructor(
      * stažená nebo některý soubor chybí. `sessionId == ""` → service nesynchronizuje pozici (offline).
      */
     fun offlineAudiobookPlayback(itemId: String): AbsPlayback? {
+        activateCurrentAccount()
         val dl = index[itemId] ?: return null
         val tracks = dl.tracks.map { lt ->
             val f = File(lt.filePath).takeIf(File::exists) ?: return null
@@ -526,6 +579,8 @@ class AudiobookDownloadManager @Inject constructor(
         }.getOrElse { emptyMap() }
     }
 
+    /** Serializováno: souběžné zápisy by jinak mohly uložit starší snímek jako poslední (prohlídka 19. 12.). */
+    @Synchronized
     private fun persistIndex() {
         prefs.edit { putString(KEY_INDEX, gson.toJson(index)) }
     }

@@ -726,10 +726,15 @@ class ListenViewModel @Inject constructor(
         return true
     }
 
+    /** Komu načtení patří (profil + ABS účet) — opožděná odpověď po přepnutí profilu se zahodí (prohlídka 19. 12.). */
+    private fun loadOwner() = activeProfile.value?.profileUuid to absPrefs.accountKey()
+
     private suspend fun loadBooks(libraryId: String) {
+        val owner = loadOwner()
         _uiState.update { it.copy(isLoading = true, error = null) }
         runCatching { repo.getAudiobooks(libraryId) }
             .onSuccess { books ->
+                if (loadOwner() != owner) return@onSuccess
                 val visible = filterVisibleBooks(books)
                 retries = 0
                 if (_uiState.value.selectedLibraryId == libraryId) loadedFor = activeProfile.value?.profileUuid to libraryId
@@ -737,7 +742,9 @@ class ListenViewModel @Inject constructor(
                 _uiState.update { if (it.selectedLibraryId == libraryId) it.copy(isLoading = false, books = visible) else it }
             }
             .onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Timber.w(e, "[Listen] knihy selhaly")
+                if (loadOwner() != owner) return@onFailure
                 if (_uiState.value.selectedLibraryId == libraryId && keepLoadedAndRetry(libraryId)) return@onFailure
                 val offline = downloadedBooks(kidsLibraryIdsNow())
                 _uiState.update {
@@ -783,12 +790,16 @@ class ListenViewModel @Inject constructor(
     }
 
     private suspend fun loadPodcasts(libraryId: String) {
+        val owner = loadOwner()
         _uiState.update { it.copy(isLoading = true, error = null) }
+        // Prohlídka 19. 12.: starší odpověď jiné knihovny / profilu nepřepíše aktuální výběr.
+        fun current(st: ListenUiState) = st.selectedPodcastLibraryId == libraryId && loadOwner() == owner
         runCatching { repo.getPodcasts(libraryId) }
-            .onSuccess { ps -> _uiState.update { it.copy(isLoading = false, podcasts = ps.applyProfileHidden()) } }
+            .onSuccess { ps -> _uiState.update { if (current(it)) it.copy(isLoading = false, podcasts = ps.applyProfileHidden()) else it } }
             .onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Timber.w(e, "[Listen] podcasty selhaly")
-                _uiState.update { it.copy(isLoading = false, error = "Načtení podcastů selhalo.") }
+                _uiState.update { if (current(it)) it.copy(isLoading = false, error = "Načtení podcastů selhalo.") else it }
             }
     }
 }

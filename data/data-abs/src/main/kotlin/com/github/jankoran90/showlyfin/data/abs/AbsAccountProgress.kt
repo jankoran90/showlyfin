@@ -70,7 +70,10 @@ class AbsAccountProgress @Inject constructor(
         creds.url.ifBlank { prefs.baseUrl }.trimEnd('/').takeIf { it.isNotBlank() }
 
     private fun tokenOf(creds: AbsCreds): String? =
-        freshTokens[creds.username.lowercase()] ?: creds.token?.takeIf { it.isNotBlank() && !it.startsWith("enc:") }
+        freshTokens[tokenKey(creds)] ?: creds.token?.takeIf { it.isNotBlank() && !it.startsWith("enc:") }
+
+    /** Klíč obnoveného tokenu: jméno i server (stejné jméno na jiném serveru je jiný účet — prohlídka 19. 12.). */
+    private fun tokenKey(creds: AbsCreds): String = "${creds.username.lowercase()}|${baseOf(creds).orEmpty().lowercase()}"
 
     private fun coverUrl(base: String, itemId: String, token: String) = "$base/api/items/$itemId/cover?token=$token"
 
@@ -111,6 +114,6 @@ class AbsAccountProgress @Inject constructor(
         return runCatching { service.loginAs("$base/login", AbsLoginRequest(creds.username, creds.password)).user?.bearerToken }
             .onFailure { Timber.w(it, "[Maty] přihlášení účtu %s selhalo", creds.username) }
             .getOrNull()
-            ?.also { freshTokens[creds.username.lowercase()] = it }
+            ?.also { freshTokens[tokenKey(creds)] = it }
     }
 }
