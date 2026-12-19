@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import com.github.jankoran90.showlyfin.feature.listen.bookmarks.Bookmark
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.formatBookmarkTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
@@ -40,6 +43,7 @@ private val SPEEDS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f, 3f)
 private val SLEEP_OPTIONS = listOf(5, 15, 30, 45, 60, 90, 120)
 
 /** Řada ovládání přehrávače (z [AudiobookPlayerScreen], úklid 2026-12-19): rychlost · ◀ · −seek · play · +seek · ▶ · časovač. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlayerTransportRow(
     state: PlayerState,
@@ -132,38 +136,58 @@ internal fun PlayerTransportRow(
 
         val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
         // User 19. 12.: místo měsíčku Záložka (Nastavení › Záložky); běžící časovač se ukáže dál, ať jde vypnout.
+        // Revize 2.0.7: časovač zůstává dostupný podržením Záložky; Záložka drží nastavení „Zeptat se na poznámku“.
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        if (canBookmark && viewModel.playerPrefs.transportBookmark && !sleepActive) {
-            IconButton(
-                onClick = {
-                    val b = viewModel.addBookmark()
-                    android.widget.Toast.makeText(
-                        ctx,
-                        if (b != null) "Záložka uložena v ${formatBookmarkTime(b.posMs)}" else "Tady záložku uložit nejde",
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.BookmarkAdd,
-                    contentDescription = "Záložka",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        } else if (state.showSleepButton || sleepActive) {
+        val showBookmark = canBookmark && viewModel.playerPrefs.transportBookmark && !sleepActive
+        var noteFor by remember { mutableStateOf<Bookmark?>(null) }
+        noteFor?.let { b ->
+            BookmarkNoteDialog(
+                initial = b.note, time = formatBookmarkTime(b.posMs),
+                onSave = { viewModel.updateBookmarkNote(b.id, it); noteFor = null },
+                onDismiss = { noteFor = null },
+            )
+        }
+        if (showBookmark || state.showSleepButton || sleepActive) {
             Box {
-                IconButton(onClick = { sleepMenu = true }, modifier = Modifier.size(40.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
+                if (showBookmark) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .combinedClickable(
+                                onClickLabel = "Uložit záložku",
+                                onLongClickLabel = "Časovač spánku",
+                                onClick = {
+                                    val b = viewModel.addBookmark()
+                                    if (b != null && viewModel.playerPrefs.bookmarkAskNote) noteFor = b
+                                    else android.widget.Toast.makeText(
+                                        ctx,
+                                        if (b != null) "Záložka uložena v ${formatBookmarkTime(b.posMs)}" else "Tady záložku uložit nejde",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                                onLongClick = { sleepMenu = true },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
-                            Icons.Rounded.Bedtime,
-                            contentDescription = "Časovač spánku",
-                            tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            Icons.Rounded.BookmarkAdd,
+                            contentDescription = "Záložka (podržením časovač spánku)",
+                            tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(24.dp),
                         )
-                        state.sleepMinutesLeft?.let {
-                            Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                } else {
+                    IconButton(onClick = { sleepMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Bedtime,
+                                contentDescription = "Časovač spánku",
+                                tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            state.sleepMinutesLeft?.let {
+                                Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

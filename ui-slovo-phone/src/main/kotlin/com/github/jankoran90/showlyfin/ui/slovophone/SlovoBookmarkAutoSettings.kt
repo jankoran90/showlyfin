@@ -68,7 +68,7 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
         )
         SettingSwitchRow(
             title = "Záložka místo časovače spánku",
-            subtitle = "Vpravo v řadě ovládání přehrávače. Vypnuto = měsíček s časovačem; běžící časovač se ukáže vždy",
+            subtitle = "Vpravo v řadě ovládání přehrávače, podržením časovač spánku. Vypnuto = měsíček s časovačem; běžící časovač se ukáže vždy",
             checked = transportB, onCheckedChange = { lp.transportBookmark = it; transportB = it },
         )
         SettingSwitchRow(

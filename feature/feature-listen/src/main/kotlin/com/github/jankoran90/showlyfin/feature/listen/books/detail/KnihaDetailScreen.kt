@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -246,6 +248,17 @@ fun KnihaDetailScreen(
                         onPlay = { best?.let { open(it, true) } },
                         onFromStart = libBook?.takeIf { canRestart }?.let { b -> { playBook(b.id, true, null) } },
                     )
+                }
+                // User 19. 12. 08:41: kniha jen z fóra (jediná verze → bez řádku verze s menu) neměla „Přidat do knihovny“.
+                val forumBest = best?.forum?.takeIf { !asKid }
+                if (forumBest != null) item(key = "forum-library") {
+                    Box(Modifier.fillMaxWidth().padding(top = Spacing.s), contentAlignment = Alignment.Center) {
+                        AssistChip(
+                            onClick = { forumLibraryFor = forumBest },
+                            label = { Text("Přidat do knihovny") },
+                            leadingIcon = { Icon(Icons.Rounded.LibraryAdd, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
+                        )
+                    }
                 }
                 val serie = serieSt.serie
                 if (onOpenSerie != null && serie != null) item(key = "serie") {

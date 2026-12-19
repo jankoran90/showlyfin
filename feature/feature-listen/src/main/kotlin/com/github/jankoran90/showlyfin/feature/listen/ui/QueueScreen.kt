@@ -264,12 +264,14 @@ fun QueueScreen(
         ListenEpisodeActionSheet(
             title = q.title,
             infoLine = q.podcastTitle,
-            actions = listOf(
+            actions = listOfNotNull(
                 ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát teď") { viewModel.playQueued(q) },
-                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Přehrát další", enabled = q.episodeId != state.currentEpisodeId) { viewModel.onQueueSwipe(q, 4) },
+                // Díl knihy má dané pořadí (user 19. 12. 08:36, revize 2.0.7) → bez přesunů ve frontě.
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Přehrát další", enabled = q.episodeId != state.currentEpisodeId) { viewModel.onQueueSwipe(q, 4) }
+                    .takeIf { !q.bookPart },
                 ListenEpisodeAction(Icons.Rounded.VerticalAlignBottom, "Na konec fronty", enabled = idx in 0 until queue.lastIndex) {
                     viewModel.moveQueueItem(idx, queue.lastIndex)
-                },
+                }.takeIf { !q.bookPart },
                 ListenEpisodeAction(Icons.Rounded.Download, "Stáhnout do telefonu", enabled = q.direct?.url?.startsWith("file:") != true) { viewModel.onQueueSwipe(q, 2) },
                 ListenEpisodeAction(Icons.Rounded.Delete, "Odebrat z fronty") { viewModel.onQueueSwipe(q, 1) },
             ),
