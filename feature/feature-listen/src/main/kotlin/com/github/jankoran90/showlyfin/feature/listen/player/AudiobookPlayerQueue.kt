@@ -42,6 +42,7 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                         author = if (it.isNull("author")) null else it.optString("author").takeIf { a -> a.isNotBlank() },
                     )
                 }?.takeIf { it.url.isNotBlank() },
+                bookPart = o.optBoolean("bookPart", false),
             )
         }
     }.getOrElse { emptyList() }
@@ -72,6 +73,7 @@ internal fun AudiobookPlayerConnection.queueOrRefresh(episode: QueuedEpisode) {
         // Síťová adresa má přednost před lokálním souborem (stažený díl) — origin pro záložky, start bez souboru.
         direct = if (old.direct?.url?.startsWith("http") == true && episode.direct?.url?.startsWith("http") != true) old.direct
         else episode.direct ?: old.direct,
+        bookPart = episode.bookPart || old.bookPart,
     )
     if (merged != old) setQueue(q.toMutableList().also { it[idx] = merged })
 }
@@ -91,6 +93,7 @@ internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: Lis
                 .put("guest", q.guest ?: JSONObject.NULL)
                 .put("description", q.description ?: JSONObject.NULL)
                 .put("podcastTitle", q.podcastTitle ?: JSONObject.NULL)
+                .put("bookPart", q.bookPart)
                 .put(
                     "direct",
                     q.direct?.let {

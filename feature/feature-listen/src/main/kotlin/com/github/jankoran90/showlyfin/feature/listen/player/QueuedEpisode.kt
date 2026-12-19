@@ -15,6 +15,8 @@ data class QueuedEpisode(
      * Pro `direct` epizody je [episodeId] zároveň `mediaId` přehrávače ("rss:…" / "yt:…").
      */
     val direct: DirectAudio? = null,
+    /** Díl knihy z dílů (série přehraná jako kniha) — pořadí je dané, ve frontě nejde přeřadit (user 19. 12. 08:36). */
+    val bookPart: Boolean = false,
 )
 
 /** Přímý audio zdroj (RSS enclosure nebo náš YouTube proxy) pro frontu/přehrávač bez ABS. */

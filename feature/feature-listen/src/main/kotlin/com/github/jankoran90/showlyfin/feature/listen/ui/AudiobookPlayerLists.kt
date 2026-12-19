@@ -186,8 +186,9 @@ internal fun InlineQueueList(
                 }
                 SwipeToDismissBox(
                     state = dismissState,
-                    enableDismissFromStartToEnd = swipeRight != 0,
-                    enableDismissFromEndToStart = swipeLeft != 0,
+                    // Díl knihy: swipe vypnutý (user 19. 12. 08:37), stejně jako úchyt.
+                    enableDismissFromStartToEnd = swipeRight != 0 && !q.bookPart,
+                    enableDismissFromEndToStart = swipeLeft != 0 && !q.bookPart,
                     modifier = Modifier
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer { translationY = if (isDragging) dragAccum else 0f },
@@ -259,7 +260,8 @@ internal fun InlineQueueList(
                             EpisodeDescriptionText(description = q.description, display = display)
                         }
                         // Velký úchyt pro přetažení (změna pořadí) — long-press + tah nahoru/dolů.
-                        Icon(
+                        // Díl knihy (kapitola série) úchyt nemá — pořadí je dané (user 19. 12. 08:36).
+                        if (!q.bookPart) Icon(
                             Icons.Rounded.DragHandle,
                             contentDescription = "Přetáhnout pro změnu pořadí",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
