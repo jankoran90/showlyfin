@@ -49,8 +49,8 @@ class SlovoParentViewModel @Inject constructor(
     /** Revize F7 P1: dokud PINy nejsou stažené a profily načtené, nevíme, jestli PIN chybí → zavřeno. */
     private val pinsPulled = MutableStateFlow(false)
     /** Prohlídka 19. 12. (P1): seznam PINů ze serveru opravdu přišel (výpadek ≠ „PIN nikde není“). */
-    // Revize: potvrzení ze serveru si appka pamatuje — dospělý bez PINu pak Pro rodiče otevře i offline.
-    private val pinsVerified = MutableStateFlow(SlovoShellPrefs.pinsVerifiedOnce(appContext))
+    // Revize: potvrzení ze serveru platí 24 h — dospělý bez PINu pak Pro rodiče otevře i krátce offline.
+    private val pinsVerified = MutableStateFlow(SlovoShellPrefs.pinsVerifiedRecently(appContext))
 
     init { pullPins() }
 
@@ -61,7 +61,7 @@ class SlovoParentViewModel @Inject constructor(
             try {
                 val ok = withTimeoutOrNull(PIN_PULL_TIMEOUT_MS) { profileRepository.pullLoginPins() } == true
                 if (ok) {
-                    SlovoShellPrefs.setPinsVerifiedOnce(appContext)
+                    SlovoShellPrefs.setPinsVerified(appContext)
                     pinsVerified.value = true
                 }
             } catch (e: Exception) {

@@ -105,7 +105,8 @@ class SlovoJellyfinLoginViewModel @Inject constructor(
                 ?.takeIf { it.serverUrl.isNotBlank() || it.jellyfinToken.isNotBlank() }
                 ?.let {
                     profileRepository.upsert(it.copy(serverUrl = "", jellyfinToken = ""))
-                    profileRepository.setActive(active.id)
+                    // Jen je-li profil pořád aktivní — jinak by vrátil souběžné přepnutí (revize Codex).
+                    if (profileRepository.activeProfile.value?.id == active.id) profileRepository.setActive(active.id)
                 }
             _state.update { it.copy(connectedServer = null, error = null) }
         }

@@ -71,7 +71,7 @@ object SlovoShellPrefs {
     private const val KEY_HERO_BACKDROP = "hero_backdrop"
     private const val KEY_HERO_TINT = "hero_tint"
     private const val KEY_LAST_KIDS = "last_profile_kids"
-    private const val KEY_PINS_VERIFIED = "pins_verified_once"
+    private const val KEY_PINS_VERIFIED = "pins_verified_at"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -81,11 +81,14 @@ object SlovoShellPrefs {
         if (lastKids(ctx) != kids) prefs(ctx).edit().putBoolean(KEY_LAST_KIDS, kids).apply()
     }
 
-    /** Server už aspoň jednou poslal seznam PINů (Pro rodiče offline bez PINu pak smí otevřít, revize 19. 12.). */
-    fun pinsVerifiedOnce(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_PINS_VERIFIED, false)
-    fun setPinsVerifiedOnce(ctx: Context) {
-        if (!pinsVerifiedOnce(ctx)) prefs(ctx).edit().putBoolean(KEY_PINS_VERIFIED, true).apply()
-    }
+    /**
+     * Server nedávno (24 h) potvrdil seznam PINů → Pro rodiče offline bez místního PINu smí otevřít (revize 19. 12.).
+     * Starší potvrzení nestačí: PIN mohl mezitím vzniknout na jiném zařízení.
+     */
+    fun pinsVerifiedRecently(ctx: Context): Boolean =
+        System.currentTimeMillis() - prefs(ctx).getLong(KEY_PINS_VERIFIED, 0L) < PINS_VERIFIED_VALID_MS
+    fun setPinsVerified(ctx: Context) { prefs(ctx).edit().putLong(KEY_PINS_VERIFIED, System.currentTimeMillis()).apply() }
+    private const val PINS_VERIFIED_VALID_MS = 24 * 60 * 60 * 1000L
 
     /** Výchozí sekce při otevření appky — Domů (user 2026-08-15: „home obrazovka, co se vždy otevře"). */
     /** FOLIANT F2 (KO1): kam se appka otevře — Domů / Knihy / Podcasty (Nastavení › Spodní lišta). */

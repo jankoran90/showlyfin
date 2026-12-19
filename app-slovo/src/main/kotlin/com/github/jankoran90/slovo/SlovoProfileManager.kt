@@ -2,6 +2,7 @@ package com.github.jankoran90.slovo
 
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.data.entity.ProfileEntity
+import com.github.jankoran90.showlyfin.core.domain.JellyfinCreds
 import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
 import com.github.jankoran90.showlyfin.ui.slovophone.SlovoProfiles
 import kotlinx.coroutines.NonCancellable
@@ -110,7 +111,19 @@ class SlovoProfileManager @Inject constructor(
             val key = fixed[p.profileUuid] ?: continue
             if (p.jellyfinUserId == key) continue
             Timber.w("[SLOVO] oprava klíče profilu '${p.name}': '${p.jellyfinUserId}' → '$key'")
-            profileRepository.upsert(p.copy(jellyfinUserId = key, serverUrl = "", jellyfinToken = ""))
+            // Přihlášení jen ve sloupcích (bez údajů v configu) nejdřív převést do configu s původním ID uživatele
+            // Jellyfinu, ať oprava nikoho neodhlásí (revize Codex).
+            val cfg = ProfileConfig.fromJson(p.configJson)
+            val keep = if (cfg.credentials.jellyfin == null && p.serverUrl.isNotBlank() && p.jellyfinToken.isNotBlank()) {
+                cfg.copy(
+                    credentials = cfg.credentials.copy(
+                        jellyfin = JellyfinCreds(url = p.serverUrl, userId = p.jellyfinUserId, token = p.jellyfinToken, username = p.name),
+                    ),
+                )
+            } else cfg
+            profileRepository.upsert(
+                p.copy(jellyfinUserId = key, serverUrl = "", jellyfinToken = "", configJson = ProfileConfig.toJson(keep)),
+            )
         }
     }
 

@@ -470,11 +470,13 @@ fun OfflinePodcastsContent(viewModel: ListenViewModel) {
     val profile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val dlVm: com.github.jankoran90.showlyfin.feature.listen.DownloadsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     val dl by dlVm.state.collectAsStateWithLifecycle()
-    // Revize 19. 12. (P1): stažené soubory jsou společné celému telefonu → dítě (i neznámý profil) vidí jen díly
-    // schválené rodičem, stejné pravidlo jako jeho Stažené ([DownloadsViewModel] → `downloaded`).
-    val downloads = if (profile?.isAdmin == true) all else {
-        val ok = dl.downloaded.mapTo(HashSet()) { it.key }
-        all.filter { it.key in ok }
+    // Revize 19. 12. (P1): stažené soubory jsou společné celému telefonu → dítě vidí jen díly schválené rodičem,
+    // stejné pravidlo jako jeho Stažené ([DownloadsViewModel] → `downloaded`, spočtené nad profilem i configem
+    // jedné emise). Neznámý nebo nesouhlasný stav (profil vs. seznam) = nic.
+    val downloads = when {
+        dl.isKids -> dl.downloaded.mapTo(HashSet()) { it.key }.let { ok -> all.filter { it.key in ok } }
+        profile?.isAdmin == true -> all
+        else -> emptyList()
     }
     OfflineDownloadedPodcasts(downloads, viewModel)
 }
