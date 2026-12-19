@@ -70,8 +70,15 @@ object SlovoShellPrefs {
     private const val KEY_TRANSITIONS = "transitions"
     private const val KEY_HERO_BACKDROP = "hero_backdrop"
     private const val KEY_HERO_TINT = "hero_tint"
+    private const val KEY_LAST_KIDS = "last_profile_kids"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Byl naposledy aktivní profil dětský? Platí, dokud se po startu profil nenačte (prohlídka 19. 12.). */
+    fun lastKids(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LAST_KIDS, false)
+    fun setLastKids(ctx: Context, kids: Boolean) {
+        if (lastKids(ctx) != kids) prefs(ctx).edit().putBoolean(KEY_LAST_KIDS, kids).apply()
+    }
 
     /** Výchozí sekce při otevření appky — Domů (user 2026-08-15: „home obrazovka, co se vždy otevře"). */
     /** FOLIANT F2 (KO1): kam se appka otevře — Domů / Knihy / Podcasty (Nastavení › Spodní lišta). */

@@ -104,6 +104,8 @@ sealed interface SlovoDetailEntry {
     ) : SlovoDetailEntry
     /** DROPSHIP F2 — Nahrát audioknihu z telefonu do ABS knihovny. */
     data object UploadAudiobook : SlovoDetailEntry
+    /** Stažené pořady (offline díl v přehrávači → ťuk na obal otevře jeho pořad, prohlídka 19. 12.). */
+    data object OfflinePodcasts : SlovoDetailEntry
     /**
      * FOLIANT F4 / KD1 — detail knihy s doporučenou verzí a verzemi ze všech zdrojů. [asKid] = otevřeno
      * z Matyho police / čipu Maty → Pustit poběží pod jeho účtem (dozor 21:21, třída záměny účtu).
@@ -222,15 +224,13 @@ internal fun linkedOrPlain(
 }
 
 /**
- * Vykreslí aktuální detail. [onPush] přidá nový cíl na stack, [onPop] se vrátí o krok zpět,
- * [onGoToPoslech] vyprázdní stack a přepne shell na sekci Poslech (pro offline epizody).
+ * Vykreslí aktuální detail. [onPush] přidá nový cíl na stack, [onPop] se vrátí o krok zpět.
  */
 @Composable
 internal fun SlovoDetail(
     entry: SlovoDetailEntry,
     onPush: (SlovoDetailEntry) -> Unit,
     onPop: () -> Unit,
-    onGoToPoslech: () -> Unit,
     listenVm: ListenViewModel,
     podcastLinkLookup: PodcastLinkLookupViewModel,
 ) {
@@ -272,8 +272,10 @@ internal fun SlovoDetail(
     val onOpenSource: (ListenSourceTarget) -> Unit = { target ->
         when (target) {
             is ListenSourceTarget.Offline -> {
+                // Prohlídka 19. 12. (P2): seznam stažených pořadů vlastní obrazovkou — Podcasty ani dětský Poslech
+                // ho nevykreslují, požadavek by visel a otevřel pořad později na nečekaném místě.
                 listenVm.openOfflinePodcast(target.showTitle, target.episodeKey)
-                onGoToPoslech()
+                onPush(SlovoDetailEntry.OfflinePodcasts)
             }
             is ListenSourceTarget.Audiobook -> onPush(knihaEntry(target.itemId, library, audioOnly, asKid = target.asKid))
             is ListenSourceTarget.Podcast -> onPush(SlovoDetailEntry.PodcastDetail(target.itemId))
@@ -496,6 +498,7 @@ internal fun SlovoDetail(
                 }
             },
         )
+        SlovoDetailEntry.OfflinePodcasts -> SlovoOfflinePodcasts(listenVm, onPop)
         SlovoDetailEntry.UploadAudiobook -> UploadAudiobookScreen(
             onBack = onPop,
             onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },

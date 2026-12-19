@@ -91,10 +91,26 @@ class SlovoProfileManager @Inject constructor(
             Timber.i("[SLOVO] migrace: profil Dospělý → Honza (ABS přihlášení zachováno)")
             profileRepository.upsert(adult.copy(name = "Honza"))
         }
+        repairServerKeys()
         ensureNelProfile()
         ensureKidsProfile()
         repairKidsLibraryWhitelist()
         repairKidsAbsCredentials()
+    }
+
+    /**
+     * Prohlídka 19. 12. (P1): přihlášení k Jellyfinu (≤ 2.0.4) přepsalo `jellyfinUserId` profilu ID uživatele
+     * Jellyfinu — tím se profil Slova přesunul na serverový záznam Filmů téhož účtu. Vrať pevný klíč Slova
+     * (`slovo-adult` / `slovo-nel`); údaje Jellyfinu v configu zůstanou, cast funguje dál.
+     */
+    private suspend fun repairServerKeys() {
+        val fixed = mapOf(SlovoProfiles.UUID_ADULT to SlovoProfiles.KEY_ADULT, SlovoProfiles.UUID_NEL to SlovoProfiles.KEY_NEL)
+        for (p in profileRepository.getAll()) {
+            val key = fixed[p.profileUuid] ?: continue
+            if (p.jellyfinUserId == key) continue
+            Timber.w("[SLOVO] oprava klíče profilu '${p.name}': '${p.jellyfinUserId}' → '$key'")
+            profileRepository.upsert(p.copy(jellyfinUserId = key))
+        }
     }
 
     /**

@@ -22,6 +22,10 @@ data class KidsApprovedSummary(val shows: Int = 0, val series: Int = 0, val epis
 data class SlovoParentUiState(
     /** Hash PINu, kterým se rodič ověří (PIN dospělého profilu); null = v appce žádný PIN není. */
     val guardPinHash: String? = null,
+    /** PINy všech dospělých — projde kterýkoli (prohlídka 19. 12.: Nel svým PINem dřív neprošla). */
+    val guardPinHashes: List<String> = emptyList(),
+    /** true = místně žádný PIN a server se nepodařilo zeptat → nevíme, jestli PIN chybí → zavřeno. */
+    val pinUnknown: Boolean = false,
     val guardProfileName: String? = null,
     val display: KidsDisplayPrefs = KidsDisplayPrefs.DEFAULT,
     val approved: KidsApprovedSummary = KidsApprovedSummary(),
@@ -43,12 +47,18 @@ class SlovoParentViewModel @Inject constructor(
 
     /** Revize F7 P1: dokud PINy nejsou stažené a profily načtené, nevíme, jestli PIN chybí → zavřeno. */
     private val pinsPulled = MutableStateFlow(false)
+    /** Prohlídka 19. 12. (P1): seznam PINů ze serveru opravdu přišel (výpadek ≠ „PIN nikde není“). */
+    private val pinsVerified = MutableStateFlow(false)
 
-    init {
-        // PIN nastavený na jiném zařízení platí i tady (vzor SlovoProfileViewModel). Offline nečekat věčně.
+    init { pullPins() }
+
+    /** PIN nastavený na jiném zařízení platí i tady (vzor SlovoProfileViewModel). Offline nečekat věčně. */
+    fun pullPins() {
+        pinsPulled.value = false
         viewModelScope.launch {
             try {
-                withTimeoutOrNull(PIN_PULL_TIMEOUT_MS) { profileRepository.pullLoginPins() }
+                val ok = withTimeoutOrNull(PIN_PULL_TIMEOUT_MS) { profileRepository.pullLoginPins() } == true
+                if (ok) pinsVerified.value = true
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
             } finally {
@@ -62,14 +72,18 @@ class SlovoParentViewModel @Inject constructor(
         profileRepository.activeProfile,
         profileRepository.activeConfig,
         pinsPulled,
-    ) { profiles, active, activeCfg, pulled ->
-        val guard = profiles.firstOrNull { it.isAdmin && !it.loginPinHash.isNullOrBlank() }
+        pinsVerified,
+    ) { profiles, active, activeCfg, pulled, verified ->
+        val guards = profiles.filter { it.isAdmin && !it.loginPinHash.isNullOrBlank() }
+        val guard = guards.firstOrNull()
         // Dětský profil = aktivní (Pro rodiče v telefonu dítěte), z dospělého = první dětský profil
         // (Nastavení › Děti a profily) — jeho místní kopie configu, úprava se ověří proti serveru.
         val cfg = if (active?.isAdmin == false) activeCfg
         else profiles.firstOrNull { !it.isAdmin }?.let { ProfileConfig.fromJson(it.configJson) }
         SlovoParentUiState(
             guardPinHash = guard?.loginPinHash,
+            guardPinHashes = guards.mapNotNull { it.loginPinHash },
+            pinUnknown = guards.isEmpty() && !verified,
             guardProfileName = guard?.name,
             display = cfg?.kidsDisplay ?: KidsDisplayPrefs.DEFAULT,
             approved = cfg?.let(::summarize) ?: KidsApprovedSummary(),

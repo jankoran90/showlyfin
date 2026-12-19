@@ -72,14 +72,26 @@ internal fun SlovoParentHost(
         )
         return
     }
+    if (!unlocked && ui.pinUnknown) {
+        // Prohlídka 19. 12. (P1): místně žádný PIN a server neodpověděl → PIN může na serveru být, neotvírat.
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("Pro rodiče") },
+            text = { Text("PIN rodiče se nepodařilo ověřit. Připoj telefon k internetu a zkus to znovu.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = vm::pullPins) { Text("Zkusit znovu") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Zrušit") } },
+        )
+        return
+    }
     if (!unlocked && pin != null) {
+        val pins = ui.guardPinHashes
         SlovoPinDialog(
             profileName = ui.guardProfileName ?: "rodiče",
             onDismiss = onClose,
             onVerified = { unlocked = true },
-            verify = { PinHasher.verify(it, pin) },
+            verify = { entered -> pins.any { PinHasher.verify(entered, it) } },
             title = "Pro rodiče",
-            message = "Zadej PIN dospělého profilu (${ui.guardProfileName ?: "rodič"}).",
+            message = "Zadej PIN dospělého profilu.",
             confirmLabel = "Otevřít",
         )
         return

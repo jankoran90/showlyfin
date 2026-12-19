@@ -27,15 +27,18 @@ internal fun kidsGuard(
     }
     is SlovoDetailEntry.MergedPodcast -> {
         val members = links.firstOrNull { it.id == entry.groupId }?.members.orEmpty()
-        if (members.any { KidsSourceAccess.isWholeSourceApproved(kidsKeys, it) }) {
-            entry
-        } else {
-            // Sloučená obrazovka ukazuje celý pořad → dítě dostane jen schválenou sérii člena.
-            members.firstNotNullOfOrNull { key ->
-                KidsSourceAccess.approvedSeries(kidsKeys, key).firstOrNull()?.let { s ->
-                    seriesEntry(key, s, entry.highlightEpisodeKey)
+        when {
+            // Sloučená obrazovka načítá díly VŠECH členů → celá jen se všemi schválenými (prohlídka 19. 12., P1:
+            // schválení jednoho zdroje dřív otevřelo i neschválený druhý zdroj pořadu).
+            members.isNotEmpty() && members.all { KidsSourceAccess.isWholeSourceApproved(kidsKeys, it) } -> entry
+            // Jinak jen schválený člen samostatně, pak schválená série člena.
+            else -> members.firstOrNull { KidsSourceAccess.isWholeSourceApproved(kidsKeys, it) }
+                ?.let { memberEntry(it, entry.title, entry.highlightEpisodeKey, slug = null) }
+                ?: members.firstNotNullOfOrNull { key ->
+                    KidsSourceAccess.approvedSeries(kidsKeys, key).firstOrNull()?.let { s ->
+                        memberEntry(key, s.title, entry.highlightEpisodeKey, s.slug)
+                    }
                 }
-            }
         }
     }
     is SlovoDetailEntry.PodcastDetail -> entry.takeIf { "abs:${it.itemId}" in kidsKeys }
@@ -63,12 +66,13 @@ private fun guardSource(
     else -> KidsSourceAccess.approvedSeries(kidsKeys, sourceKey).firstOrNull()?.let(toSeries)
 }
 
-private fun seriesEntry(sourceKey: String, s: KidsSourceAccess.Series, highlight: String?): SlovoDetailEntry {
+/** Člen sloučeného pořadu jako samostatný zdroj ([slug] = jen schválená série). */
+private fun memberEntry(sourceKey: String, title: String, highlight: String?, slug: String?): SlovoDetailEntry {
     val type = sourceKey.substringBefore(':')
     val ref = sourceKey.substringAfter(':')
     return when (type) {
-        "youtube" -> SlovoDetailEntry.YoutubeChannel(ref, s.title, highlight, seriesFilter = s.slug)
-        "ctv" -> SlovoDetailEntry.CtvProgram(ref, s.title, highlight, seriesFilter = s.slug)
-        else -> SlovoDetailEntry.RssPodcast(ref, s.title, highlight, seriesFilter = s.slug)
+        "youtube" -> SlovoDetailEntry.YoutubeChannel(ref, title, highlight, seriesFilter = slug)
+        "ctv" -> SlovoDetailEntry.CtvProgram(ref, title, highlight, seriesFilter = slug)
+        else -> SlovoDetailEntry.RssPodcast(ref, title, highlight, seriesFilter = slug)
     }
 }

@@ -407,8 +407,3 @@ private fun sourceSeriesDetail(src: PodcastSource, slug: String, seriesTitle: St
         "ctv" -> SlovoDetailEntry.CtvProgram(src.ref, seriesTitle, seriesFilter = slug)
         else -> SlovoDetailEntry.RssPodcast(src.ref, seriesTitle, seriesFilter = slug)
     }
-
-/** Požadavek otevřít Podcasty na konkrétní straně (offline díl z přehrávače → Sledované, revize P2). */
-internal object PoradyJump {
-    val page = androidx.compose.runtime.mutableIntStateOf(-1)
-}

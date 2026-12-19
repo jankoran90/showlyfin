@@ -214,9 +214,10 @@ class ProfileRepository @Inject constructor(
      * Slovo 2026-10-13 (user „ať dítě nemůže přepnout na Nel, nastav jí PIN") — převezme PIN existujících
      * profilů ze serveru (PIN se tam posílá při nastavení na kterémkoli zařízení). Jen doplní / změní PIN,
      * nové profily nezakládá; prázdný PIN na serveru lokální PIN nemaže. Best-effort.
+     * Vrací true = seznam ze serveru přišel (Pro rodiče bez místního PINu se jinak neotevře, prohlídka 19. 12.).
      */
-    suspend fun pullLoginPins() {
-        val metas = runCatching { configGateway.fetchAllProfiles() }.getOrNull() ?: return
+    suspend fun pullLoginPins(): Boolean {
+        val metas = runCatching { configGateway.fetchAllProfiles() }.getOrNull() ?: return false
         for (local in dao.getAll()) {
             val remote = metas.firstOrNull { it.key.ifBlank { it.jellyfinUserId } == local.backendKey() } ?: continue
             val pin = remote.loginPinHash?.takeIf { it.isNotBlank() } ?: continue
@@ -225,6 +226,7 @@ class ProfileRepository @Inject constructor(
                 if (_activeProfile.value?.id == local.id) publishProfile(dao.getById(local.id))
             }
         }
+        return true
     }
 
     suspend fun seedFromBackendRoster(requireJellyfinUser: Boolean = false): Int {

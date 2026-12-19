@@ -103,7 +103,16 @@ private fun SlovoShellContent() {
     val playerVm: AudiobookPlayerViewModel = hiltViewModel()
     val queue by playerVm.queue.collectAsStateWithLifecycle()
     val activeProfile by listenVm.activeProfile.collectAsStateWithLifecycle()
-    val isKidsProfile = activeProfile?.isAdmin == false
+    // Prohlídka 19. 12. (P1): dokud profil není známý (studený start, pomalé přihlášení k serveru), platí režim
+    // naposledy aktivního profilu — dětský telefon nesmí po pojistce 4 s dostat dospělé rozhraní.
+    val lastKids = remember { SlovoShellPrefs.lastKids(ctx) }
+    val isKidsProfile = activeProfile?.let { !it.isAdmin } ?: lastKids
+    LaunchedEffect(activeProfile?.id, activeProfile?.isAdmin) {
+        activeProfile?.let { SlovoShellPrefs.setLastKids(ctx, !it.isAdmin) }
+    }
+    // Profil, nad kterým tahle instance aktivity běží (první známý). Jiný = přepnutí probíhá (viz níž).
+    val shownProfile = remember { arrayOfNulls<Long>(1) }
+    if (shownProfile[0] == null) activeProfile?.let { shownProfile[0] = it.id }
     // Dětský telefon (test 2026-11-19): při studeném startu je profil ~0,8 s neznámý (null) a dřív
     // se na tu chvíli ukázalo DOSPĚLÉ rozhraní. Dokud profil nenaskočí, jen pozadí; pojistka 4 s.
     var profileWaitOver by remember { mutableStateOf(false) }
@@ -156,17 +165,37 @@ private fun SlovoShellContent() {
             (ctx as? android.app.Activity)?.recreate()
         }
     }
+    // Prohlídka 19. 12. (P2): setActive zveřejní nový profil hned, ale signál k re-create pošle až po stažení configu
+    // (až ~15 s). ViewModely zatím drží data předchozího profilu → dítě by v Domů vidělo rozposlouchané dospělého.
+    // Do re-create jen pozadí s průběhem.
+    if (activeProfile != null && shownProfile[0] != null && activeProfile?.id != shownProfile[0]) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+        }
+        return
+    }
+    // Detail otevřený před poznáním dětského profilu (dospělý režim) v zásobníku nezůstane.
+    val prevKids = remember { booleanArrayOf(isKidsProfile) }
+    LaunchedEffect(isKidsProfile) {
+        if (isKidsProfile && !prevKids[0]) clearStack()
+        prevKids[0] = isKidsProfile
+    }
 
     // Dětský profil: každý push detailu přes [kidsGuard] (jen schválené zdroje / série, odkudkoli).
     val onPush: (SlovoDetailEntry) -> Unit = { requested ->
-        val entry = if (listenVm.activeProfile.value?.isAdmin == false) {
+        val kids = listenVm.activeProfile.value?.let { !it.isAdmin } ?: lastKids
+        val entry = if (kids) {
             kidsGuard(requested, listenVm.profileConfig.value.visibleForKidsSourceKeys, listenVm.sourceLinks.value)
         } else requested
+        val stackAtTap = detailStack
         when {
             entry == null -> Unit
             // SPOJKA: video dílu (JF / YouTube) hraje Filmy, Slovo = zvuk; bez Filmů / vypnuto → dál Slovo.
             entry is SlovoDetailEntry.VideoPlayer &&
-                filmyHandoffVm.tryHandoff(ctx, entry, onFallback = { detailStack = detailStack + entry }) -> Unit
+                filmyHandoffVm.tryHandoff(ctx, entry, onFallback = {
+                    // Revize P2: náhradní přehrávač jen tam, odkud se video pouštělo (uživatel mezitím mohl odejít).
+                    if (detailStack == stackAtTap) detailStack = detailStack + entry
+                }) -> Unit
             else -> detailStack = detailStack + entry
         }
     }
@@ -184,12 +213,6 @@ private fun SlovoShellContent() {
         clearStack()
         // FOLIANT F2: Knihy a Podcasty jsou zase samostatná místa (Domů bez záložek).
         current = section
-    }
-    // Offline epizoda z přehrávače → seznam stažených (dítě Poslech, dospělý Pořady › Sledované).
-    val onGoToPoslech: () -> Unit = {
-        clearStack()
-        if (!isKidsProfile) PoradyJump.page.intValue = 1
-        current = if (isKidsProfile) SlovoSection.POSLECH else SlovoSection.PORADY
     }
     val expandMiniPlayer: () -> Unit = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) }
 
@@ -232,7 +255,6 @@ private fun SlovoShellContent() {
                             entry = detailEntry,
                             onPush = onPush,
                             onPop = onPop,
-                            onGoToPoslech = onGoToPoslech,
                             listenVm = listenVm,
                             podcastLinkLookup = podcastLinkLookup,
                         )
@@ -257,7 +279,6 @@ private fun SlovoShellContent() {
                                         entry = entry,
                                         onPush = onPush,
                                         onPop = onPop,
-                                        onGoToPoslech = onGoToPoslech,
                                         listenVm = listenVm,
                                         podcastLinkLookup = podcastLinkLookup,
                                     )

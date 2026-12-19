@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.domain.JellyfinCreds
-import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
 import com.github.jankoran90.showlyfin.data.jellyfin.JellyfinAuthService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +21,8 @@ import javax.inject.Inject
  * "jellyfin_server_url"/"jellyfin_token" ze SharedPreferences, ale nic je nikdy nezapisovalo (jen
  * Filmy appka tenhle formulář měla). Zrcadlí `FilmyJellyfinLoginViewModel` (ui-filmy-phone), jen
  * BEZ výběru knihoven (Slovo JF knihovny nebrowsuje, jen potřebuje token, aby šlo poslat titulky
- * na Jellyfin session přes cast). [ProfileRepository.setActive] propaguje creds do STEJNÝCH flat
- * prefs klíčů, které `feature-listen` čte — žádná další úprava tam není potřeba.
+ * na Jellyfin session přes cast). Údaje jdou jen do configu profilu; [ProfileRepository.updateConfig] je
+ * promítne do STEJNÝCH flat prefs klíčů, které `feature-listen` čte.
  */
 @HiltViewModel
 class SlovoJellyfinLoginViewModel @Inject constructor(
@@ -70,27 +69,20 @@ class SlovoJellyfinLoginViewModel @Inject constructor(
                         _state.update { it.copy(loading = false, error = "Není aktivní profil") }
                         return@launch
                     }
-                    val userId = login.userId.ifBlank { active.jellyfinUserId }
-                    val base = ProfileConfig.fromJson(active.configJson)
-                    val merged = base.copy(
-                        credentials = base.credentials.copy(
-                            jellyfin = JellyfinCreds(
-                                url = url,
-                                userId = userId,
-                                token = login.token,
-                                username = login.userName,
-                                password = if (rememberPassword) password else null,
-                            ),
-                        ),
+                    // Prohlídka 19. 12. (P1): ID uživatele Jellyfinu jen do údajů v configu (odtud ho applier dá do prefs
+                    // pro cast). `jellyfinUserId` profilu je klíč jeho záznamu na serveru (`slovo-adult` / `slovo-nel`) —
+                    // přepsání by profil Slova přesunulo na záznam Filmů téhož účtu a převzalo cizí nastavení i ABS účet.
+                    // P2: úprava přes updateConfig (zámek úprav, odeslání na server, promítnutí do prefs), ne celý upsert.
+                    val creds = JellyfinCreds(
+                        url = url,
+                        userId = login.userId,
+                        token = login.token,
+                        username = login.userName,
+                        password = if (rememberPassword) password else null,
                     )
-                    val updated = active.copy(
-                        serverUrl = url,
-                        jellyfinUserId = userId,
-                        jellyfinToken = login.token,
-                        configJson = ProfileConfig.toJson(merged),
-                    )
-                    profileRepository.upsert(updated)
-                    profileRepository.setActive(active.id) // propaguj creds do prefs + re-emit aktivního profilu
+                    profileRepository.updateConfig(active.id) { cfg ->
+                        cfg.copy(credentials = cfg.credentials.copy(jellyfin = creds))
+                    }
                     _state.update { it.copy(loading = false, error = null, connectedServer = url) }
                 }
                 is JellyfinAuthService.AuthOutcome.Rejected ->
@@ -106,11 +98,7 @@ class SlovoJellyfinLoginViewModel @Inject constructor(
     fun disconnect() {
         viewModelScope.launch {
             val active = profileRepository.activeProfile.value ?: return@launch
-            val base = ProfileConfig.fromJson(active.configJson)
-            val merged = base.copy(credentials = base.credentials.copy(jellyfin = null))
-            val updated = active.copy(serverUrl = "", jellyfinToken = "", configJson = ProfileConfig.toJson(merged))
-            profileRepository.upsert(updated)
-            profileRepository.setActive(active.id)
+            profileRepository.updateConfig(active.id) { cfg -> cfg.copy(credentials = cfg.credentials.copy(jellyfin = null)) }
             _state.update { it.copy(connectedServer = null, error = null) }
         }
     }

@@ -459,3 +459,13 @@ private fun msToIso(ms: Long?): String? {
     if (ms == null || ms <= 0L) return null
     return runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms)) }.getOrNull()
 }
+
+/**
+ * Stažené pořady jako samostatná obrazovka (prohlídka 19. 12.): ťuk na obal offline dílu v přehrávači otevře
+ * jeho pořad i tam, kde sekce stažené pořady nevykresluje (Podcasty online, dětský Poslech).
+ */
+@Composable
+fun OfflinePodcastsContent(viewModel: ListenViewModel) {
+    val downloads by viewModel.offlinePodcasts.collectAsStateWithLifecycle()
+    OfflineDownloadedPodcasts(downloads, viewModel)
+}
