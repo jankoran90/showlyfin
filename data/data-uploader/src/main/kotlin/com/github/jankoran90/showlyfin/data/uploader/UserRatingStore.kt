@@ -71,7 +71,7 @@ class UserRatingStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) syncFromServer() }
+                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -107,41 +107,46 @@ class UserRatingStore @Inject constructor(
     /** Ohodnoť titul (přepíše dřívější hodnocení téhož titulu). [stars] mimo 1–10 se ignoruje. */
     fun rate(rating: UserRating) {
         if (rating.stars !in 1..10) return
+        val key = profileKey(); ensureOwner(key)
         val k = keyOf(rating.copy(ratedAtMs = 0))
         val without = _items.value.filterNot { keyOf(it) == k }
         guard.markAdded(k)
         persist(listOf(rating.copy(ratedAtMs = System.currentTimeMillis())) + without)
-        pushToServer()
+        pushToServer(key)
     }
 
     /** Zruš hodnocení titulu. */
     fun clear(tmdbId: Long?, imdbId: String?) {
         val k = ratingKey(tmdbId, imdbId) ?: return
+        val key = profileKey(); ensureOwner(key)
         _items.value.filter { ratingKey(it.tmdbId, it.imdbId) == k }.forEach { guard.markRemoved(keyOf(it)) }
         persist(_items.value.filterNot { ratingKey(it.tmdbId, it.imdbId) == k })
-        pushToServer()
+        pushToServer(key)
     }
 
     /**
      * BEZPEČNÝ sync (vzor [FavoritesStore], pravidla [ProfileListGuard]): přepnutý profil → lokál hned
      * pryč; jinak UNION dle klíče (lokál = novější zápisy má přednost) bez lokálně smazaných.
      */
-    private suspend fun syncFromServer(forcePush: Boolean = false): Unit = guard.mutex.withLock {
-        val key = profileKey(); val base = baseUrl(); val cookie = cookie()
+    private suspend fun syncFromServer(pushFor: String? = null): Unit = guard.mutex.withLock {
+        val key = pushFor ?: profileKey(); val base = baseUrl(); val cookie = cookie()
         if (key.isBlank() || base.isBlank()) return@withLock
-        if (guard.isSwitched(key)) {
-            persist(emptyList())
-            guard.onProfileSwitched()
+        if (pushFor == null) {
+            ensureOwner(key)
+        } else if (!guard.owns(key)) {
+            Timber.w("%s změna zahozena — lokál mezitím připadl jinému profilu", LOG_TAG)
+            return@withLock
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRatings(base, cookie, key)) ?: return@withLock
-            if (profileKey() != key) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
             val removed = guard.removedSnapshot()
             val seen = HashSet<String>()
-            val merged = (_items.value + server.filterNot { keyOf(it) in removed }).filter { seen.add(keyOf(it)) }
-            persist(merged)
-            guard.lastSyncedProfile = key
-            if (forcePush || merged.size != server.size) {
+            val merged = synchronized(guard.lock) {
+                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                (_items.value + server.filterNot { keyOf(it) in removed }).filter { seen.add(keyOf(it)) }
+                    .also { persist(it) }
+            }
+            if (pushFor != null || merged.size != server.size) {
                 if (pushNow(key, base, cookie, merged)) guard.confirmPushed(removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync hodnocení selhal") }
@@ -164,12 +169,19 @@ class UserRatingStore @Inject constructor(
      * PUT pod zámkem). Dřív slepý PUT: na novém/offline zařízení jedno hodnocení smazalo zbytek, hodnocení
      * dospělého se po neúspěšném syncu zapsala Matymu a pozdější starší PUT přepsal novější.
      */
-    private fun pushToServer() {
-        scope.launch { syncFromServer(forcePush = true) }
+    private fun pushToServer(key: String) {
+        if (key.isBlank()) return
+        scope.launch { syncFromServer(pushFor = key) }
+    }
+
+    /** Lokál patří profilu [key]; patřil-li jinému, vyprázdni ho hned (i offline) — viz [ProfileListGuard]. */
+    private fun ensureOwner(key: String = profileKey()) {
+        guard.ensureOwner(key) { persist(emptyList()) }
     }
 
     private companion object {
         const val KEY_LAST_PROFILE = "user_ratings_last_profile"
+        const val LOG_TAG = "[BESPOKE] hodnocení:"
     }
 }
 

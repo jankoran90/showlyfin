@@ -42,6 +42,16 @@ class WorkingSourceStore @Inject constructor(
 
     /** Řadí sync a push: pozdě doběhlý sync/push profilu A nesmí po přepnutí zapsat lokál ani server profilu B. */
     private val syncMutex = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Lokál byl vyčištěn kvůli přepnutí profilu a data nového profilu ještě NEDORAZILA ze serveru.
+     * Odlišuje „vyčištěno" od „naplněno" — [lastSyncedProfile] se nastavuje hned při čištění (drží
+     * izolaci i offline), takže sám o sobě jako signál připravenosti NESTAČÍ.
+     *
+     * Jen v paměti: po restartu appky žádné čekání na fetch neprobíhá (lokál drží data profilu, který
+     * byl aktivní naposled), takže start zůstává offline-first a data se ukážou hned.
+     */
+    @Volatile private var wipedAwaitingFetch = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -125,16 +135,6 @@ class WorkingSourceStore @Inject constructor(
         return synced == null || synced == profileKey()
     }
 
-    /**
-     * Lokál byl vyčištěn kvůli přepnutí profilu a data nového profilu ještě NEDORAZILA ze serveru.
-     * Odlišuje „vyčištěno" od „naplněno" — [lastSyncedProfile] se nastavuje hned při čištění (drží
-     * izolaci i offline), takže sám o sobě jako signál připravenosti NESTAČÍ.
-     *
-     * Jen v paměti: po restartu appky žádné čekání na fetch neprobíhá (lokál drží data profilu, který
-     * byl aktivní naposled), takže start zůstává offline-first a data se ukážou hned.
-     */
-    @Volatile private var wipedAwaitingFetch = false
-
     /** Persistovaný poslední synchronizovaný profil (detekce přepnutí → izolace). */
     private var lastSyncedProfile: String?
         get() = appPrefs.getString("sieve_last_profile", null)
@@ -217,8 +217,10 @@ class WorkingSourceStore @Inject constructor(
      * backend (cache-one na watchlist/favorite add). Zpevňuje i souběh dvou zařízení (TV↔telefon).
      */
     private suspend fun pushMerged(key: String, base: String, cookie: String): Unit = syncMutex.withLock {
-        // Po přepnutí profilu (nebo než sync nového profilu doběhl) lokál nepatří profilu [key] → nic neposílat.
-        if (key != profileKey() || lastSyncedProfile != key || wipedAwaitingFetch) {
+        // Po přepnutí profilu lokál nepatří profilu [key] → nic neposílat. Vyčištěný lokál čekající na GET
+        // (nebo čistá instalace) poslat smí: push sám dělá GET a sjednocení, nic nepřepíše naslepo.
+        val owner = lastSyncedProfile
+        if (key != profileKey() || (owner != null && owner != key)) {
             Timber.w("[SIEVE] push zdrojů zahozen — profil se mezitím přepnul")
             return@withLock
         }

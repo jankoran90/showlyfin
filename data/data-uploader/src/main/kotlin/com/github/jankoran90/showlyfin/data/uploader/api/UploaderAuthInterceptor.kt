@@ -33,12 +33,14 @@ internal class UploaderAuthInterceptor(
 
         // Domů pošle ~20 požadavků naráz → bez téhle kontroly by se každý 401 přihlašoval znovu, jeden po druhém.
         val sentCookie = chain.request().header("Cookie")?.substringAfter("session=")?.substringBefore(";")
+        var reused = false
         val newCookie = synchronized(lock) {
             val current = prefs.getString(KEY_COOKIE, "").orEmpty()
             if (current.isNotBlank() && current != sentCookie) {
+                reused = true
                 current  // jiný požadavek se mezitím přihlásil → jen zopakuj s jeho cookie
             } else {
-                relogin(base, password)?.also { prefs.edit().putString(KEY_COOKIE, it).apply() }
+                freshLogin(base, password)
             }
         } ?: run {
             Timber.w("[UploaderAuth] auto-relogin selhal")
@@ -47,11 +49,22 @@ internal class UploaderAuthInterceptor(
         Timber.i("[UploaderAuth] 401 → auto-relogin OK, opakuji požadavek")
 
         response.close()
-        val retried = chain.request().newBuilder()
-            .header("Cookie", "session=$newCookie")
-            .build()
-        return chain.proceed(retried)
+        val retried = chain.proceed(withCookie(chain.request(), newCookie))
+        if (retried.code != 401 || !reused) return retried
+        // Převzatá cookie je taky neplatná (např. server zrušil všechny session) → přihlas se doopravdy.
+        val again = synchronized(lock) {
+            prefs.getString(KEY_COOKIE, "").orEmpty().takeIf { it.isNotBlank() && it != newCookie }
+                ?: freshLogin(base, password)
+        } ?: return retried
+        retried.close()
+        return chain.proceed(withCookie(chain.request(), again))
     }
+
+    private fun freshLogin(base: String, password: String): String? =
+        relogin(base, password)?.also { prefs.edit().putString(KEY_COOKIE, it).apply() }
+
+    private fun withCookie(request: Request, cookie: String): Request =
+        request.newBuilder().header("Cookie", "session=$cookie").build()
 
     private fun relogin(base: String, password: String): String? = runCatching {
         val body = "{\"password\":\"${jsonEscape(password)}\"}".toRequestBody(JSON)

@@ -2,53 +2,70 @@ package com.github.jankoran90.showlyfin.data.uploader
 
 import android.content.SharedPreferences
 import kotlinx.coroutines.sync.Mutex
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Společná pojistka per-profil seznamů, které se na server posílají celé (PUT = náhrada všeho,
  * bez náhrobků): [FavoritesStore], [UserRatingStore], [RecommendationsStore].
  *
- * Prohlídka data-uploader (2026-12-19) našla ve všech třech týž vzor tří děr:
+ * Prohlídka data-uploader (2026-12-19) našla ve všech třech týž vzor děr:
  *  1. **Únik mezi profily:** po přepnutí, když sync selhal, zůstal v paměti seznam předchozího
  *     profilu (Maty viděl oblíbené dospělého) a první úprava ho odeslala pod klíč nového profilu.
- *  2. **Ztráta dat:** push bez úspěšného syncu (nové zařízení offline) poslal jednu položku jako
- *     celý seznam → server smazal zbytek; pozdě doběhlý starší push přepsal novější.
+ *  2. **Ztráta dat:** slepý PUT (nové zařízení offline) poslal jednu položku jako celý seznam →
+ *     server smazal zbytek; pozdě doběhlý starší PUT přepsal novější.
  *  3. **Návrat smazaného:** sjednocení lokál ∪ server vrátilo položku, jejíž smazání ještě
  *     neodešlo na server.
  *
- * Pravidla: push po lokální změně jde stejnou cestou jako sync (GET → sjednocení → PUT) pod [mutex],
- * takže starší snímek nikdy nepřepíše novější a nic nejde nahoru bez úspěšného GET; po přepnutí
- * profilu se lokál hned vyprázdní ([onProfileSwitched]); odpověď pro profil, který už není aktivní,
- * se zahodí (volající); lokálně smazané klíče ([markRemoved]) sjednocení nevrací, dokud je server
- * nepotvrdí ([confirmPushed]). Smazání na JINÉM zařízení tím chráněné není (seznam nemá náhrobky).
+ * Pravidla:
+ *  - [owner] = profil, jehož data lokál drží. Mění se HNED při přepnutí ([ensureOwner]: lokál pryč,
+ *    vlastník = nový profil), i offline — ne až po úspěšném GET. Volá se při emisi profilu i před
+ *    každou lokální změnou, takže změna nového profilu se už nesmaže a cizí data se neukážou.
+ *  - Sync i push jdou pod [mutex] cestou GET → sjednocení → PUT; push nese profil z chvíle změny
+ *    a když lokál mezitím připadl jinému profilu, zahodí se (radši ztráta jedné změny než únik).
+ *  - Výsledek GET se zapíše jen pod [lock] a jen když [owner] pořád odpovídá.
+ *  - Lokálně smazané klíče ([markRemoved]) se ukládají trvale (per profil, přežijí restart) a
+ *    sjednocení je nevrací, dokud je PUT nepotvrdí ([confirmPushed]). Smazání na JINÉM zařízení tím
+ *    chráněné není (seznam nemá náhrobky; náprava = delta store jako u Chci vidět).
  */
 internal class ProfileListGuard(
     private val appPrefs: SharedPreferences,
-    private val lastProfilePrefKey: String,
+    private val ownerPrefKey: String,
 ) {
     val mutex = Mutex()
+    /** Zámek pro atomické „kontrola vlastníka + zápis lokálu" (sync vs. přepnutí z UI vlákna). */
+    val lock = Any()
 
-    /** Profil, jehož data lokál drží a jehož server seznam jsme úspěšně načetli. Persistovaný. */
-    var lastSyncedProfile: String?
-        get() = appPrefs.getString(lastProfilePrefKey, null)
-        set(v) { appPrefs.edit().putString(lastProfilePrefKey, v).apply() }
+    private val removedPrefKey = "$ownerPrefKey.removed"
 
-    private val pendingRemovals: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-    /** true = lokál patří jinému profilu než [key] (přepnutí, které sync ještě nezpracoval). */
-    fun isSwitched(key: String): Boolean = lastSyncedProfile.let { it != null && it != key }
+    /** Profil, jehož data lokál drží. `null` jen před úplně prvním během (stará verze / čistá instalace). */
+    val owner: String? get() = appPrefs.getString(ownerPrefKey, null)
 
     /**
-     * Lokál patřil jinému profilu a volající ho právě vyprázdnil. `null` = „lokál je čistý, při
-     * příštím úspěšném GET sjednoť" (drží jen položky přidané už pod novým profilem).
+     * Zajistí, že lokál patří profilu [key]. Patřil-li jinému, zavolá [clearLocal] a přepíše vlastníka.
+     * `null` vlastník (první běh) lokál převezme bez mazání — dosavadní lokální data jsou toho profilu.
+     * @return true = lokál se právě vyprázdnil.
      */
-    fun onProfileSwitched() {
-        lastSyncedProfile = null
-        pendingRemovals.clear()
+    fun ensureOwner(key: String, clearLocal: () -> Unit): Boolean = synchronized(lock) {
+        if (key.isBlank()) return false
+        val current = owner
+        if (current == key) return false
+        val switched = current != null
+        if (switched) clearLocal()
+        appPrefs.edit().putString(ownerPrefKey, key).remove(removedPrefKey).apply()
+        switched
     }
 
-    fun markRemoved(itemKey: String) { pendingRemovals.add(itemKey) }
-    fun markAdded(itemKey: String) { pendingRemovals.remove(itemKey) }
-    fun removedSnapshot(): Set<String> = pendingRemovals.toSet()
-    fun confirmPushed(sent: Set<String>) { pendingRemovals.removeAll(sent) }
+    fun owns(key: String): Boolean = owner == key
+
+    fun markRemoved(itemKey: String) = synchronized(lock) { editRemoved { it.add(itemKey) } }
+    fun markAdded(itemKey: String) = synchronized(lock) { editRemoved { it.remove(itemKey) } }
+    fun removedSnapshot(): Set<String> = synchronized(lock) { readRemoved() }
+    fun confirmPushed(sent: Set<String>) = synchronized(lock) { editRemoved { it.removeAll(sent) } }
+
+    private fun readRemoved(): Set<String> = appPrefs.getStringSet(removedPrefKey, null)?.toSet().orEmpty()
+
+    private inline fun editRemoved(change: (MutableSet<String>) -> Unit) {
+        val set = readRemoved().toMutableSet()  // kopie — set z getStringSet se nesmí měnit
+        change(set)
+        appPrefs.edit().putStringSet(removedPrefKey, set).apply()
+    }
 }

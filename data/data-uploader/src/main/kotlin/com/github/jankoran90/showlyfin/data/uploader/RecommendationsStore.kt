@@ -69,7 +69,7 @@ class RecommendationsStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) syncFromServer() }
+                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -106,6 +106,7 @@ class RecommendationsStore @Inject constructor(
      * i na server, vrať výsledek. Prázdný `fresh` = akumulaci nemaže (vrátí stávající).
      */
     fun accumulate(fresh: List<MediaItem>): List<MediaItem> {
+        val key = profileKey(); ensureOwner(key)
         val existing = _items.value
         if (fresh.isEmpty()) return existing
 
@@ -116,10 +117,10 @@ class RecommendationsStore @Inject constructor(
         for (item in fresh) {
             if (seen.add(keyOf(item))) { result.add(item); added = true; guard.markAdded(keyOf(item)) }
         }
-        val capped = if (result.size > CAP) result.takeLast(CAP) else result
+        val capped = capTo(result)
         if (added || capped.size != existing.size) {
             persist(capped)
-            pushToServer()
+            pushToServer(key)
         }
         return capped
     }
@@ -134,13 +135,14 @@ class RecommendationsStore @Inject constructor(
      * Úklid patří sem, k úložišti — jinak ho každá další cesta čtení obejde.
      */
     fun pruneKnown(knownTmdbIds: Set<Long>): List<MediaItem> {
+        val key = profileKey(); ensureOwner(key)
         val existing = _items.value
         if (knownTmdbIds.isEmpty() || existing.isEmpty()) return existing
         val (gone, kept) = existing.partition { it.tmdbId != null && it.tmdbId in knownTmdbIds }
         if (gone.isEmpty()) return existing
         gone.forEach { guard.markRemoved(keyOf(it)) }  // jinak by je sjednocení se serverem vrátilo
         persist(kept)
-        pushToServer()
+        pushToServer(key)
         return kept
     }
 
@@ -148,25 +150,27 @@ class RecommendationsStore @Inject constructor(
      * BEZPEČNÝ sync (vzor [FavoritesStore], pravidla [ProfileListGuard]):
      *  - **Přepnutí profilu:** lokál patří jinému profilu → hned pryč (i offline), pak sjednoť se serverem.
      *  - **Stejný profil / první běh:** UNION(lokál, server) bez lokálně odklizených; lokál první = přednost
-     *    pořadí při shodě klíče. Liší-li se od serveru (nebo [forcePush] po lokální změně) → PUT.
+     *    pořadí při shodě klíče. Liší-li se od serveru (nebo [pushFor] po lokální změně) → PUT.
      *  - Offline / 404 → nesahat na lokál; odpověď pro už neaktivní profil se zahodí.
      */
-    private suspend fun syncFromServer(forcePush: Boolean = false): Unit = guard.mutex.withLock {
-        val key = profileKey(); val base = baseUrl(); val cookie = cookie()
+    private suspend fun syncFromServer(pushFor: String? = null): Unit = guard.mutex.withLock {
+        val key = pushFor ?: profileKey(); val base = baseUrl(); val cookie = cookie()
         if (key.isBlank() || base.isBlank()) return@withLock
-        if (guard.isSwitched(key)) {
-            persist(emptyList())
-            guard.onProfileSwitched()
+        if (pushFor == null) {
+            ensureOwner(key)
+        } else if (!guard.owns(key)) {
+            Timber.w("%s změna zahozena — lokál mezitím připadl jinému profilu", LOG_TAG)
+            return@withLock
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRecommendations(base, cookie, key)) ?: return@withLock
-            if (profileKey() != key) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
             val removed = guard.removedSnapshot()
-            val merged = (_items.value + server.filterNot { keyOf(it) in removed }).distinctBy { keyOf(it) }
-            val capped = if (merged.size > CAP) merged.takeLast(CAP) else merged
-            persist(capped)
-            guard.lastSyncedProfile = key
-            if (forcePush || capped.size != server.size) {
+            val capped = synchronized(guard.lock) {
+                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                val merged = (_items.value + server.filterNot { keyOf(it) in removed }).distinctBy { keyOf(it) }
+                capTo(merged).also { persist(it) }
+            }
+            if (pushFor != null || capped.size != server.size) {
                 if (pushNow(key, base, cookie, capped)) guard.confirmPushed(removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync doporučení selhal") }
@@ -185,8 +189,24 @@ class RecommendationsStore @Inject constructor(
         }.onFailure { Timber.w(it, "[BESPOKE] push doporučení selhal") }.isSuccess
 
     /** Po lokální změně = sync s vynuceným PUT (zámek, sjednocení, kontrola profilu; dřív slepý souběžný PUT). */
-    private fun pushToServer() {
-        scope.launch { syncFromServer(forcePush = true) }
+    private fun pushToServer(key: String) {
+        if (key.isBlank()) return
+        scope.launch { syncFromServer(pushFor = key) }
+    }
+
+    /** Lokál patří profilu [key]; patřil-li jinému, vyprázdni ho hned (i offline) — viz [ProfileListGuard]. */
+    private fun ensureOwner(key: String = profileKey()) {
+        guard.ensureOwner(key) { persist(emptyList()) }
+    }
+
+    /**
+     * Strop seznamu: ořízne nejstarší (začátek) a označí je jako smazané — jinak by je sjednocení
+     * se serverem vrátilo na konec jako „nejnovější" a místo nich vypadly čerstvé tipy (revize 2026-12-19).
+     */
+    private fun capTo(list: List<MediaItem>): List<MediaItem> {
+        if (list.size <= CAP) return list
+        list.take(list.size - CAP).forEach { guard.markRemoved(keyOf(it)) }
+        return list.takeLast(CAP)
     }
 
     private companion object {
@@ -194,5 +214,6 @@ class RecommendationsStore @Inject constructor(
         const val CAP = 200
         /** Persistovaný poslední synchronizovaný profil (per-device v trakt_prefs). */
         const val KEY_LAST_PROFILE = "for_you_recommendations_last_profile"
+        const val LOG_TAG = "[BESPOKE] doporučení:"
     }
 }

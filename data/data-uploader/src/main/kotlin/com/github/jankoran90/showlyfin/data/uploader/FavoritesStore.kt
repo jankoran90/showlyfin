@@ -103,7 +103,7 @@ class FavoritesStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) syncFromServer() }
+                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -155,22 +155,24 @@ class FavoritesStore @Inject constructor(
      * BEZPEČNÝ sync (oprava ztráty dat 2026-07-07). Pravidla:
      *  - **Stejný profil / první běh (migrace):** UNION(lokál, server) → nikdy neztratíme lokální
      *    oblíbené kvůli (dočasně) prázdnému serveru. Když jsme přidali lokál-only → pushneme nahoru.
-     *  - **Přepnutí profilu** ([ProfileListGuard.isSwitched]): lokál patří JINÉMU profilu → vyprázdni
+     *  - **Přepnutí profilu** ([ProfileListGuard.ensureOwner]): lokál patří JINÉMU profilu → vyprázdni
      *    ho HNED, ještě před GET (i offline; Maty nesmí vidět oblíbené dospělého), pak sjednoť se serverem.
      *  - Offline / 404 → nesahat na lokál. Odpověď, která dorazí až po dalším přepnutí, se zahodí.
-     *  - [forcePush] = lokální změna ([pushToServer]): odešli sjednocený seznam i při stejné velikosti.
+     *  - [pushFor] = lokální změna profilu [pushFor] ([pushToServer]): odešli sjednocený seznam i při
+     *    stejné velikosti; připadl-li lokál mezitím jinému profilu, změnu zahoď (radši než únik).
      */
-    private suspend fun syncFromServer(forcePush: Boolean = false): Unit = guard.mutex.withLock {
-        val key = profileKey(); val base = baseUrl(); val cookie = cookie()
+    private suspend fun syncFromServer(pushFor: String? = null): Unit = guard.mutex.withLock {
+        val key = pushFor ?: profileKey(); val base = baseUrl(); val cookie = cookie()
         if (key.isBlank() || base.isBlank()) return@withLock  // nepřihlášeno → jen lokál
-        if (guard.isSwitched(key)) {
-            persist(emptyList())
-            guard.onProfileSwitched()
+        if (pushFor == null) {
+            ensureOwner(key)
+        } else if (!guard.owns(key)) {
+            Timber.w("%s změna zahozena — lokál mezitím připadl jinému profilu", LOG_TAG)
+            return@withLock
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileFavorites(base, cookie, key))
                 ?: return@withLock  // offline / 404 → nesahat na lokál
-            if (profileKey() != key) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
             // UNION (lokál první = přednost při shodě klíče), bez lokálně smazaných, co ještě neodešly.
             // 🔴 `merged` pro PUSH se NESMÍ prosívat skrz [stripNewStoreKinds] — `pushNow` jde na
             // full-blob PUT (`_sub.full_replace`), který cokoli CHYBĚJÍCÍ ve snapshotu tombstonuje.
@@ -178,10 +180,12 @@ class FavoritesStore @Inject constructor(
             // aktivně SMAZAL na serveru — mnohem horší regrese, než kterou opravujeme. `persist()`
             // filtruje jen to, co si tenhle store nechá LOKÁLNĚ; server dostává vždy plný snapshot.
             val removed = guard.removedSnapshot()
-            val merged = (_items.value + server.filterNot { it.syncKey() in removed }).distinctBy { it.kind to it.id }
-            persist(merged)
-            guard.lastSyncedProfile = key
-            if (forcePush || merged.size != server.size) {  // seedni/dorovnej server
+            val merged = synchronized(guard.lock) {
+                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                (_items.value + server.filterNot { it.syncKey() in removed }).distinctBy { it.kind to it.id }
+                    .also { persist(it) }
+            }
+            if (pushFor != null || merged.size != server.size) {  // seedni/dorovnej server
                 if (pushNow(key, base, cookie, merged)) guard.confirmPushed(removed)
             }
         }.onFailure { Timber.w(it, "[COMPASS] sync oblíbených selhal") }
@@ -209,8 +213,14 @@ class FavoritesStore @Inject constructor(
      * zmizely, souběžné PUTy se mohly předběhnout a po neúspěšném syncu přepnutého profilu odešly
      * oblíbené dospělého pod klíčem Matyho. Teď stejná cesta jako sync: zámek, sjednocení, kontrola profilu.
      */
-    private fun pushToServer() {
-        scope.launch { syncFromServer(forcePush = true) }
+    private fun pushToServer(key: String) {
+        if (key.isBlank()) return
+        scope.launch { syncFromServer(pushFor = key) }
+    }
+
+    /** Lokál patří profilu [key]; patřil-li jinému, vyprázdni ho hned (i offline) — viz [ProfileListGuard]. */
+    private fun ensureOwner(key: String = profileKey()) {
+        guard.ensureOwner(key) { persist(emptyList()) }
     }
 
     fun isFavorite(kind: FavoriteKind, id: Long): Boolean =
@@ -218,17 +228,19 @@ class FavoritesStore @Inject constructor(
 
     fun add(item: FavoriteItem) {
         if (item.id <= 0L) return
+        val key = profileKey(); ensureOwner(key)
         if (isFavorite(item.kind, item.id)) return
         guard.markAdded(item.syncKey())
         persist(_items.value + item.copy(addedAtMs = System.currentTimeMillis()))
         Timber.i("[COMPASS] +oblíbené %s #%d %s", item.kind, item.id, item.name)
-        pushToServer()
+        pushToServer(key)
     }
 
     fun remove(kind: FavoriteKind, id: Long) {
+        val key = profileKey(); ensureOwner(key)
         guard.markRemoved("${kind.name}_$id")
         persist(_items.value.filterNot { it.kind == kind && it.id == id })
-        pushToServer()
+        pushToServer(key)
     }
 
     /** @return true = po přepnutí je v oblíbených, false = odebráno. */
@@ -242,5 +254,6 @@ class FavoritesStore @Inject constructor(
     private companion object {
         /** Persistovaný poslední synchronizovaný profil (detekce přepnutí; per-device v trakt_prefs). */
         const val KEY_LAST_PROFILE = "compass_favorites_last_profile"
+        const val LOG_TAG = "[COMPASS]"
     }
 }
