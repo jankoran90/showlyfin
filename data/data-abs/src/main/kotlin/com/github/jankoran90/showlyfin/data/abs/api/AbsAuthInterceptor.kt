@@ -40,7 +40,9 @@ internal class AbsAuthInterceptor(
         // Token požadavku už není token přihlášeného účtu → požadavek sestavil jiný (předchozí) účet, nebo token
         // mezitím obnovil souběžný požadavek. Relogin by ho zopakoval pod cizím účtem → nechat 401 (revize ověření);
         // periodické zápisy pozice se zopakují samy.
-        val sentToken = original.header("Authorization")?.removePrefix("Bearer ")
+        // Prázdný token (profil jen s url/jménem/heslem) odejde jako „Bearer “ a OkHttp hodnotu ořízne na „Bearer“
+        // → prázdný/chybějící token = „smí se přihlásit znovu“, ne cizí účet (revize 2.0.5).
+        val sentToken = original.header("Authorization")?.removePrefix("Bearer")?.trim()?.takeIf { it.isNotEmpty() }
         if (prefs.accountKey() != account) {
             Timber.w("[AbsAuth] 401 po přepnutí účtu → bez reloginu")
             return response

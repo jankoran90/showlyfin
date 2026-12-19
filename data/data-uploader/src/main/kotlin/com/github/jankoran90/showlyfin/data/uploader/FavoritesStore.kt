@@ -180,16 +180,18 @@ class FavoritesStore @Inject constructor(
             // Kdyby `merged` neneslo WANT_*/QUEUE_* položky stažené ze serveru, tenhle PUSH by je
             // aktivně SMAZAL na serveru — mnohem horší regrese, než kterou opravujeme. `persist()`
             // filtruje jen to, co si tenhle store nechá LOKÁLNĚ; server dostává vždy plný snapshot.
-            val removed = guard.removedSnapshot(key)
+            var removed: Set<String> = emptySet()
             val merged = synchronized(guard.lock) {
                 if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Náhrobky číst pod týmž zámkem jako lokál: odebrání mezi snímkem a sjednocením by položku vrátilo (revize 2.0.5).
+                removed = guard.removedSnapshot(key)
                 // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
                 // profilu [key] smí jen na server, lokál nechá být.
                 if (profileKey() != key && pushFor == null) return@withLock
                 (_items.value + server.filterNot { it.syncKey() in removed }).distinctBy { it.kind to it.id }
                     .also { if (profileKey() == key) persist(it) }
             }
-            if (pushFor != null || merged.size != server.size) {  // seedni/dorovnej server
+            if (pushFor != null || merged.toSet() != server.toSet()) {  // i stejný počet s jiným obsahem (offline −1/+1)  // seedni/dorovnej server
                 if (pushNow(key, base, cookie, merged)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[COMPASS] sync oblíbených selhal") }

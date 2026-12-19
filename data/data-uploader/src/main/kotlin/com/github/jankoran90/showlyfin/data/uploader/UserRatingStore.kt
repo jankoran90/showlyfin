@@ -140,17 +140,19 @@ class UserRatingStore @Inject constructor(
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRatings(base, cookie, key)) ?: return@withLock
-            val removed = guard.removedSnapshot(key)
             val seen = HashSet<String>()
+            var removed: Set<String> = emptySet()
             val merged = synchronized(guard.lock) {
                 if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Náhrobky číst pod týmž zámkem jako lokál: odebrání mezi snímkem a sjednocením by položku vrátilo (revize 2.0.5).
+                removed = guard.removedSnapshot(key)
                 // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
                 // profilu [key] smí jen na server, lokál nechá být.
                 if (profileKey() != key && pushFor == null) return@withLock
                 (_items.value + server.filterNot { keyOf(it) in removed }).filter { seen.add(keyOf(it)) }
                     .also { if (profileKey() == key) persist(it) }
             }
-            if (pushFor != null || merged.size != server.size) {
+            if (pushFor != null || merged.toSet() != server.toSet()) {  // i stejný počet s jiným obsahem (offline −1/+1)
                 if (pushNow(key, base, cookie, merged)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync hodnocení selhal") }

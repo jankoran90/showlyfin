@@ -165,16 +165,18 @@ class RecommendationsStore @Inject constructor(
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRecommendations(base, cookie, key)) ?: return@withLock
-            val removed = guard.removedSnapshot(key)
+            var removed: Set<String> = emptySet()
             val capped = synchronized(guard.lock) {
                 if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Náhrobky číst pod týmž zámkem jako lokál: odebrání mezi snímkem a sjednocením by položku vrátilo (revize 2.0.5).
+                removed = guard.removedSnapshot(key)
                 // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
                 // profilu [key] smí jen na server, lokál nechá být.
                 if (profileKey() != key && pushFor == null) return@withLock
                 val merged = (_items.value + server.filterNot { keyOf(it) in removed }).distinctBy { keyOf(it) }
                 capTo(merged, key).also { if (profileKey() == key) persist(it) }
             }
-            if (pushFor != null || capped.size != server.size) {
+            if (pushFor != null || capped.toSet() != server.toSet()) {  // i stejný počet s jiným obsahem (offline −1/+1)
                 if (pushNow(key, base, cookie, capped)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync doporučení selhal") }

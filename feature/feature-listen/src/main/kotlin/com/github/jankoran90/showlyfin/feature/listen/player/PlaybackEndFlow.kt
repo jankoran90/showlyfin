@@ -19,6 +19,10 @@ internal fun AudiobookPlayerConnection.onPlaybackEnded() {
     if (advancing) return
     // Prohlídka (P2): user už mezitím zvolil jiný díl a jeho síťový start běží → dohrání starého ho nepřebije.
     if (episodeStartJob?.isActive == true) return
+    // Revize 2.0.5: profil se už přepnul a zastavení ještě nedoběhlo → dohrání patří starému posluchači
+    // (stejná pojistka jako [pushState]); nezapisovat ho novému účtu ani nesahat na jeho frontu.
+    val activeUuid = profileRepository.activeProfile.value?.profileUuid?.takeIf { it.isNotBlank() }
+    if (queueProfileUuid != null && activeUuid != null && activeUuid != queueProfileUuid) return
     listenItemNow()?.let(listenStats::markFinished)
     val ended = currentEpisode
     if (ended == null) {
