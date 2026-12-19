@@ -192,7 +192,7 @@ class ForumAutoSave @Inject constructor(
         feed?.episodes?.map { durationSec(it.duration) }?.let { rememberDurations(rid, it) }
         // Pozice jde pod aktivním ABS účtem → jen když je pořád aktivní profil, který poslouchal.
         if (itemId != null && profiles.activeProfile.value?.profileUuid == profileUuid) {
-            takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
+            takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty(), checkNewer = alreadyDone)
         }
         val download = itemId != null && ForumAutoSavePrefs.downloadAfter(context)
         if (download) downloads.download(itemId!!, name, author = null, coverUrl = feed?.image, libraryId = lib.id)
@@ -206,14 +206,21 @@ class ForumAutoSave @Inject constructor(
     }
 
     /** Pozice v knihovní knize = délky předchozích stop + pozice v naposledy hrané stopě (stopy jdou v pořadí souborů). */
-    private suspend fun takeOverPosition(rid: String, itemId: String, durations: List<Double>, tries: Int = PROGRESS_TRIES): Boolean {
+    private suspend fun takeOverPosition(
+        rid: String,
+        itemId: String,
+        durations: List<Double>,
+        tries: Int = PROGRESS_TRIES,
+        checkNewer: Boolean = tries == 1,
+    ): Boolean {
         if (durations.isEmpty() || durations.any { it <= 0.0 }) return false
         val marks = resume.marks.value
         val last = durations.indices
             .mapNotNull { i -> marks["rss:$rid#$i"]?.let { i to it } }
             .maxByOrNull { it.second.updatedAt } ?: return false
         // Zrcadlení (1 pokus): knihovní kniha poslouchaná později než fórum se nepřepisuje (revize P2).
-        if (tries == 1) {
+        // Obnova už hotového uložení (po restartu) kontroluje totéž — kniha mohla mezitím hrát (revize ověření).
+        if (checkNewer) {
             val lib = runCatching { abs.bookProgressByItem()[itemId]?.lastUpdate }.getOrNull()
             if (lib != null && lib > last.second.updatedAt) return true
         }

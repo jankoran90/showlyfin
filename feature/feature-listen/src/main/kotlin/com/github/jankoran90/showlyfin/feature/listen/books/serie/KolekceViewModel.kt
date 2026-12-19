@@ -46,9 +46,11 @@ class KolekceViewModel @Inject constructor(
 
     fun remove(k: Kolekce, kniha: KolekceKniha) {
         // Čekající přesun nesmí knihu vrátit: odebrat ji i z lokálního pořadí a zapsat až po něm (revize ověření).
-        localOrder[k.id]?.let { localOrder[k.id] = it.filterNot { x -> x == kniha } }
+        val filtered = localOrder[k.id]?.filterNot { it == kniha }?.also { localOrder[k.id] = it }
         viewModelScope.launch {
             if (writeLock.withLock { repo.setMember(k.id, kniha, false) } == null) _message.value = "Nepodařilo se odebrat"
+            // Přesun dokončený mezi tím už své pořadí nepozná (nahradilo ho tohle) → uvolnit tady.
+            if (filtered != null && localOrder[k.id] === filtered) localOrder.remove(k.id)
         }
     }
 
