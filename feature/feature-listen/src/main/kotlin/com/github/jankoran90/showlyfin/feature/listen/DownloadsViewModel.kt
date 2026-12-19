@@ -58,7 +58,9 @@ class DownloadsViewModel @Inject constructor(
     }
 
     val state: StateFlow<UiState> = combine(
-        offline.pending, offline.states, offline.downloads, profiles.activeProfileWithConfig, books.downloads,
+        offline.pending, offline.states, offline.downloads,
+        // Revize 2.0.7: přepočet i po načtení schválených sérií (zařazení dílu jako poslední možnost).
+        combine(profiles.activeProfileWithConfig, ruleStore.approvedRules) { pc, _ -> pc }, books.downloads,
     ) { pending, states, done, (profile, config), bookDls ->
         // User 2026-10-13 („děti nemají Stahování v sidebaru") — dítě vidí jen díly schválených pořadů / sérií
         // (whitelist, neznámý zdroj = skrýt), stejné pravidlo jako jeho offline Poslech.

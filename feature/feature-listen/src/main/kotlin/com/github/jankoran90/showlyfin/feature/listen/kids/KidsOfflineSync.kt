@@ -234,6 +234,7 @@ class KidsOfflineSync @Inject constructor(
 
     // ── pořady, série, díly ───────────────────────────────────────────────────
     private suspend fun syncPodcasts(keys: Set<String>, mayDelete: Boolean, ensureKids: () -> Unit): Pair<Int, Int> {
+        ruleStore.awaitApproved()   // revize 2.0.7 (P1): schválené série jako pravidla před vyhodnocením
         val whole = keys.filterTo(HashSet()) {
             KidsSourceAccess.parseEpisodeKey(it) == null && PodcastEpisodeSeriesGrouping.parseSeriesKey(it) == null
         }

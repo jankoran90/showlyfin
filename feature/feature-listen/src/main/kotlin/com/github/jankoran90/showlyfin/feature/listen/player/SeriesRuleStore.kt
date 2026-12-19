@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.feature.listen.player
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.github.jankoran90.showlyfin.feature.listen.ui.PodcastEpisodeSeriesGrouping
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,25 +51,38 @@ class SeriesRuleStore @Inject constructor(
         ensureApprovedWatch()
         val list = _approved.value[sourceKey] ?: return null
         val hay = fold(episodeTitle)
-        return list.firstOrNull { hay.contains(fold(it.match)) }?.title
+        // Revize: překryv názvů („Příběh“ × „Příběh lesa“) → nejdelší (nejkonkrétnější) shoda.
+        return list.filter { hay.contains(fold(it.match)) }.maxByOrNull { it.match.length }?.title
     }
 
     private val _approved = MutableStateFlow<Map<String, List<SeriesRule>>>(emptyMap())
     /** Schválené série dětí jako pravidla (zdroj → pravidla) — klíč pro přepočet zařazení v obrazovkách. */
-    val approvedRules: StateFlow<Map<String, List<SeriesRule>>> = _approved.asStateFlow()
+    val approvedRules: StateFlow<Map<String, List<SeriesRule>>>
+        get() { ensureApprovedWatch(); return _approved.asStateFlow() }
     private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val loaded = MutableStateFlow(false)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
+    /** Revize 2.0.7 (P1): synchronizace stažení dětí čeká na první načtení schválených sérií (studený start). */
+    suspend fun awaitApproved() {
+        ensureApprovedWatch()
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { loaded.first { it } }
+    }
+
+    private fun build(keys: Sequence<String>) = keys
+        .mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
+        .filter { it.title.length >= 3 && PodcastEpisodeSeriesGrouping.seriesSlug(it.title) == it.slug }
+        .groupBy({ it.sourceKey }, { SeriesRule(it.title, it.title) })
+        .mapValues { (_, v) -> v.distinctBy { it.title } }
 
     private fun ensureApprovedWatch() {
         if (!watching.compareAndSet(false, true)) return
+        // Hned aspoň aktivní profil (dítě má schválení ve svém configu), všechny profily dorazí z DB.
+        runCatching { _approved.value = build(profiles.get().activeConfig.value.visibleForKidsSourceKeys.asSequence()) }
         scope.launch {
             profiles.get().observeAll().collect { list ->
-                _approved.value = list.asSequence()
-                    .flatMap { ProfileConfig.fromJson(it.configJson).visibleForKidsSourceKeys.asSequence() }
-                    .mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
-                    .filter { it.title.length >= 3 && PodcastEpisodeSeriesGrouping.seriesSlug(it.title) == it.slug }
-                    .groupBy({ it.sourceKey }, { SeriesRule(it.title, it.title) })
-                    .mapValues { (_, v) -> v.distinctBy { it.title } }
+                _approved.value = build(list.asSequence().flatMap { ProfileConfig.fromJson(it.configJson).visibleForKidsSourceKeys.asSequence() })
+                loaded.value = true
             }
         }
     }
