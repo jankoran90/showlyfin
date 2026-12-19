@@ -57,6 +57,7 @@ import com.github.jankoran90.showlyfin.core.domain.PinHasher
  * je generický ([SlovoProfileViewModel.uiState.profiles]) — nezáleží na počtu profilů. Navíc jen u
  * dospělého: seznam ABS podcastů s zaškrtávátkem „vidí Děti" (admin curation).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SlovoProfileScreen(
     onMenu: () -> Unit,
@@ -84,6 +85,8 @@ fun SlovoProfileScreen(
                 text = "Kdo poslouchá?",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
+                // Podržení u dospělého založí skrytý testovací profil (pro test na emulátoru, 19. 12.).
+                modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { if (activeIsAdmin) vm.ensureTestProfile() }),
             )
             // Audit dětí (2026-10-12): PIN spravuje jen dospělý — dětský profil by jinak zrušil PIN
             // Honzy a přepnul se na něj.

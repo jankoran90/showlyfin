@@ -27,6 +27,13 @@ object SlovoProfiles {
      * podcasty uvnitř téhle knihovny). Bug nalezený 2026-08-15 (1.0.11 — děti neviděly žádné podcasty).
      */
     const val PODCAST_LIBRARY_ID = "786f52b7-5b91-46af-b496-b5b2ca6a5d08"
+    /**
+     * Testovací profil (19. 12., po 2.0.5): tester na emulátoru nesmí sahat na ostré profily. Nezakládá se sám —
+     * jen na vyžádání podržením nadpisu „Kdo poslouchá?“ (dospělý), takže na telefonech rodiny není vidět.
+     * Klíč `slovo-test` existuje na serveru (prázdný config, bez ABS přihlášení).
+     */
+    const val UUID_TEST = "slovo-test"
+    const val KEY_TEST = "slovo-test"
     /** Legacy single-profil UUID (appka 1.0.0–1.0.8) — pro rozpoznání migrace. */
     const val UUID_LEGACY_MAIN = "slovo-main"
 }

@@ -69,6 +69,32 @@ class SlovoProfileViewModel @Inject constructor(
         viewModelScope.launch { profileRepository.setActive(profileId) }
     }
 
+    /**
+     * Testovací profil na vyžádání (19. 12.): podržení nadpisu „Kdo poslouchá?“ u dospělého ho založí, je-li ještě
+     * neexistuje. Vlastní klíč `slovo-test` → fronta, pozice a statistiky testu nejdou do ostrých profilů.
+     */
+    fun ensureTestProfile() {
+        if (!canEditPins()) return
+        viewModelScope.launch {
+            if (profileRepository.getAll().any { it.profileUuid == SlovoProfiles.UUID_TEST }) return@launch
+            Timber.i("[SLOVO] zakládám testovací profil (na vyžádání)")
+            profileRepository.upsert(
+                ProfileEntity(
+                    profileUuid = SlovoProfiles.UUID_TEST,
+                    name = "Test",
+                    serverUrl = "",
+                    jellyfinUserId = SlovoProfiles.KEY_TEST,
+                    jellyfinToken = "",
+                    isAdmin = true,
+                    isDefault = false,
+                    tvDefault = false,
+                    maxAgeRating = null,
+                    loginPinHash = null,
+                ),
+            )
+        }
+    }
+
     /** Audit dětí (2026-10-12, user „PIN má dospělý"): PIN smí měnit/rušit jen aktivní dospělý profil. */
     private fun canEditPins(): Boolean = profileRepository.activeProfile.value?.isAdmin == true
 
