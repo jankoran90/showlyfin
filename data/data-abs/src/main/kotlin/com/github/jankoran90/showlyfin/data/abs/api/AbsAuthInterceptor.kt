@@ -62,6 +62,8 @@ internal class AbsAuthInterceptor(
         }
 
         val newToken = synchronized(lock) {
+            // Souběžný požadavek téhož účtu token obnovil, zatímco tenhle čekal na zámek → použít ho, ne druhý relogin.
+            if (sentToken != null && lastRefresh == (sentToken to prefs.token)) return@synchronized prefs.token
             relogin(base, user, pass)?.takeIf { prefs.accountKey() == account }?.also { fresh ->
                 prefs.token = fresh
                 if (sentToken != null) lastRefresh = sentToken to fresh
