@@ -56,7 +56,8 @@ class AbsRepository @Inject constructor(
 
     private fun bearer(): String = "Bearer ${prefs.token}"
     /** Před zápisem průběhu zahodit sloučené `/api/me` (Domů po Ukončit poslech nesmí vidět starý stav). */
-    private suspend fun progressWrite(): AbsService { meCache.clear(); return service }
+    private suspend fun <R> writeProgress(block: suspend AbsService.() -> R): R =
+        try { meCache.clear(); service.block() } finally { meCache.clear() }
     private fun api(path: String): String = "${prefs.baseUrl}$path"
 
     fun coverUrl(itemId: String): String =
@@ -385,10 +386,10 @@ class AbsRepository @Inject constructor(
      */
     suspend fun setEpisodeFinished(itemId: String, episodeId: String, finished: Boolean): Boolean =
         runCatching {
-            val resp = progressWrite().patchProgress(
+            val resp = writeProgress { patchProgress(
                 api("/api/me/progress/$itemId/$episodeId"), bearer(),
                 AbsProgressUpdate(isFinished = finished, currentTime = if (finished) null else 0.0),
-            )
+            ) }
             if (!resp.isSuccessful) Timber.w("[ABS] setEpisodeFinished HTTP ${resp.code()} pro $itemId/$episodeId")
             resp.isSuccessful
         }.onFailure { Timber.w(it, "[ABS] setEpisodeFinished selhal") }.getOrDefault(false)
@@ -396,10 +397,10 @@ class AbsRepository @Inject constructor(
     /** User (2026-08-15 16:49) — „Označit jako poslechnuté" audioknihy (bez episodeId = celá kniha). */
     suspend fun setBookFinished(itemId: String, finished: Boolean = true) {
         runCatching {
-            val resp = progressWrite().patchProgress(
+            val resp = writeProgress { patchProgress(
                 api("/api/me/progress/$itemId"), bearer(),
                 AbsProgressUpdate(isFinished = finished),
-            )
+            ) }
             if (!resp.isSuccessful) Timber.w("[ABS] setBookFinished HTTP ${resp.code()} pro $itemId")
         }.onFailure { Timber.w(it, "[ABS] setBookFinished selhal") }
     }
@@ -421,10 +422,10 @@ class AbsRepository @Inject constructor(
      */
     suspend fun resetProgress(itemId: String) {
         runCatching {
-            val resp = progressWrite().patchProgress(
+            val resp = writeProgress { patchProgress(
                 api("/api/me/progress/$itemId"), bearer(),
                 AbsProgressUpdate(currentTime = 0.0, progress = 0.0),
-            )
+            ) }
             if (!resp.isSuccessful) Timber.w("[ABS] resetProgress HTTP ${resp.code()} pro $itemId")
         }.onFailure { Timber.w(it, "[ABS] resetProgress selhal") }
     }
@@ -441,7 +442,7 @@ class AbsRepository @Inject constructor(
     suspend fun endListening(itemId: String, progressId: String?) {
         if (progressId != null) {
             runCatching {
-                val resp = progressWrite().deleteProgress(api("/api/me/progress/$progressId"), bearer())
+                val resp = writeProgress { deleteProgress(api("/api/me/progress/$progressId"), bearer()) }
                 if (resp.isSuccessful) {
                     Timber.i("[ABS] endListening: progress $progressId (item $itemId) smazán DELETEm")
                     return
@@ -458,7 +459,7 @@ class AbsRepository @Inject constructor(
      * Na rozdíl od ostatních čtení chybu NEPOLYKÁ (offline → výjimka → nic se neodešle ani nepřevezme).
      */
     suspend fun bookProgressByItem(): Map<String, AbsMediaProgress> =
-        meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
+        service.getMe(api("/api/me"), bearer())   // vždy čerstvé: podle toho se rozhoduje přepis průběhu (revize P1)
             .mediaProgress
             .filter { it.episodeId == null && it.libraryItemId != null }
             .associateBy { it.libraryItemId!! }
@@ -480,25 +481,25 @@ class AbsRepository @Inject constructor(
         val url = api("/api/me/progress/$itemId")
         val duration = durationSec.takeIf { it > 0.0 }
         if (isFinished) {
-            val resp = progressWrite().patchProgress(url, bearer(), AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration))
+            val resp = writeProgress { patchProgress(url, bearer(), AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration)) }
             if (!resp.isSuccessful) Timber.w("[ABS] pushBookProgress(finished) HTTP ${resp.code()} pro $itemId")
             return resp.isSuccessful
         }
         if (serverFinished) {
-            val reset = progressWrite().patchProgress(url, bearer(), AbsProgressUpdate(isFinished = false))
+            val reset = writeProgress { patchProgress(url, bearer(), AbsProgressUpdate(isFinished = false)) }
             if (!reset.isSuccessful) {
                 Timber.w("[ABS] pushBookProgress(unfinish) HTTP ${reset.code()} pro $itemId")
                 return false
             }
         }
-        val resp = progressWrite().patchProgress(
+        val resp = writeProgress { patchProgress(
             url, bearer(),
             AbsProgressUpdate(
                 currentTime = currentTimeSec,
                 progress = duration?.let { (currentTimeSec / it).coerceIn(0.0, 1.0) },
                 duration = duration,
             ),
-        )
+        ) }
         if (!resp.isSuccessful) Timber.w("[ABS] pushBookProgress HTTP ${resp.code()} pro $itemId")
         return resp.isSuccessful
     }
