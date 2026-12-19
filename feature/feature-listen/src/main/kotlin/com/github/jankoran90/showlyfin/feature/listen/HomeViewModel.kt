@@ -553,8 +553,12 @@ class HomeViewModel @Inject constructor(
                     .map { it.toAudiobook() }
                     .let { filterVisibleBooks(it) }
             }.getOrDefault(emptyList())
-            val result = ((networkBooks + offlineExtra).map(ContinueItem::Book) + episodesDeferred.await())
-                .sortedByDescending { it.updatedAt }
+            val bookItems = (networkBooks + offlineExtra).map(ContinueItem::Book)
+            // Domů do 3 s (user 19. 12.): pomalý feed nedrží knihy — po 2,5 s knihy s díly z minula, čerstvé díly na konci.
+            val quickEpisodes = kotlinx.coroutines.withTimeoutOrNull(2_500L) { episodesDeferred.await() }
+            if (quickEpisodes == null && refreshGeneration == myGeneration)
+                _items.value = (bookItems + _items.value.filterIsInstance<ContinueItem.Episode>()).sortedByDescending { it.updatedAt }
+            val result = (bookItems + (quickEpisodes ?: episodesDeferred.await())).sortedByDescending { it.updatedAt }
             // Zahoď zastaralý výsledek — mezitím vznikl novější požadavek (refresh()/reset), jehož
             // vlastní běh dopíše čerstvá data sám; tenhle by je jen přepsal starými.
             if (refreshGeneration == myGeneration) {

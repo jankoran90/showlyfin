@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -138,6 +139,35 @@ class PodcastTimelineViewModel @Inject constructor(
         load()
     }
 
+    /** Dedupe, skryté pořady, řazení a buckety → stav; vrací deduplikované položky (pro backfill). */
+    private fun show(collected: List<TimelineItem>, display: DisplayPrefs, loading: Boolean): List<TimelineItem> {
+        // TWINE (SHW-74 / plán F7): propojené pořady (audio+video) → epizoda v Timeline jen 1×.
+        // U slinkovaných zdrojů spáruj audio↔video; spárované VIDEO duplikáty zahoď (audio nese
+        // správnější datum + jde rovnou přehrát). Nespárované audio i video zůstanou.
+        val deduped = dedupeLinked(collected)
+
+        // WEFT (SHW-75/W5): odfiltruj pořady skryté na časové ose pro tento profil (klíč `type:ref`).
+        val hidden = profileRepository.activeConfig.value.hiddenTimelineSourceKeys
+        // Prohlídka P0: týž díl ze dvou zdrojů (kanál + jeho playlist, dva feedy) jen jednou — seznam má
+        // klíč podle dílu a duplicita by časovou osu (i Nové za týden) shodila. Až po skrytí, ať zůstane viditelný.
+        val visible = (if (hidden.isEmpty()) deduped
+            else deduped.filter { "${it.sourceType}:${it.sourceRef}" !in hidden }).distinctBy { it.key }
+
+        // Sestupně dle data; sentinel (Long.MIN_VALUE) přirozeně skončí úplně dole → bucket na konci.
+        val sorted = visible.sortedByDescending { it.timestampMs }
+        val buckets = bucketize(sorted)
+        _state.update {
+            it.copy(
+                loading = loading,
+                buckets = buckets,
+                empty = buckets.isEmpty(),
+                noSources = false,
+                display = display,
+            )
+        }
+        return deduped
+    }
+
     /**
      * Agreguje epizody všech zdrojů paralelně, parsuje datum, odfiltruje starší než nastavený rozsah,
      * seřadí sestupně a rozdělí do časových bucketů. Epizody bez data (datum se NEPODAŘILO naparsovat)
@@ -162,6 +192,14 @@ class PodcastTimelineViewModel @Inject constructor(
             val typeFilter = typeOverride ?: prefs.podcastSourceTypeFilter   // all|rss|youtube|ctv
             val onlyDownloaded = prefs.podcastOnlyDownloaded
 
+            // Domů do 3 s (user 19. 12. 22:02): na studeném startu (nic na obrazovce) se po PARTIAL_MS ukáže, co už
+            // dorazilo; pomalý zdroj díly doplní na konci. Při obnově s plnou osou se čeká na všechno (bez blikání).
+            val parts = java.util.concurrent.ConcurrentLinkedQueue<TimelineItem>()
+            val partial = if (_state.value.buckets.isEmpty()) launch {
+                delay(PARTIAL_MS)
+                val now = parts.toList()
+                if (now.isNotEmpty()) show(now, display, loading = true)
+            } else null
             val collected = runCatching {
                 withContext(Dispatchers.IO) {
                     srcs
@@ -184,7 +222,7 @@ class PodcastTimelineViewModel @Inject constructor(
                                         item.timestampMs != NO_DATE_TS && item.timestampMs < cutoff -> null
                                         else -> item
                                     }
-                                }
+                                }.also { parts.addAll(it) }
                             }
                         }
                         .awaitAll()
@@ -194,36 +232,15 @@ class PodcastTimelineViewModel @Inject constructor(
                 // WEFT (SHW-75/W4): zrušení jobu (rychlý re-load: nový zdroj/refresh přeruší běžící
                 // agregaci) NESMÍ spadnout do chybového stavu — jinak na cold startu krátce blikne
                 // „Nepodařilo se načíst" i když nový load právě běží. CancellationException re-throw.
+                partial?.cancel()
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Timber.w(e, "[AGORA-TABS] agregace timeline selhala")
                 _state.update { it.copy(loading = false, error = "Nepodařilo se načíst nové epizody.") }
                 return@launch
             }
 
-            // TWINE (SHW-74 / plán F7): propojené pořady (audio+video) → epizoda v Timeline jen 1×.
-            // U slinkovaných zdrojů spáruj audio↔video; spárované VIDEO duplikáty zahoď (audio nese
-            // správnější datum + jde rovnou přehrát). Nespárované audio i video zůstanou.
-            val deduped = dedupeLinked(collected)
-
-            // WEFT (SHW-75/W5): odfiltruj pořady skryté na časové ose pro tento profil (klíč `type:ref`).
-            val hidden = profileRepository.activeConfig.value.hiddenTimelineSourceKeys
-            // Prohlídka P0: týž díl ze dvou zdrojů (kanál + jeho playlist, dva feedy) jen jednou — seznam má
-            // klíč podle dílu a duplicita by časovou osu (i Nové za týden) shodila. Až po skrytí, ať zůstane viditelný.
-            val visible = (if (hidden.isEmpty()) deduped
-                else deduped.filter { "${it.sourceType}:${it.sourceRef}" !in hidden }).distinctBy { it.key }
-
-            // Sestupně dle data; sentinel (Long.MIN_VALUE) přirozeně skončí úplně dole → bucket na konci.
-            val sorted = visible.sortedByDescending { it.timestampMs }
-            val buckets = bucketize(sorted)
-            _state.update {
-                it.copy(
-                    loading = false,
-                    buckets = buckets,
-                    empty = buckets.isEmpty(),
-                    noSources = false,
-                    display = display,
-                )
-            }
+            partial?.cancel()
+            val deduped = show(collected, display, loading = false)
 
             // RESONANCE (SHW-81) D: dovyplň popis + datum u UŽ stažených epizod z čerstvé agregace (parita
             // s RSS backfill) → offline detail je ukáže i u pořadů otevřených přes Timeline. Ne-stažené
@@ -423,6 +440,8 @@ class PodcastTimelineViewModel @Inject constructor(
         // Strop epizod na zdroj v Timeline. Vyšší = širší rozsah (6 m / 1–2 roky / Vše) reálně
         // ukáže i starší epizody, ne jen ~poslední dva týdny. Tahá se paralelně per zdroj.
         private const val EPISODES_PER_SOURCE = 100
+        /** Studený start: po tolika ms se ukáže, co už dorazilo (Domů do 3 s). */
+        private const val PARTIAL_MS = 1500L
 
         /** Sentinel pro epizodu bez naparsovatelného data → [bucketize] ji z Timeline úplně vynechá. */
         const val NO_DATE_TS = Long.MIN_VALUE
