@@ -302,7 +302,7 @@ class AbsPreferences @Inject constructor(
     fun discoveryChanges(): kotlinx.coroutines.flow.Flow<DiscoverySetting> = kotlinx.coroutines.flow.callbackFlow {
         val keys = mapOf(
             KEY_DISC_COUNTRY to DiscoverySetting.COUNTRY_MODE, KEY_DISC_MODE to DiscoverySetting.COUNTRY_MODE,
-            KEY_DISC_HIDDEN_CATS to DiscoverySetting.HIDDEN_CATEGORIES, KEY_DISC_MIN_EP to DiscoverySetting.DISPLAY,
+            KEY_DISC_HIDDEN_CATS to DiscoverySetting.HIDDEN_CATEGORIES, KEY_DISC_MIN_EP to DiscoverySetting.MIN_EPISODES,
             KEY_DISC_PAGE_SIZE to DiscoverySetting.DISPLAY, KEY_DISC_SHOW_SUMMARY to DiscoverySetting.DISPLAY,
             KEY_DISC_SHOW_EP_COUNT to DiscoverySetting.DISPLAY,
         )
@@ -311,7 +311,7 @@ class AbsPreferences @Inject constructor(
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
-    enum class DiscoverySetting { COUNTRY_MODE, HIDDEN_CATEGORIES, DISPLAY }
+    enum class DiscoverySetting { COUNTRY_MODE, HIDDEN_CATEGORIES, MIN_EPISODES, DISPLAY }
 
     // ──────────────── Sekce Podcasty — taby + Timeline + filtr (AGORA-TABS) ────────────────
 

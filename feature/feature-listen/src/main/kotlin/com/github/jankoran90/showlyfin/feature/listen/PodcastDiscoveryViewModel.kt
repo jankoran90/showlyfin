@@ -138,12 +138,10 @@ class PodcastDiscoveryViewModel @Inject constructor(
     private fun onSettingChanged(setting: AbsPreferences.DiscoverySetting) {
         when (setting) {
             AbsPreferences.DiscoverySetting.DISPLAY -> _state.update {
-                it.copy(
-                    showSummary = prefs.discoveryShowSummary,
-                    showEpisodeCount = prefs.discoveryShowEpisodeCount,
-                    minEpisodes = prefs.discoveryMinEpisodes,
-                )
+                it.copy(showSummary = prefs.discoveryShowSummary, showEpisodeCount = prefs.discoveryShowEpisodeCount)
             }
+            // Revize ověření P2: jen změna právě téhle volby přepíše filtr nastavený na obrazovce.
+            AbsPreferences.DiscoverySetting.MIN_EPISODES -> _state.update { it.copy(minEpisodes = prefs.discoveryMinEpisodes) }
             AbsPreferences.DiscoverySetting.HIDDEN_CATEGORIES -> {
                 if (_state.value.country != Country.CZ) return
                 val ex = settingsExcluded()
@@ -151,7 +149,12 @@ class PodcastDiscoveryViewModel @Inject constructor(
             }
             AbsPreferences.DiscoverySetting.COUNTRY_MODE -> {
                 val c = Country.fromCode(prefs.discoveryCountry)
-                if (c != _state.value.country) { setCountry(c); return }
+                if (c != _state.value.country) {
+                    // Revize ověření (Codex P2): nová výchozí země přináší i výchozí režim z Nastavení.
+                    _state.update { it.copy(mode = modeFor(c, Mode.fromApi(prefs.discoveryMode))) }
+                    setCountry(c)
+                    return
+                }
                 val m = modeFor(c, Mode.fromApi(prefs.discoveryMode))
                 if (m != _state.value.mode) { setMode(m); return }
                 return
