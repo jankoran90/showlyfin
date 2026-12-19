@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
@@ -113,7 +116,7 @@ fun AutorScreen(
                         val a = st.books.sumOf { it.audio }
                         val d = st.books.sumOf { it.drama }
                         // Tester: než se knihy načtou, svítilo ~1 s „0 knih k poslechu“ → při načítání se nula neukáže (načítání ukazuje proužek níž)
-                        if (!st.loading || availableCount > 0) Text(
+                        if ((!st.loading && !st.forumFailed) || availableCount > 0) Text(
                             listOfNotNull(
                                 "${knih(availableCount)} k poslechu",
                                 st.books.size.takeIf { it > availableCount }?.let { "celkem ${knih(it)}" },
@@ -138,7 +141,22 @@ fun AutorScreen(
                         count = shown.size.takeIf { !st.loading || it > 0 },
                     )
                 }
-                if (st.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) }
+                if (st.forumFailed && !st.loading) item {
+                    // N57: výpadek fóra nahlas — dřív to vypadalo, že autor nemá nic k poslechu.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Fórum neodpovědělo, knihy z něj chybí.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::retryForum) { Text("Zkusit znovu") }
+                    }
+                }
+                if (st.loading || st.forumLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) }
                 items(shown, key = { "${it.title}|${it.year}" }) { k ->
                     SlovoMediaRow(
                         model = SlovoMediaModel(
@@ -159,9 +177,13 @@ fun AutorScreen(
                         }),
                     )
                 }
-                if (!st.loading && shown.isEmpty()) item {
+                if (!st.loading && !st.forumLoading && shown.isEmpty()) item {
                     Text(
-                        if (showAll || st.books.isEmpty()) "Od autora zatím nic nenacházím." else "Nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy.",
+                        when {
+                            st.forumFailed && !showAll -> "Mimo fórum nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy."
+                            showAll || st.books.isEmpty() -> "Od autora zatím nic nenacházím."
+                            else -> "Nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(Spacing.l),

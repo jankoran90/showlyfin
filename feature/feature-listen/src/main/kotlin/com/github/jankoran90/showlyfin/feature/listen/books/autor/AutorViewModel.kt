@@ -18,7 +18,8 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,46 +55,83 @@ class AutorViewModel @Inject constructor(
         val info: AutorInfo? = null,
         val books: List<AutorKniha> = emptyList(),
         val loading: Boolean = true,
+        /** Fórum neodpovědělo (síť, server) → místo „Nic k poslechu“ hláška se Zkusit znovu (N57). */
+        val forumFailed: Boolean = false,
+        val forumLoading: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadedName: String? = null
+    private var job: Job? = null
+
+    /** Nahrávky a profil právě otevřeného autora; mění se jen na hlavním vlákně (viewModelScope). */
+    private val recs = mutableListOf<Rec>()
+    private var info: AutorInfo? = null
 
     /** Nahrávka autora před seskupením do knih. */
     private data class Rec(val title: String, val druh: KnihaDruh, val cover: String?, val seed: KnihaSeed, val rank: Int)
 
+    private fun publish(loading: Boolean, forumFailed: Boolean = _state.value.forumFailed, forumLoading: Boolean = false) {
+        _state.value = State(info = info, books = group(recs, info), loading = loading, forumFailed = forumFailed, forumLoading = forumLoading)
+    }
+
+    /**
+     * N57 (user 19. 12. po Steinbeckovi s 0 knihami): každý zdroj se ukáže hned, jak odpoví, ne až po nejpomalejším;
+     * proužek načítání drží, dokud neodpoví všechny.
+     */
     fun load(name: String, library: List<Audiobook>) {
         if (loadedName == name) return
         loadedName = name
+        job?.cancel()
         // Tester 2.0.3: nic z předchozího autora (kniha, počet, portrét) do prvních výsledků nového.
+        recs.clear()
+        info = null
         _state.value = State()
-        viewModelScope.launch {
-            val info = async { safe { autorRepo.author(name) } }
-            val catalog = async { safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results } }
-            val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
-            val wf = async { safe { forum.search(surname) } }
-            // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
-            val yt = async { safe { sources.search(name, "books") } }
-
-            val recs = buildList {
-                library.filter { autorSedi(name, it.author) }
-                    .forEach { add(Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0)) }
-                savedWorks.works.value.filter { autorSedi(name, it.autor()) }
-                    .forEach { add(Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1)) }
-            }.toMutableList()
-            _state.value = State(books = group(recs, null), loading = true)
-            catalog.await()?.filter { autorSedi(name, it.autor()) }
-                ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
-            yt.await()?.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) }
-                ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
-            wf.await()?.filter { autorSedi(name, it.author) }?.forEach { r ->
-                recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
-                    r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
-            }
-            val i = info.await()
-            _state.value = State(info = i, books = group(recs, i), loading = false)
+        job = viewModelScope.launch {
+            library.filter { autorSedi(name, it.author) }
+                .forEach { recs += Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0) }
+            savedWorks.works.value.filter { autorSedi(name, it.autor()) }
+                .forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+            publish(loading = true, forumFailed = false)
+            listOf(
+                launch { info = safe { autorRepo.author(name) }; publish(loading = true) },
+                launch {
+                    safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results }
+                        ?.filter { autorSedi(name, it.autor()) }
+                        ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+                    publish(loading = true)
+                },
+                // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
+                launch {
+                    safe { sources.search(name, "books") }
+                        ?.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) }
+                        ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
+                    publish(loading = true)
+                },
+                launch { publish(loading = true, forumFailed = !loadForum(name)) },
+            ).joinAll()
+            publish(loading = false)
         }
+    }
+
+    /** N57: Zkusit znovu jen fórum (ostatní zdroje už odpověděly). */
+    fun retryForum() {
+        val name = loadedName ?: return
+        if (_state.value.loading || _state.value.forumLoading || !_state.value.forumFailed) return
+        publish(loading = false, forumFailed = false, forumLoading = true)
+        job = viewModelScope.launch { publish(loading = false, forumFailed = !loadForum(name)) }
+    }
+
+    /** Nahrávky z fóra do [recs]; false = fórum neodpovědělo. */
+    private suspend fun loadForum(name: String): Boolean {
+        val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
+        val found = safe { forum.search(surname) } ?: return false
+        found.filter { autorSedi(name, it.author) }.forEach { r ->
+            recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
+                r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
+        }
+        return true
     }
 
     /** Stránka autora: i krátké příjmení musí sedět („Karel May“ není „Karel Čapek“). */
