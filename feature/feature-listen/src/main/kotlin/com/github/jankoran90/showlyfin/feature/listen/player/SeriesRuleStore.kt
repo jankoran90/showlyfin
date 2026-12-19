@@ -1,6 +1,8 @@
 package com.github.jankoran90.showlyfin.feature.listen.player
 
 import android.content.SharedPreferences
+import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.feature.listen.ui.PodcastEpisodeSeriesGrouping
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,6 +11,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 import javax.inject.Inject
 import javax.inject.Named
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -22,6 +25,7 @@ data class SeriesRule(val title: String, val match: String)
 @Singleton
 class SeriesRuleStore @Inject constructor(
     @param:Named("traktPreferences") private val prefs: SharedPreferences,
+    private val profiles: Provider<ProfileRepository>,
 ) {
     private val _rules = MutableStateFlow(load())
     /** sourceKey (`rss:…`, `youtube:…`, `ctv:…`) → pravidla knih toho pořadu. */
@@ -31,7 +35,27 @@ class SeriesRuleStore @Inject constructor(
     fun titleFor(sourceKey: String, episodeTitle: String): String? {
         val hay = fold(episodeTitle)
         return _rules.value[sourceKey]?.firstOrNull { it.match.isNotBlank() && hay.contains(fold(it.match)) }?.title
+            ?: approvedRules(sourceKey).firstOrNull { hay.contains(fold(it.match)) }?.title
     }
+
+    /**
+     * Tester 2.0.6 (P2): ruční kniha žije jen v telefonu, kde vznikla — dítě na svém telefonu (i emulátor) pak
+     * u schválené série neuvidělo žádný díl (Na Výbornou › „Audiokniha Nedokončená dobrodružství“ bez dvojtečky,
+     * automatika sérii nepozná). Schválená série aktivního profilu proto slouží i jako pravidlo: díl, jehož název
+     * obsahuje její název, do ní patří. Jen když název dá stejný slug jako schválení.
+     */
+    private fun approvedRules(sourceKey: String): List<SeriesRule> {
+        val keys = runCatching { profiles.get().activeConfig.value.visibleForKidsSourceKeys }.getOrNull().orEmpty()
+        val cache = approvedCache.takeIf { it.first === keys }?.second
+            ?: keys.mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
+                .filter { it.title.length >= 3 && PodcastEpisodeSeriesGrouping.seriesSlug(it.title) == it.slug }
+                .groupBy({ it.sourceKey }, { SeriesRule(it.title, it.title) })
+                .mapValues { (_, v) -> v.distinctBy { it.title } }
+                .also { approvedCache = keys to it }
+        return cache[sourceKey].orEmpty()
+    }
+
+    @Volatile private var approvedCache: Pair<Set<String>, Map<String, List<SeriesRule>>> = emptySet<String>() to emptyMap()
 
     /** Přidá nebo přepíše (stejný název) pravidlo knihy. */
     fun put(sourceKey: String, rule: SeriesRule) = update(sourceKey) { list ->

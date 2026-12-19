@@ -421,7 +421,7 @@ fun YoutubeChannelScreen(
                         cover = state.channelThumbnail ?: state.episodes.firstOrNull()?.thumbnail,
                         title = state.channelTitle ?: channelTitle, author = null,
                         sources = listOf(sourceLabel("youtube")),
-                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        meta = episodeCountLabel(if (seriesFilter != null) bookEpisodes.size else state.episodes.size), description = null,
                         wide = state.channelThumbnail == null,
                         follow = if (seriesFilter == null) ShowSourceRef("youtube", channel) else null,
                     )

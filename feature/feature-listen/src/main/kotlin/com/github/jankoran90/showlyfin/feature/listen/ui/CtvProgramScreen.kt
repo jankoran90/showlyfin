@@ -376,7 +376,7 @@ fun CtvProgramScreen(
                         cover = state.episodes.firstNotNullOfOrNull { it.image },
                         title = state.showTitle ?: title, author = "Česká televize",
                         sources = listOf(sourceLabel("ctv")),
-                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        meta = episodeCountLabel(if (seriesFilter != null) bookEpisodes.size else state.episodes.size), description = null,
                         wide = true,
                         follow = if (seriesFilter == null) ShowSourceRef("ctv", ctvId) else null,
                     )

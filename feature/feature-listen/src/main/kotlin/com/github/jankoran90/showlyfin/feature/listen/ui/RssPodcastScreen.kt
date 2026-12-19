@@ -390,7 +390,8 @@ fun RssPodcastScreen(
                     ShowHeader(
                         cover = state.image, title = state.title ?: title, author = null,
                         sources = listOf(sourceLabel("rss")),
-                        meta = episodeCountLabel(state.episodes.size), description = null,
+                        // Tester 2.0.6: dětská série = počet dílů série, ne celého pořadu (dřív 123 dílů nad prázdným seznamem).
+                        meta = episodeCountLabel(if (seriesFilter != null) bookEpisodes.size else state.episodes.size), description = null,
                         follow = if (seriesFilter == null && !feedUrl.startsWith("wf:")) ShowSourceRef("rss", feedUrl) else null,
                     )
                 }
