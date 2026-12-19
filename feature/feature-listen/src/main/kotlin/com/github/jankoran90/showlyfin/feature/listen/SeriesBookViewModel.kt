@@ -119,9 +119,15 @@ class SeriesBookViewModel @Inject constructor(
 
     /** „Od začátku": smaž pozice všech kapitol a hraj první. */
     fun playFromStart(chapters: List<SeriesBookChapter>) {
-        chapters.forEach { resumeStore.clear(it.key); videoResumeStore.clear(it.key) }
         val first = chapters.firstOrNull() ?: return
         val st = playerState.value
+        // Prohlídka 19. 12. (P2): hraje jiná kapitola této knihy → nejdřív vysunout (jako resetPosition), jinak by
+        // její tik / přepnutí zapsal smazanou pozici zpátky. Mazat až po vysunutí.
+        val playing = st.currentEpisodeId
+        if (st.isActive && playing != null && playing != first.key && chapters.any { it.key == playing }) {
+            connection.ejectIfLoaded(playing)
+        }
+        chapters.forEach { resumeStore.clear(it.key); videoResumeStore.clear(it.key) }
         // Načtená první kapitola: playFrom by jen navázal → přetoč přehrávač na začátek (Codex 2026-10-13).
         if (st.isActive && st.currentEpisodeId == first.key) connection.seekToChapter(0.0)
         playFrom(chapters, 0)

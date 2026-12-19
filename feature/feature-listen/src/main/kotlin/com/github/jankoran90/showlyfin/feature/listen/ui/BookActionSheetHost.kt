@@ -22,6 +22,8 @@ fun BookActionSheetHost(
     onEditBook: (String, String, String?) -> Unit,
     onDismiss: () -> Unit,
     leadingActions: List<ListenEpisodeAction> = emptyList(),
+    /** False = karta ukazuje průběh jiného účtu (Matyho čip) → bez Ukončit poslech / Poslechnuté (šly by dospělému). */
+    progressActions: Boolean = true,
 ) {
     val otherAdults by viewModel.otherAdultProfiles.collectAsStateWithLifecycle()
     val kidsLibraryIds by viewModel.kidsLibraryIds.collectAsStateWithLifecycle()
@@ -36,8 +38,8 @@ fun BookActionSheetHost(
         onDeleteDownload = { viewModel.deleteBookDownload(book) },
         onRedownload = if (state.isOffline) null else ({ viewModel.redownloadBook(book) }),
         onEdit = { onEditBook(book.id, book.title, book.author) },
-        onResetProgress = { viewModel.resetBookProgress(book) },
-        onMarkFinished = { viewModel.markBookFinished(book) },
+        onResetProgress = if (progressActions) ({ viewModel.resetBookProgress(book) }) else null,
+        onMarkFinished = if (progressActions) ({ viewModel.markBookFinished(book) }) else null,
         onDismiss = onDismiss,
         leadingActions = leadingActions,
         shareActions = if (isKidsBook) emptyList() else otherAdults.map { target ->

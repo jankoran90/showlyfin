@@ -86,6 +86,8 @@ class ForumAutoSave @Inject constructor(
      */
     private fun mirror(rid: String, now: Boolean = false) {
         if (prefs.getString(STATE + rid, null) != SAVED || rid in running) return
+        // Prohlídka 19. 12. (P2): dítě nezrcadlí svou pozici do knihovní knihy dospělého (jako flush neukládá).
+        if (profiles.activeProfile.value?.isAdmin == false) return
         // Odchod z nahrávky (now) zruší čekající zápis z pauzy a zapíše hned: značka z posledního tiku je čerstvá
         // a opožděný zápis by mohl přepsat novější pozici knihovní knihy, která mezitím začala hrát (revize P2).
         mirrorJobs[rid]?.let { if (!now && it.isActive) return else it.cancel() }
@@ -126,10 +128,12 @@ class ForumAutoSave @Inject constructor(
         if (prefs.getString(STATE + rid, null) == SAVED || rid in running) return
         if (prefs.getInt(ATTEMPTS + rid, 0) >= MAX_ATTEMPTS) return
         if (profiles.activeProfile.value?.isAdmin == false) return
+        // Prohlídka 19. 12. (P1): profil, který poslouchal — ne ten, který je aktivní po načtení knihoven a feedu.
+        val profileUuid = profiles.activeProfile.value?.profileUuid
         running += rid
         scope.launch {
             try {
-                save(rid)
+                save(rid, profileUuid)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -140,7 +144,7 @@ class ForumAutoSave @Inject constructor(
         }
     }
 
-    private suspend fun save(rid: String) {
+    private suspend fun save(rid: String, profileUuid: String?) {
         // Tester ZD3 (P1): první knihovna byla „děti“ → horor u dětí. Dětské knihovny (whitelist dětských profilů) nikdy.
         val kidsLibs = runCatching {
             profiles.getAll().filterNot { it.isAdmin }
@@ -152,12 +156,24 @@ class ForumAutoSave @Inject constructor(
         if (lib == null) { Timber.w("[ZD3] %s: žádná knihovna", rid); return }
         val feed = runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()
         val name = feed?.title?.substringBefore(" — připravuji")?.takeIf { it.isNotBlank() } ?: "Nahrávka z fóra"
-        if (!forum.addToLibrary(rid, lib.id, profiles.activeProfile.value?.profileUuid)) {
-            Timber.w("[ZD3] %s: server odmítl nebo není signál", rid); return
+        // Prohlídka 19. 12. (P2): proces mohl zemřít během čekání na minulé uložení → nejdřív se zeptat serveru,
+        // ať se nahrávka nepřidá podruhé (hotovo = jen zapamatovat; běží = jen počkat).
+        val before = forum.status(rid, start = false)
+        val savedItem = before?.libraryItemId
+        if (before?.libraryState == "hotovo" && savedItem != null) {
+            prefs.edit().putString(STATE + rid, SAVED).putString(ITEM + rid, savedItem).apply()
+            return
         }
-        // Pokus se počítá, až ho server přijme (bez signálu se jen zkusí znovu při dalším poslechu).
-        prefs.edit().putInt(ATTEMPTS + rid, prefs.getInt(ATTEMPTS + rid, 0) + 1).apply()
-        toast("Přidávám „$name“ do knihovny ${lib.name}")
+        val beforeState = before?.libraryState
+        val alreadyRunning = beforeState != null && beforeState != "chyba"
+        if (!alreadyRunning) {
+            if (!forum.addToLibrary(rid, lib.id, profileUuid)) {
+                Timber.w("[ZD3] %s: server odmítl nebo není signál", rid); return
+            }
+            // Pokus se počítá, až ho server přijme (bez signálu se jen zkusí znovu při dalším poslechu).
+            prefs.edit().putInt(ATTEMPTS + rid, prefs.getInt(ATTEMPTS + rid, 0) + 1).apply()
+            toast("Přidávám „$name“ do knihovny ${lib.name}")
+        }
         var itemId: String? = null
         var done = false
         for (i in 0 until POLL_ROUNDS) {
@@ -173,7 +189,10 @@ class ForumAutoSave @Inject constructor(
         prefs.edit().putString(STATE + rid, SAVED).apply()
         itemId?.let { prefs.edit().putString(ITEM + rid, it).apply() }
         feed?.episodes?.map { durationSec(it.duration) }?.let { rememberDurations(rid, it) }
-        if (itemId != null) takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
+        // Pozice jde pod aktivním ABS účtem → jen když je pořád aktivní profil, který poslouchal.
+        if (itemId != null && profiles.activeProfile.value?.profileUuid == profileUuid) {
+            takeOverPosition(rid, itemId, feed?.episodes?.map { durationSec(it.duration) }.orEmpty())
+        }
         val download = itemId != null && ForumAutoSavePrefs.downloadAfter(context)
         if (download) downloads.download(itemId!!, name, author = null, coverUrl = feed?.image, libraryId = lib.id)
         toast(

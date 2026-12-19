@@ -368,7 +368,8 @@ private fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit,
 private fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, onDetail: (() -> Unit)?, onSaveToLibrary: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
+        // Prohlídka 19. 12. (P2, pravidlo usera 18. 12.): ťuk nepouští — otevře podrobnosti verze, jinak nabídku.
+        Modifier.fillMaxWidth().clickable { onDetail?.invoke() ?: run { menu = true } }.padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

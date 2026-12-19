@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -189,16 +190,30 @@ fun SerieScreen(
 @Composable
 private fun SerieMenu(s: Serie, onEdit: () -> Unit, onReset: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    // Prohlídka 19. 12. (P2): smazání / zahození úprav jedním ťukem bez potvrzení — jako u kolekcí se zeptat.
+    var confirm by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Volby série") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text("Upravit sérii") }, onClick = { open = false; onEdit() })
             when {
-                s.userSerie -> DropdownMenuItem(text = { Text("Smazat sérii") }, onClick = { open = false; onReset() })
-                s.upraveno -> DropdownMenuItem(text = { Text("Vrátit podle databáze") }, onClick = { open = false; onReset() })
+                s.userSerie -> DropdownMenuItem(text = { Text("Smazat sérii") }, onClick = { open = false; confirm = true })
+                s.upraveno -> DropdownMenuItem(text = { Text("Vrátit podle databáze") }, onClick = { open = false; confirm = true })
             }
         }
     }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(if (s.userSerie) "Smazat sérii?" else "Vrátit podle databáze?") },
+        text = {
+            Text(
+                if (s.userSerie) "Knihy zůstanou v knihovně, zmizí jen tahle série a její pořadí."
+                else "Tvoje úpravy série (pořadí, přidané a vyřazené díly) se zahodí.",
+            )
+        },
+        confirmButton = { TextButton(onClick = { confirm = false; onReset() }) { Text(if (s.userSerie) "Smazat" else "Vrátit") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Zrušit") } },
+    )
 }
 
 internal fun dilu(n: Int) = when {

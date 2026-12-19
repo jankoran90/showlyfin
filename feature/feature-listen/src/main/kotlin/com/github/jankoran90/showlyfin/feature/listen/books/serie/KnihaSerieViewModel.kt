@@ -56,6 +56,8 @@ class KnihaSerieViewModel @Inject constructor(
         if (loadedFor == key) return
         loadedFor = key
         query = Triple(title, author, hint)
+        // Jiná kniha → série předchozí se neukazuje ani při výpadku (prohlídka 19. 12.).
+        _state.update { it.copy(serie = null, n = null) }
         fetch(title, author, hint)
     }
 
@@ -107,15 +109,14 @@ class KnihaSerieViewModel @Inject constructor(
     fun addToSerie(target: Serie, position: Int, title: String, author: String?) {
         viewModelScope.launch {
             val old = _state.value.serie?.takeIf { it.id != target.id }
+            val oldN = _state.value.n
             val full = repo.detail(target.id) ?: return@launch say("Sérii se nepodařilo načíst")
             val rest = full.dily.filterNot { dilMatches(it, full.nazev, title, author) }
             val at = (position - 1).coerceIn(0, rest.size)
             val dily = rest.take(at) + SerieDil(0, title, author) + rest.drop(at)
             val saved = repo.saveEdit(full.id, null, dily) ?: return@launch say("Sérii se nepodařilo uložit")
             // Přesun: z původní série až po úspěšném zařazení (revize P2: výpadek nesmí knihu vyřadit ze všech).
-            val leftOld = old == null || repo.detail(old.id)?.let { src ->
-                repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) })
-            } != null
+            val leftOld = old == null || leaveSerie(old.id, title, author, oldN)
             _state.update { it.copy(serie = saved, n = at + 1) }
             say("Zařazeno do „${saved.nazev}“ jako ${at + 1}. díl" + if (leftOld) "" else ", z „${old?.nazev}“ se vyřadit nepodařilo")
         }
@@ -124,12 +125,13 @@ class KnihaSerieViewModel @Inject constructor(
     fun newSerie(nazev: String, title: String, author: String?) {
         viewModelScope.launch {
             val old = _state.value.serie
+            val oldN = _state.value.n
             val s = repo.create(nazev.trim(), author, listOf(SerieDil(1, title, author)))
                 ?: return@launch say("Sérii se nepodařilo založit")
-            // Tester P1: přesun do nově založené série = vyřadit i z původní.
-            old?.let { o -> repo.detail(o.id)?.let { src -> repo.saveEdit(src.id, null, src.dily.filterNot { dilMatches(it, src.nazev, title, author) }) } }
+            // Tester P1: přesun do nově založené série = vyřadit i z původní (prohlídka 19. 12.: neúspěch nahlásit).
+            val leftOld = old == null || leaveSerie(old.id, title, author, oldN)
             _state.update { it.copy(serie = s, n = 1) }
-            say("Série „${s.nazev}“ založena")
+            say("Série „${s.nazev}“ založena" + if (leftOld) "" else ", z „${old?.nazev}“ se vyřadit nepodařilo")
         }
     }
 
@@ -138,11 +140,31 @@ class KnihaSerieViewModel @Inject constructor(
         val s = _state.value.serie ?: return
         viewModelScope.launch {
             val full = repo.detail(s.id) ?: return@launch say("Sérii se nepodařilo načíst")
-            val saved = repo.saveEdit(full.id, null, full.dily.filterNot { dilMatches(it, full.nazev, title, author) })
-                ?: return@launch say("Sérii se nepodařilo uložit")
+            val dily = withoutBook(full, title, author, _state.value.n)
+                ?: return@launch say("Knihu jsem v sérii „${full.nazev}“ nenašel, nic se nezměnilo")
+            val saved = repo.saveEdit(full.id, null, dily) ?: return@launch say("Sérii se nepodařilo uložit")
             _state.update { it.copy(serie = null, n = null) }
             say("Vyřazeno ze série „${saved.nazev}“")
         }
+    }
+
+    /**
+     * Díly série bez knihy: podle názvu; když název nesedí (server knihu přiřadil přes název série z knihovny),
+     * podle pořadí [n], které vrátil server. null = knihu v sérii nenajde — dřív se uložil nezměněný seznam
+     * a hlásil se úspěch (prohlídka 19. 12.).
+     */
+    private fun withoutBook(src: Serie, title: String, author: String?, n: Int?): List<SerieDil>? {
+        val byName = src.dily.filterNot { dilMatches(it, src.nazev, title, author) }
+        if (byName.size < src.dily.size) return byName
+        val idx = n?.minus(1)?.takeIf { it in src.dily.indices } ?: return null
+        return src.dily.filterIndexed { i, _ -> i != idx }
+    }
+
+    /** Vyřadí knihu ze série [serieId]; true = vyřazena (nebo tam už není), false = výpadek. */
+    private suspend fun leaveSerie(serieId: String, title: String, author: String?, n: Int?): Boolean {
+        val src = repo.detail(serieId) ?: return false
+        val dily = withoutBook(src, title, author, n) ?: return true
+        return repo.saveEdit(src.id, null, dily) != null
     }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }

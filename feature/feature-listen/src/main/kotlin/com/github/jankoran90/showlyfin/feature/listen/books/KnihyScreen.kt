@@ -237,7 +237,8 @@ fun KnihyScreen(
                 // User 18. 12. 20:02: ťuk otevře kartu knihy i s čipem Maty; Pustit pro Matyho je v ⋮.
                 onOpenBook = if (maty) onOpenKidBook else onOpenBook,
                 onBookActions = { actionBook = it },
-                onEndListening = { viewModel.resetBookProgress(it) },
+                // Prohlídka 19. 12. (P1): s čipem Maty karty ukazují Matyho průběh, ale reset by šel účtu dospělého.
+                onEndListening = if (maty) null else ({ viewModel.resetBookProgress(it) }),
                 onOpenSeries = { openSeries = it },
                 onOpenWork = onOpenWork,
                 onWorkActions = { actionWork = it },
@@ -287,6 +288,7 @@ fun KnihyScreen(
     actionBook?.let { book ->
         BookActionSheetHost(
             book, state, viewModel, onEditBook, onDismiss = { actionBook = null },
+            progressActions = !maty,
             leadingActions = if (!maty) emptyList() else listOf(
                 ListenEpisodeAction(Icons.Rounded.ChildCare, "Pustit pro Matyho") {
                     actionBook = null; playForMaty(book.id)
@@ -340,7 +342,7 @@ private fun KnihyItems(
     playingId: String?,
     onOpenBook: (String) -> Unit,
     onBookActions: (Audiobook) -> Unit,
-    onEndListening: (Audiobook) -> Unit,
+    onEndListening: ((Audiobook) -> Unit)?,
     onOpenSeries: (BookShelfItem.SeriesGroup) -> Unit,
     onOpenWork: (SourceSearchResult) -> Unit,
     onWorkActions: (KnihyItem.Work) -> Unit,
@@ -406,7 +408,7 @@ private fun KnihyItems(
                         downloaded = s.book.id in state.downloadedBookIds,
                         isPlaying = s.book.id == playingId,
                         onLongClick = { onBookActions(s.book) },
-                        onEndListening = { onEndListening(s.book) },
+                        onEndListening = onEndListening?.let { f -> { f(s.book) } },
                         badge = if (showDruh) ({ DruhBadge(s.book.druh()) }) else null,
                     )
                     is BookShelfItem.SeriesGroup -> SeriesCard(group = s, onClick = { onOpenSeries(s) })

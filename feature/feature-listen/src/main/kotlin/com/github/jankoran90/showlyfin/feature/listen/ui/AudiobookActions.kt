@@ -35,8 +35,8 @@ fun AudiobookActionSheet(
     onDownload: () -> Unit,
     /** null = „Upravit" se nenabídne (dětský profil, audit 2026-10-12). */
     onEdit: (() -> Unit)?,
-    onResetProgress: () -> Unit,
-    onMarkFinished: () -> Unit,
+    onResetProgress: (() -> Unit)?,
+    onMarkFinished: (() -> Unit)?,
     onDismiss: () -> Unit,
     /** PROFIL (2026-08-16) — „Sdílet s…"/„Přestat sdílet" akce, jedna na ostatní dospělý profil. */
     shareActions: List<ListenEpisodeAction> = emptyList(),
@@ -69,14 +69,14 @@ fun AudiobookActionSheet(
                 )
             } else null,
             onEdit?.let { ListenEpisodeAction(Icons.Rounded.Edit, "Upravit", onClick = it) },
-            if (inProgress) {
+            if (inProgress && onResetProgress != null) {
                 ListenEpisodeAction(
                     Icons.Rounded.Close, "Ukončit poslech",
                     confirmMessage = "Smaže se uložená pozice poslechu a kniha zmizí z Domů z „Pokračovat“.",
                     onClick = onResetProgress,
                 )
             } else null,
-            if (inProgress) {
+            if (inProgress && onMarkFinished != null) {
                 ListenEpisodeAction(
                     Icons.Rounded.CheckCircle, "Označit jako poslechnuté",
                     confirmMessage = "Kniha se označí jako dočtená a zmizí z Domů z „Pokračovat“.",

@@ -224,7 +224,14 @@ object AudiotekaPrefs {
     /** Velikost nedovezených stažených archivů v bajtech. */
     fun pendingImportBytes(ctx: Context): Long = importDir(ctx).walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
-    fun clearImportFiles(ctx: Context) { importDir(ctx).listFiles()?.forEach { it.deleteRecursively() } }
+    /** Podsložka právě stahovaného / čekajícího / nahrávaného dovozu ([AudiotekaImporter]) — mazání ji vynechá. */
+    @Volatile var activeImportDir: java.io.File? = null
+
+    /** Prohlídka 19. 12. (P2): smazání v Nastavení nesmí vzít soubor rozběhnutému dovozu. */
+    fun clearImportFiles(ctx: Context) {
+        val active = activeImportDir
+        importDir(ctx).listFiles()?.forEach { if (it != active) it.deleteRecursively() }
+    }
 
     /** Odhlášení z Audioteky ve Slovu: smaže cookies a úložiště jen jejich webu (ostatní přihlášení ve WebView zůstanou). */
     fun logout(ctx: Context) {

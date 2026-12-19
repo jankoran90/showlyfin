@@ -91,6 +91,20 @@ class AudiotekaImporter @Inject constructor(
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
+
+    init {
+        // Rozběhnutý dovoz si drží svou podsložku (mazání čekajících souborů v Nastavení ji vynechá).
+        scope.launch {
+            state.collect { s ->
+                when (s) {
+                    is State.Ready -> AudiotekaPrefs.activeImportDir = s.file.parentFile
+                    is State.Importing -> AudiotekaPrefs.activeImportDir = s.ready.file.parentFile
+                    is State.Downloading -> Unit   // nastaveno při startu stahování
+                    else -> AudiotekaPrefs.activeImportDir = null
+                }
+            }
+        }
+    }
     /** Číslo aktuálního stahování: zrušená úloha, která doběhne později, už stav ani soubory nového nepřepíše. */
     private val generation = AtomicInteger(0)
 
@@ -123,6 +137,7 @@ class AudiotekaImporter @Inject constructor(
         val gen = generation.incrementAndGet()
         // Každé stahování ve vlastní podsložce: zrušené a nové se stejným jménem souboru si nesmažou data.
         val target = File(AudiotekaPrefs.importDir(context), "d$gen-${System.currentTimeMillis()}").apply { mkdirs() }.let { File(it, name) }
+        AudiotekaPrefs.activeImportDir = target.parentFile
         val startedAt = System.currentTimeMillis()
         _state.value = State.Downloading(name, null, 0, startedAt)
         // Služba na popředí: přepnutí do jiné appky jinak stahování utne („Software caused connection abort").

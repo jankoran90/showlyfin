@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /** Userovy kolekce (user 2026-12-18 15:06 „kolekce čistě user“): seznam, založit, přejmenovat, smazat, odebrat knihu. */
@@ -46,11 +48,28 @@ class KolekceViewModel @Inject constructor(
         viewModelScope.launch { if (repo.setMember(k.id, kniha, false) == null) _message.value = "Nepodařilo se odebrat" }
     }
 
+    /** Pořadí odeslané, ale ještě nepotvrzené obnovou ze serveru — další přesun staví na něm (prohlídka 19. 12.). */
+    private val localOrder = mutableMapOf<Any, List<KolekceKniha>>()
+    private val writeLock = Mutex()
+
+    /**
+     * Prohlídka 19. 12. (P1): rychlé přesuny dřív posílaly souběžně celé seznamy z neaktualizovaného [k] — starší
+     * mohl doběhnout poslední a přesun se ztratil. Teď: knihu najde podle identity v posledním odeslaném pořadí
+     * a zápisy jdou jeden po druhém.
+     */
     fun move(k: Kolekce, index: Int, by: Int) {
-        val to = index + by
-        if (to !in k.knihy.indices) return
-        val knihy = k.knihy.toMutableList().apply { add(to, removeAt(index)) }
-        viewModelScope.launch { if (repo.saveKolekce(k.id, null, knihy) == null) _message.value = "Pořadí se nepodařilo uložit" }
+        val kniha = k.knihy.getOrNull(index) ?: return
+        val base = localOrder[k.id] ?: k.knihy
+        val from = base.indexOf(kniha).takeIf { it >= 0 } ?: return
+        val to = from + by
+        if (to !in base.indices) return
+        val knihy = base.toMutableList().apply { add(to, removeAt(from)) }
+        localOrder[k.id] = knihy
+        viewModelScope.launch {
+            val ok = writeLock.withLock { repo.saveKolekce(k.id, null, knihy) != null }
+            if (!ok) _message.value = "Pořadí se nepodařilo uložit"
+            if (!ok || localOrder[k.id] === knihy) localOrder.remove(k.id)
+        }
     }
 
     fun consumeMessage() { _message.value = null }
