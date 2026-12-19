@@ -87,9 +87,11 @@ class AbsRepository @Inject constructor(
      */
     private suspend fun allLibraryItems(libraryId: String, query: String): List<AbsLibraryItem> {
         val out = ArrayList<AbsLibraryItem>()
+        // Server i token jednou: přepnutí profilu uprostřed nesmí smíchat stránky dvou účtů (revize ověření).
+        val base = api("/api/libraries/$libraryId/items")
+        val auth = bearer()
         for (page in 0 until MAX_ITEM_PAGES) {
-            val url = api("/api/libraries/$libraryId/items") + "?limit=$ITEM_PAGE&page=$page&$query"
-            val resp = service.getLibraryItems(url, bearer())
+            val resp = service.getLibraryItems("$base?limit=$ITEM_PAGE&page=$page&$query", auth)
             out += resp.results
             if (resp.results.size < ITEM_PAGE || out.size >= resp.total) break
         }

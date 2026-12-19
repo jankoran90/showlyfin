@@ -166,7 +166,11 @@ class AudiobookDownloadManager @Inject constructor(
             runCatching { doDownload(itemId, title, author, coverUrl, libraryId, seriesName) }
                 .onSuccess { dl ->
                     // Smazáno/zrušeno těsně před koncem → nevzkřísit záznam ke smazané složce (prohlídka 19. 12.).
-                    if (jobs[itemId] !== me) return@onSuccess
+                    if (jobs[itemId] !== me) {
+                        // Soubory dopsané po smazání uklidit, jen když nestahuje nová úloha téhož titulu (revize ověření).
+                        if (jobs[itemId] == null) itemDir(itemId).deleteRecursively()
+                        return@onSuccess
+                    }
                     index[itemId] = dl
                     persistIndex()
                     setState(itemId, DownloadState(DownloadStatus.DOWNLOADED))

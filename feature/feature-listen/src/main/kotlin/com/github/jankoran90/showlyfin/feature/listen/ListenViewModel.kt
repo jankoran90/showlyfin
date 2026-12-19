@@ -665,11 +665,13 @@ class ListenViewModel @Inject constructor(
     fun reloadBooksQuietly() {
         val libId = _uiState.value.selectedLibraryId ?: return
         if (_uiState.value.isOffline || _uiState.value.isLoading) return
+        val owner = loadOwner()
         viewModelScope.launch {
             runCatching { repo.getAudiobooks(libId) }
                 .onSuccess { books ->
                     val visible = filterVisibleBooks(books)
-                    // Knihovna se mohla přepnout během načítání/filtru → zapsat jen pod tutéž knihovnu (revize P2).
+                    // Knihovna nebo profil se mohly přepnout během načítání/filtru → zapsat jen pod tutéž (revize P2).
+                    if (loadOwner() != owner) return@onSuccess
                     _uiState.update { if (it.selectedLibraryId == libId) it.copy(books = visible) else it }
                 }
                 .onFailure { Timber.w(it, "[Listen] tiché načtení knih selhalo") }
@@ -734,8 +736,9 @@ class ListenViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         runCatching { repo.getAudiobooks(libraryId) }
             .onSuccess { books ->
-                if (loadOwner() != owner) return@onSuccess
                 val visible = filterVisibleBooks(books)
+                // Až po (suspend) filtru — profil se mohl přepnout i během něj (revize ověření).
+                if (loadOwner() != owner) return@onSuccess
                 retries = 0
                 if (_uiState.value.selectedLibraryId == libraryId) loadedFor = activeProfile.value?.profileUuid to libraryId
                 // Knihy přepnou knihovnu hned po startu → starší načtení nesmí přepsat novější (revize P2).

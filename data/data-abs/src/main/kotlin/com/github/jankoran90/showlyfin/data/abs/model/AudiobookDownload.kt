@@ -73,9 +73,9 @@ data class LocalProgressSlot(
     val syncedFinished: Boolean?,
 )
 
-/** Identita ABS účtu `jméno|server`; null = nepřihlášeno (prázdné jméno nebo server). */
+/** Identita ABS účtu `jméno|server` (bez ohledu na velikost písmen); null = nepřihlášeno (prázdné jméno nebo server). */
 fun accountKeyOf(user: String?, server: String?): String? =
-    if (user.isNullOrBlank() || server.isNullOrBlank()) null else "$user|${server.trimEnd('/')}"
+    if (user.isNullOrBlank() || server.isNullOrBlank()) null else "${user.lowercase()}|${server.trimEnd('/').lowercase()}"
 
 /** Účet, kterému patří aktivní slot pozice (null = bez vlastníka: prázdný, nebo starý záznam před 2026-11-19). */
 val AudiobookDownload.slotOwner: String? get() = accountKeyOf(localUser, localServer)
@@ -83,7 +83,8 @@ val AudiobookDownload.slotOwner: String? get() = accountKeyOf(localUser, localSe
 /**
  * Přepne aktivní slot pozice na účet [user]/[server]: slot jiného účtu odloží do [AudiobookDownload.parkedProgress],
  * odložený slot cílového účtu vrátí (jinak prázdný slot bez vlastníka — zapíše ho až první poslech).
- * Starý slot bez vlastníka zůstává vidět všem, dokud cílový účet nemá vlastní odložený.
+ * Slot bez vlastníka (starý záznam, poslech bez přihlášení) zůstává vidět všem, dokud cílový účet nemá vlastní
+ * odložený — pak se zahodí (nejde ho odeslat nikomu).
  */
 fun AudiobookDownload.forAccount(user: String?, server: String?): AudiobookDownload {
     val target = accountKeyOf(user, server)

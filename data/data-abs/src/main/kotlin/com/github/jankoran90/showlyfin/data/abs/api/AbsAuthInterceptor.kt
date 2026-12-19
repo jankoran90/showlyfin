@@ -35,8 +35,12 @@ internal class AbsAuthInterceptor(
 
         val base = prefs.baseUrl.takeIf { it.isNotBlank() } ?: return response
         val user = prefs.username.takeIf { it.isNotBlank() } ?: return response
-        if (prefs.accountKey() != account) {
-            Timber.w("[AbsAuth] 401 po přepnutí účtu → bez reloginu")
+        // Token požadavku už není token přihlášeného účtu → požadavek sestavil jiný (předchozí) účet, nebo token
+        // mezitím obnovil souběžný požadavek. Relogin by ho zopakoval pod cizím účtem → nechat 401 (revize ověření);
+        // periodické zápisy pozice se zopakují samy.
+        val sentToken = original.header("Authorization")?.removePrefix("Bearer ")
+        if (prefs.accountKey() != account || (sentToken != null && sentToken != prefs.token)) {
+            Timber.w("[AbsAuth] 401 s tokenem jiného účtu nebo po přepnutí → bez reloginu")
             return response
         }
         val pass = prefs.password.takeIf { it.isNotBlank() } ?: run {

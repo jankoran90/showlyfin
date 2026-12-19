@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.data.abs.download
 import com.github.jankoran90.showlyfin.data.abs.AbsPreferences
 import com.github.jankoran90.showlyfin.data.abs.AbsRepository
 import com.github.jankoran90.showlyfin.data.abs.model.AudiobookDownload
+import com.github.jankoran90.showlyfin.data.abs.model.accountKeyOf
 import com.github.jankoran90.showlyfin.data.abs.model.forAccount
 import com.github.jankoran90.showlyfin.data.abs.model.slotOwner
 import kotlinx.coroutines.CancellationException
@@ -32,15 +33,24 @@ internal class OfflineBookProgress(
      * Prohlídka 19. 12. (P0): slot přihlášeného účtu dopředu, ostatní odložit. Volá se při přepnutí účtu
      * a před každým čtením/zápisem pozice. Bez změny nic nezapíše.
      */
+    @Synchronized
     fun activateCurrentAccount() {
+        // Synchronized + účet čtený až uvnitř: starší souběžná aktivace nesmí po novější vrátit slot předchozího
+        // účtu (revize ověření P1). Stejný účet jako naposled → index už je jeho (zápisy jdou přes forAccount).
         val user = absPrefs.username
         val server = absPrefs.baseUrl
+        val key = accountKeyOf(user, server) ?: NO_ACCOUNT
+        if (key == activatedFor) return
         var changed = false
         for (id in index.keys) {
             index.computeIfPresent(id) { _, dl -> dl.forAccount(user, server).also { if (it !== dl) changed = true } }
         }
+        activatedFor = key
         if (changed) onChanged()
     }
+
+    /** Účet, pro který je index naposled aktivovaný (null = ještě nikdy, po startu). */
+    @Volatile private var activatedFor: String? = null
 
     /**
      * User (2026-08-16 17:38/17:56, „offline nezaznamenává změny") — periodický + na-dohrání zápis
@@ -72,8 +82,8 @@ internal class OfflineBookProgress(
 
     /** Záznam patří aktuálnímu ABS účtu (jméno + server) — jen takový se odesílá / přebírá. */
     private fun AudiobookDownload.ownedByCurrentAccount(): Boolean {
-        val user = absPrefs.username.takeIf { it.isNotBlank() } ?: return false
-        return localUser == user && localServer == absPrefs.baseUrl
+        val account = absPrefs.accountKey() ?: return false
+        return slotOwner == account
     }
 
     /** Lokální (offline) pozice knihy, která ještě není na serveru — přehrávač pak nevěří pozici ze serveru. */
@@ -201,6 +211,7 @@ internal class OfflineBookProgress(
     }
 
     private companion object {
+        const val NO_ACCOUNT = "-" // klíč účtu vždy obsahuje „|“, nekoliduje
         const val PUSH_DURING_PLAY_INTERVAL_MS = 2 * 60_000L
         const val SAME_POSITION_TOLERANCE_SEC = 3.0
     }

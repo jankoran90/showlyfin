@@ -106,7 +106,11 @@ class EpisodeDownloadManager @Inject constructor(
             runCatching { doDownload(episode, podcastTitle, coverUrl) }
                 .onSuccess { dl ->
                     // Smazáno/zrušeno těsně před koncem → nevzkřísit záznam (prohlídka 19. 12.).
-                    if (jobs[id] !== me) return@onSuccess
+                    if (jobs[id] !== me) {
+                        // Soubor přejmenovaný po smazání uklidit, jen když nestahuje nová úloha (revize ověření).
+                        if (jobs[id] == null) outFile(id).delete()
+                        return@onSuccess
+                    }
                     index[id] = dl
                     persistIndex()
                     setState(id, DownloadState(DownloadStatus.DOWNLOADED))
