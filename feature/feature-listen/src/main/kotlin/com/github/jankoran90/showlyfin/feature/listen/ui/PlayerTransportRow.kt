@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import com.github.jankoran90.showlyfin.feature.listen.bookmarks.formatBookmarkTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -44,6 +46,7 @@ internal fun PlayerTransportRow(
     chapters: List<Chapter>,
     queue: List<QueuedEpisode>,
     viewModel: AudiobookPlayerViewModel,
+    canBookmark: Boolean = true,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
@@ -127,9 +130,30 @@ internal fun PlayerTransportRow(
             )
         }
 
-        if (state.showSleepButton) {
+        val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
+        // User 19. 12.: místo měsíčku Záložka (Nastavení › Záložky); běžící časovač se ukáže dál, ať jde vypnout.
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        if (canBookmark && viewModel.playerPrefs.transportBookmark && !sleepActive) {
+            IconButton(
+                onClick = {
+                    val b = viewModel.addBookmark()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (b != null) "Záložka uložena v ${formatBookmarkTime(b.posMs)}" else "Tady záložku uložit nejde",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.BookmarkAdd,
+                    contentDescription = "Záložka",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        } else if (state.showSleepButton || sleepActive) {
             Box {
-                val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
                 IconButton(onClick = { sleepMenu = true }, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

@@ -45,6 +45,7 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
     var beep by remember { mutableStateOf(lp.bookmarkBeep) }
     var marks by remember { mutableStateOf(lp.bookmarkMarks) }
     var chipB by remember { mutableStateOf(lp.chipBookmark) }
+    var transportB by remember { mutableStateOf(lp.transportBookmark) }
     var chipV by remember { mutableStateOf(lp.chipBoost) }
     var chipS by remember { mutableStateOf(lp.chipSilence) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -64,6 +65,11 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
             title = "Hned se zeptat na poznámku",
             subtitle = "Po ťuknutí na Záložka v přehrávači. Vypnuto = jen potvrzení s tlačítkem Poznámka",
             checked = askNote, onCheckedChange = { lp.bookmarkAskNote = it; askNote = it },
+        )
+        SettingSwitchRow(
+            title = "Záložka místo časovače spánku",
+            subtitle = "Vpravo v řadě ovládání přehrávače. Vypnuto = měsíček s časovačem; běžící časovač se ukáže vždy",
+            checked = transportB, onCheckedChange = { lp.transportBookmark = it; transportB = it },
         )
         SettingSwitchRow(
             title = "Tlačítko Záložka pod přehrávačem",

@@ -334,7 +334,7 @@ fun AudiobookPlayerScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            PlayerTransportRow(state, chapters, queue, viewModel)
+            PlayerTransportRow(state, chapters, queue, viewModel, canBookmark = !audioOnly)
 
             // AMPHORA F4 / PR1: Zesílit hlas · tento pořad, Ticho pryč, nabídka po spánku.
             PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly)
