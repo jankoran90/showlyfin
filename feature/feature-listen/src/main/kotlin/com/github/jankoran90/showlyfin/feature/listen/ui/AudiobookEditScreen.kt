@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +67,11 @@ fun AudiobookEditScreen(
     viewModel: AudiobookEditViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(itemId) { viewModel.init(itemId, initialTitle, initialAuthor) }
+    // Revize 2026-12-19: init jen při novém otevření — otočení / obnova obrazovky nesmí smazat rozepsané údaje.
+    var opened by androidx.compose.runtime.saveable.rememberSaveable(itemId) { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(itemId) {
+        if (!opened) { opened = true; viewModel.init(itemId, initialTitle, initialAuthor) }
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() }
