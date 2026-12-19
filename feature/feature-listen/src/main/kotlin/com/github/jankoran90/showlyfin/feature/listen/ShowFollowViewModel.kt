@@ -52,6 +52,8 @@ class ShowFollowViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
+    fun myProfileUuid(): String? = profiles.activeProfile.value?.profileUuid
+
     fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin == true
 
     fun sourceOf(list: List<PodcastSource>, type: String, ref: String): PodcastSource? =
@@ -61,7 +63,16 @@ class ShowFollowViewModel @Inject constructor(
         if (!canFollow() || _busy.value) return
         viewModelScope.launch {
             _busy.value = true
-            val ok = sourcesRepo.add(type, ref, title, thumbnail, profiles.activeProfile.value?.profileUuid)
+            // Revize prohlídky P2: pořad, který na serveru už je pod jiným dospělým (dřív sdílený, pak odebraný),
+            // server znovu nepřidá — vrátí se sdílením MNĚ, jinak by „Sledovat“ hlásilo úspěch a nic se nestalo.
+            val me = profiles.activeProfile.value
+            val existing = sourcesRepo.sources.value.firstOrNull { it.type == type && it.ref == ref }
+            val ok = if (existing != null && me != null && !existing.addedBy.isNullOrBlank() && existing.addedBy != me.profileUuid) {
+                runCatching {
+                    profiles.updateConfig(me.id) { cfg -> cfg.copy(sharedSourceKeys = cfg.sharedSourceKeys + existing.key) }
+                    true
+                }.getOrDefault(false)
+            } else sourcesRepo.add(type, ref, title, thumbnail, me?.profileUuid)
             _busy.value = false
             onDone(ok)
         }

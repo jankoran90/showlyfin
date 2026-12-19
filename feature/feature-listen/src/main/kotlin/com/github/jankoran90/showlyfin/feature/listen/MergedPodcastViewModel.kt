@@ -25,6 +25,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -84,6 +87,17 @@ class MergedPodcastViewModel @Inject constructor(
 
     private var loadedFor: String? = null
     private var loadedProfile: String? = null
+
+    init {
+        // Revize prohlídky (Codex P1): změna profilu nebo dětského schválení → otevřený sloučený pořad se načte znovu.
+        viewModelScope.launch {
+            profileRepository.activeProfileWithConfig
+                .map { (p, cfg) -> Triple(p?.profileUuid, p?.isAdmin, cfg.visibleForKidsSourceKeys) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { loadedFor?.let { g -> loadedProfile = STALE; load(g) } }
+        }
+    }
 
     /** WEFT (SHW-75/W2-FIX): členské zdroje skupiny → odvození REF pro `itemId` fronty (cover skok). */
     private var members: List<PodcastSource> = emptyList()
@@ -255,5 +269,6 @@ class MergedPodcastViewModel @Inject constructor(
 
     companion object {
         private const val EPISODES_PER_SOURCE = 30
+        private const val STALE = "\u0000stale"
     }
 }

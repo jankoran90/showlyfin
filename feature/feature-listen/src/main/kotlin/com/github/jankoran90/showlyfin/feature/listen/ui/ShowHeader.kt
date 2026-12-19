@@ -170,8 +170,11 @@ private fun FollowChip(ref: ShowSourceRef, title: String, cover: String?) {
             // Prohlídka P2: starý společný pořad (bez majitele) zmizí celé rodině — dialog to musí říct.
             text = {
                 Text(
-                    if (source.addedBy.isNullOrBlank()) "„$title“ je společný pořad celé rodiny — zmizí ze sledovaných všem."
-                    else "„$title“ zmizí ze sledovaných pořadů.",
+                    when {
+                        source.addedBy.isNullOrBlank() -> "„$title“ je společný pořad celé rodiny — zmizí ze sledovaných všem."
+                        source.addedBy == vm.myProfileUuid() -> "„$title“ zmizí ze sledovaných — i těm, komu jsi ho sdílel, a dětem."
+                        else -> "„$title“ zmizí z tvých sledovaných pořadů (sdílel ti ho jiný dospělý)."
+                    },
                 )
             },
             confirmButton = {
