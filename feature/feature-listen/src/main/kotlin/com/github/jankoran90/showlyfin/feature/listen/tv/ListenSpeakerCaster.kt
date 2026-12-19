@@ -53,7 +53,10 @@ class ListenSpeakerCaster @Inject constructor(
         val result = remote.play(base, cookie, payload)
         Timber.i("[SPEAKER] %s pos=%d err=%s avr=%s", title, positionMs, result.error, result.avrNote)
         if (result.error != null) return "Na repro se nepovedlo: ${result.error}"
-        if (live?.isPlaying == true) connection.pause()
+        // Prohlídka 2026-12-19: pozastavit jen když telefon pořád hraje TENTÝŽ díl — během čekání na síť mohl
+        // uživatel pustit jiný a ten se zastavit nesmí.
+        val now = connection.state.value
+        if (live != null && now.isPlaying && now.currentEpisodeId == resumeKey) connection.pause()
         val input = SpeakerPrefs.INPUTS.firstOrNull { it.first == sp.avrInput }?.second ?: sp.avrInput
         return when {
             !sp.avrEnabled -> "Hraje na repro: $title"

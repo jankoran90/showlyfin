@@ -106,10 +106,14 @@ class RssPodcastViewModel @Inject constructor(
 
     fun load(feedUrl: String) {
         if (loadedFor == feedUrl && _rawEpisodes.value.isNotEmpty()) return
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly předchozího pořadu neukazovat pod jiným (ani po selhání).
+        if (loadedFor != feedUrl) _rawEpisodes.value = emptyList()
         loadedFor = feedUrl
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            runCatching { repo.loadRss(feedUrl) }
+            val result = runCatching { repo.loadRss(feedUrl) }
+            if (loadedFor != feedUrl) return@launch // opožděná odpověď jiného pořadu
+            result
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.episodes
                     _state.update { it.copy(isLoading = false, title = feed.title, image = feed.image) }

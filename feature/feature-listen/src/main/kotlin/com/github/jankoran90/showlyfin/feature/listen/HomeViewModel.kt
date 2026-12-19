@@ -487,12 +487,22 @@ class HomeViewModel @Inject constructor(
         refreshRequests.tryEmit(Unit)
     }
 
+    /** Profil|ABS účet, jehož data `_items` drží (snímek se načte jen při změně). */
+    private var shownFor: String? = null
+
     private suspend fun doRefresh() {
         val myGeneration = refreshGeneration
         // User (2026-09-29, „zkrať dobu načítání") — cold start: hned poslední známý obsah, čerstvý doběhne.
         val profileUuid = profileRepository.activeProfile.value?.profileUuid
         val absUser = absPrefs.username + "@" + absPrefs.baseUrl.substringAfter("://").substringBefore('/')
-        if (_items.value.isEmpty()) _items.value = HomeSnapshotStore.load(prefs, profileUuid, absUser)
+        // Prohlídka 2026-12-19: snímek jen při prvním běhu pro tenhle profil (studený start / přepnutí profilu).
+        // Dřív při prázdném Domů — po ukončení poslední položky ji starý snímek vrátil; po přepnutí profilu
+        // zůstala data předchozího profilu, dokud nedoběhla síť.
+        val itemsKey = "$profileUuid|$absUser"
+        if (shownFor != itemsKey) {
+            _items.value = HomeSnapshotStore.load(prefs, profileUuid, absUser)
+            shownFor = itemsKey
+        }
         coroutineScope {
             _isLoading.value = true
             val booksDeferred = async {
@@ -517,10 +527,13 @@ class HomeViewModel @Inject constructor(
                     // adminovy osobní), protože appka jede na jednom sdíleném ABS admin účtu a profilové
                     // omezení je čistě appkové (client-side), ne serverové. Fix: filtr na obě větve.
                     filterVisibleBooks(fetched.filter { it.currentTimeSec >= com.github.jankoran90.showlyfin.feature.listen.ui.STARTED_MIN_SEC && !it.isFinished })
-                }.getOrDefault(emptyList())
+                }.getOrNull()
             }
             val episodesDeferred = async { runCatching { continueDirectEpisodes() }.getOrDefault(emptyList()) }
-            val networkBooks = booksDeferred.await()
+            // Výpadek ABS (P3): knihy z minula zůstanou a snímek se nepřepíše prázdnou knihovnou.
+            val fetchedBooks = booksDeferred.await()
+            val networkBooks = fetchedBooks
+                ?: _items.value.filterIsInstance<ContinueItem.Book>().map { it.book }
             // User (2026-08-16 17:38, „Domů je offline prázdné, nezaznamenává změny") — knihy STAŽENÉ
             // pro offline s lokálně uloženým rozposlechem (viz `AudiobookPlayerConnection`). Union s
             // network výsledkem, ne náhrada: síťová položka (server progres) má přednost, offline
@@ -539,7 +552,7 @@ class HomeViewModel @Inject constructor(
             // vlastní běh dopíše čerstvá data sám; tenhle by je jen přepsal starými.
             if (refreshGeneration == myGeneration) {
                 _items.value = result
-                HomeSnapshotStore.save(prefs, profileUuid, absUser, result)
+                if (fetchedBooks != null) HomeSnapshotStore.save(prefs, profileUuid, absUser, result)
             }
             _isLoading.value = false
         }

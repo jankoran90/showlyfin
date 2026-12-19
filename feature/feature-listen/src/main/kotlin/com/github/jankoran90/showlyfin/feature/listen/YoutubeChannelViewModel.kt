@@ -131,6 +131,8 @@ class YoutubeChannelViewModel @Inject constructor(
 
     fun load(channel: String) {
         if (loadedFor == channel && _rawEpisodes.value.isNotEmpty() && !fromOfflineCache) return
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly předchozího pořadu neukazovat pod jiným (ani po selhání).
+        if (loadedFor != channel) _rawEpisodes.value = emptyList()
         loadedFor = channel
         fromOfflineCache = false
         _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null, alternatives = emptyList()) }

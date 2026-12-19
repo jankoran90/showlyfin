@@ -15,6 +15,7 @@ import com.github.jankoran90.showlyfin.feature.listen.player.removeFromQueue
 import com.github.jankoran90.showlyfin.feature.listen.player.QueuedEpisode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -129,13 +130,27 @@ class PodcastDetailViewModel @Inject constructor(
 
     /** Nefiltrovaný detail (drží všechny epizody; filtr se aplikuje na zobrazení). */
     private var raw: PodcastDetail? = null
+    private var loadJob: kotlinx.coroutines.Job? = null
+
+    private val _notice = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** Jednorázová hláška (toast) — např. server neuložil Poslechnuto. */
+    val notice = _notice.asSharedFlow()
 
     fun load(itemId: String) {
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → detail jiného pořadu neukazovat a pozdní odpověď
+        // předchozího zahodit (jinak by auto-stahování a Prohledat epizody pracovaly s cizími díly).
+        if (currentItemId != itemId) {
+            raw = null
+            _uiState.update { it.copy(detail = null) }
+        }
         currentItemId = itemId
         _deviceAutoDownloadOn.value = absPrefs.isAutoDownloadPodcast(itemId)
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            runCatching { repo.getPodcastDetail(itemId) }
+            val result = runCatching { repo.getPodcastDetail(itemId) }
+            if (currentItemId != itemId) return@launch
+            result
                 .onSuccess { d ->
                     raw = d
                     _uiState.update {
@@ -163,8 +178,11 @@ class PodcastDetailViewModel @Inject constructor(
     /** Long-press akce: označit epizodu dokončenou/nedokončenou (server + optimisticky lokálně). */
     fun setEpisodeFinished(episode: PodcastEpisode, finished: Boolean) {
         viewModelScope.launch {
-            repo.setEpisodeFinished(episode.itemId, episode.id, finished)
-            val cur = raw ?: return@launch
+            if (!repo.setEpisodeFinished(episode.itemId, episode.id, finished)) {
+                _notice.tryEmit("Server změnu neuložil (zkontroluj připojení).")
+                return@launch
+            }
+            val cur = raw?.takeIf { currentItemId == episode.itemId } ?: return@launch
             val updated = cur.copy(
                 episodes = cur.episodes.map {
                     if (it.id == episode.id) it.copy(

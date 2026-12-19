@@ -102,21 +102,22 @@ class PodcastTimelineViewModel @Inject constructor(
         // Reaktivně sleduj sdílený seznam zdrojů — přidání/odebrání → přepočti timeline.
         // PROFIL (2026-08-16) — jen moje vlastní zdroje + co mi kdo sdílel (legacy addedBy==null
         // zůstává viditelné všem). Timeline nesmí agregovat epizody ze zdrojů, co pro mě nejsou vidět.
-        repo.sources
-            .onEach { srcs ->
-                val myUuid = profileRepository.activeProfile.value?.profileUuid
-                val shared = profileRepository.activeConfig.value.sharedSourceKeys
-                val visible = srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || "${it.type}:${it.ref}" in shared }
-                val changed = visible.map { it.id } != sources.map { it.id }
+        // Prohlídka 2026-12-19: viditelnost přepočítat i při přepnutí profilu / změně sdílení (dřív jen při změně
+        // serverového seznamu → po přepnutí z Honzy na Nel ukazovala osa Honzovy soukromé pořady).
+        // WEFT (SHW-75/W5): a přefiltrovat při změně per-profil skrytí.
+        kotlinx.coroutines.flow.combine(
+            repo.sources,
+            profileRepository.activeProfile.map { it?.profileUuid }.distinctUntilChanged(),
+            profileRepository.activeConfig.map { it.sharedSourceKeys to it.hiddenTimelineSourceKeys }.distinctUntilChanged(),
+        ) { srcs, myUuid, (shared, hidden) ->
+            srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || "${it.type}:${it.ref}" in shared } to hidden
+        }
+            // Jen skutečná změna (obnova serverového seznamu se stejnými zdroji nenačítá znovu).
+            .distinctUntilChanged { a, b -> a.first.map { it.id } == b.first.map { it.id } && a.second == b.second }
+            .onEach { (visible, _) ->
                 sources = visible
-                if (changed) load()
+                load()
             }
-            .launchIn(viewModelScope)
-        // WEFT (SHW-75/W5): přefiltruj časovou osu při změně per-profil skrytí (nebo přepnutí profilu).
-        profileRepository.activeConfig
-            .map { it.hiddenTimelineSourceKeys }
-            .distinctUntilChanged()
-            .onEach { load() }
             .launchIn(viewModelScope)
     }
 
@@ -325,7 +326,7 @@ class PodcastTimelineViewModel @Inject constructor(
             val video = group.filter { it.sourceType == "youtube" }
             val pairedVideoIds = PodcastPairing
                 .pairEpisodes(audio.map { it.episode }, video.map { it.episode })
-                .mapNotNull { if (it.audio != null && it.video != null) it.video.id else null }
+                .mapNotNull { if (it.audio != null && it.video != null && it.audio.id != it.video.id) it.video.id else null } // samostatné video (audio = video) není duplikát
                 .toSet()
             result.addAll(audio)
             result.addAll(video.filter { it.episode.id !in pairedVideoIds })

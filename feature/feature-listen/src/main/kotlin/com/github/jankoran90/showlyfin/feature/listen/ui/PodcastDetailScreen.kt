@@ -87,6 +87,10 @@ fun PodcastDetailScreen(
     val deviceAutoDownloadSelective = viewModel.deviceAutoDownloadSelective
     val findState by viewModel.findState.collectAsStateWithLifecycle()
     LaunchedEffect(itemId) { viewModel.load(itemId) }
+    val noticeCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.notice.collect { android.widget.Toast.makeText(noticeCtx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
 
     // Výsledek stažení na server → snackbar/toast.
     val context = androidx.compose.ui.platform.LocalContext.current

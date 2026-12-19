@@ -46,6 +46,7 @@ class MergedPodcastViewModel @Inject constructor(
     private val tvCaster: ListenTvCaster,
     private val speakerCaster: ListenSpeakerCaster,
     private val resumeStore: DirectResumeStore,
+    private val videoResumeStore: com.github.jankoran90.showlyfin.core.domain.resume.VideoResumeStore,
     @javax.inject.Named("traktPreferences") private val prefs: SharedPreferences,
 ) : ViewModel() {
 
@@ -88,6 +89,8 @@ class MergedPodcastViewModel @Inject constructor(
     /** Načti sloučený pohled propojené skupiny [groupId]. */
     fun load(groupId: String) {
         if (loadedFor == groupId && _state.value.episodes.isNotEmpty()) return
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly jiné skupiny neukazovat, pozdní odpověď zahodit.
+        if (loadedFor != groupId) _state.update { it.copy(episodes = emptyList()) }
         loadedFor = groupId
         val group = linkStore.links.value.firstOrNull { it.id == groupId }
         if (group == null) {
@@ -104,10 +107,12 @@ class MergedPodcastViewModel @Inject constructor(
                     members.map { src -> async { src to repo.loadEpisodes(src, limit = EPISODES_PER_SOURCE) } }.awaitAll()
                 }
             }.getOrElse {
+                if (loadedFor != groupId) return@launch
                 Timber.w(it, "[TWINE] načtení epizod propojeného pořadu selhalo")
                 _state.update { s -> s.copy(isLoading = false, error = "Nepodařilo se načíst epizody.") }
                 return@launch
             }
+            if (loadedFor != groupId) return@launch
             val audio = episodesBySource.flatMap { it.second }.filter { it.resumeKey?.startsWith("rss:") == true }
             val video = episodesBySource.flatMap { it.second }.filter { it.resumeKey?.startsWith("yt:") == true }
             val merged = PodcastPairing.pairEpisodes(audio, video)
@@ -173,10 +178,19 @@ class MergedPodcastViewModel @Inject constructor(
         item.audio?.let { connection.ejectIfLoaded(it.resumeKey ?: it.id) }
         connection.ejectIfLoaded(item.key)
         resumeStore.clear(item.key)
+        clearVideoMark(item)
+    }
+
+    /** Prohlídka 2026-12-19 (parita s YouTube/ČT): pozice spárovaného videa jinak drží díl v Rozposlouchaných. */
+    private fun clearVideoMark(item: PodcastPairing.MergedEpisode) {
+        item.video?.let { v -> videoResumeStore.clear(v.resumeKey ?: v.id) }
     }
 
     /** User (2026-08-16, „chci volbu, která označí jako poslechnuto") — ruční „Označit jako poslechnuté". */
-    fun markFinished(item: PodcastPairing.MergedEpisode) = resumeStore.markFinished(item.key)
+    fun markFinished(item: PodcastPairing.MergedEpisode) {
+        resumeStore.markFinished(item.key)
+        clearVideoMark(item)
+    }
 
     /** VIDEO URL pro přehrání i cast na TV — jen u epizody s video verzí. CLARITY: 360 progresiv / 720·max HLS. */
     fun videoUrl(item: PodcastPairing.MergedEpisode): String? {

@@ -19,7 +19,7 @@ class PodcastFilterViewModel @Inject constructor(
 ) : ViewModel() {
 
     data class UiState(
-        val timelineRangeDays: Int = 90,
+        val timelineRangeDays: Int = DEFAULT_RANGE_DAYS, // = výchozí AbsPreferences (prohlídka 2026-12-19: bylo 90 vs 180)
         val sourceType: String = "all",   // all|rss|youtube
         val minEpisodes: Int = 0,
         /** „Jen stažené" — v Timeline ukáže pouze offline (stažené) epizody. */
@@ -63,10 +63,12 @@ class PodcastFilterViewModel @Inject constructor(
     fun activeCount(excludedCategories: Int): Int {
         val s = _state.value
         var n = excludedCategories
-        if (s.timelineRangeDays != 90) n++
+        if (s.timelineRangeDays != DEFAULT_RANGE_DAYS) n++
         if (s.sourceType != "all") n++
         if (s.minEpisodes > 0) n++
         if (s.onlyDownloaded) n++
         return n
     }
 }
+
+private const val DEFAULT_RANGE_DAYS = 180

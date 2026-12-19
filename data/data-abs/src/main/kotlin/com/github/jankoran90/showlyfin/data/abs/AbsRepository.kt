@@ -373,14 +373,19 @@ class AbsRepository @Inject constructor(
     }
 
     /** Označí epizodu jako přehranou/nepřehranou na serveru. */
-    suspend fun setEpisodeFinished(itemId: String, episodeId: String, finished: Boolean) {
+    /**
+     * Vrací, jestli server zápis přijal (prohlídka 2026-12-19: dřív chybu i HTTP kód tiše spolkl a UI ukázalo
+     * změnu, kterou server nemá). „Nedokončeno“ posílá i `currentTime=0` — appka tak díl lokálně ukazuje.
+     */
+    suspend fun setEpisodeFinished(itemId: String, episodeId: String, finished: Boolean): Boolean =
         runCatching {
-            service.patchProgress(
+            val resp = service.patchProgress(
                 api("/api/me/progress/$itemId/$episodeId"), bearer(),
-                AbsProgressUpdate(isFinished = finished),
+                AbsProgressUpdate(isFinished = finished, currentTime = if (finished) null else 0.0),
             )
-        }.onFailure { Timber.w(it, "[ABS] setEpisodeFinished selhal") }
-    }
+            if (!resp.isSuccessful) Timber.w("[ABS] setEpisodeFinished HTTP ${resp.code()} pro $itemId/$episodeId")
+            resp.isSuccessful
+        }.onFailure { Timber.w(it, "[ABS] setEpisodeFinished selhal") }.getOrDefault(false)
 
     /** User (2026-08-15 16:49) — „Označit jako poslechnuté" audioknihy (bez episodeId = celá kniha). */
     suspend fun setBookFinished(itemId: String, finished: Boolean = true) {

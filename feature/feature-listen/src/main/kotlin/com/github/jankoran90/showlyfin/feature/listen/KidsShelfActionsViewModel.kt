@@ -55,8 +55,11 @@ class KidsShelfActionsViewModel @Inject constructor(
      * Poslech dětí (karta série je vidět, jen když z ní je něco stažené).
      */
     fun downloadSlug(sourceKey: String, episodeTitle: String, seriesTitle: String?): String? =
-        (ruleStore.titleFor(sourceKey, episodeTitle) ?: seriesTitle ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(episodeTitle))
-            ?.let(PodcastEpisodeSeriesGrouping::seriesSlug)
+        // Prohlídka 2026-12-19: stejné pravidlo jako stahování ([slugOf]) — i ČT číslovaný díl N/M = celý pořad,
+        // jinak menu série ukazovalo „V telefonu: 0“ a Odstranit stažené nic nesmazalo.
+        SeriesResolver.seriesSlug(
+            ruleStore, sourceKey, sourcesRepo.sources.value.firstOrNull { it.key == sourceKey }?.title, episodeTitle, seriesTitle,
+        )
 
     /**
      * Slug série dílu ze zdroje — stejné pořadí jako obrazovka pořadu: ruční kniha → ČT řada → číslovaný
@@ -162,8 +165,18 @@ class KidsShelfActionsViewModel @Inject constructor(
 
     /** „Stáhnout znovu" (po úpravě dílů na serveru): smaž stažené a stáhni nanovo, fronta přehrávání beze změny. */
     fun redownload(source: PodcastSource, sourceKeys: Set<String>, seriesSlug: String?, title: String) {
-        downloadedKeys(sourceKeys, seriesSlug).forEach(offline::delete)
-        downloadAndQueue(source, seriesSlug, title, queue = false, again = true)
+        // Prohlídka 2026-12-19: čerstvý seznam dílů (ne z doby prvního načtení); mazat až po úspěšném načtení
+        // a jen díly zdroje, který se znovu stahuje — díly ostatních členů sloučeného pořadu zůstanou.
+        feedCache.remove(source.key)
+        viewModelScope.launch {
+            val fresh = episodesOf(source).filter { ep -> seriesSlug == null || slugOf(source, ep) == seriesSlug }
+            if (fresh.none { it.streamUrl.isNotBlank() }) {
+                _message.value = "Díly se teď nepodařilo načíst (zkontroluj připojení). Stažené zůstaly."
+                return@launch
+            }
+            downloadedKeys(setOf(source.key), seriesSlug).forEach(offline::delete)
+            downloadAndQueue(source, seriesSlug, title, queue = false, again = true)
+        }
     }
 
     /** [seriesSlug] != null = jen díly téhle série (dítěti schválená jen série). [queue] = false
@@ -316,8 +329,11 @@ class KidsShelfActionsViewModel @Inject constructor(
         }
         if (e.sourceKey.startsWith("abs:")) {
             val itemId = e.sourceKey.removePrefix("abs:")
+            // Prohlídka 2026-12-19: díl, který už stahuje někdo jiný (dospělý), si Děti nepřivlastní —
+            // jinak by ho po odebrání z police smazala synchronizace i dospělému.
+            val running = absEpisodes.stateFor(e.episodeId).status == com.github.jankoran90.showlyfin.data.abs.model.DownloadStatus.DOWNLOADING
             absEpisodes.downloadByIds(itemId, e.episodeId, e.title.ifBlank { "Díl" }, abs.coverUrl(itemId))
-            kidsSync.adoptManual(listOf("a:${e.episodeId}"))
+            if (!running) kidsSync.adoptManual(listOf("a:${e.episodeId}"))
             _message.value = "Stahuji díl do telefonu."
             return
         }
@@ -329,8 +345,9 @@ class KidsShelfActionsViewModel @Inject constructor(
                 return@launch
             }
             val req = kidsSync.offlineRequest(src, ep, src.title.ifBlank { e.title })
+            val running = offline.stateFor(req.key).status in ACTIVE_OFFLINE // viz ABS výše
             offline.enqueue(req)
-            kidsSync.adoptManual(listOf("o:${req.key}"))
+            if (!running) kidsSync.adoptManual(listOf("o:${req.key}"))
             _message.value = "Stahuji díl do telefonu."
         }
     }

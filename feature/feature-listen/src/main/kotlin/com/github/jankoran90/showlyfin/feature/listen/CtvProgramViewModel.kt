@@ -106,11 +106,16 @@ class CtvProgramViewModel @Inject constructor(
 
     fun load(show: String) {
         if (loadedFor == show && _rawEpisodes.value.isNotEmpty() && !fromOfflineCache) return
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly předchozího pořadu neukazovat pod jiným (ani po selhání).
+        if (loadedFor != show) _rawEpisodes.value = emptyList()
         loadedFor = show
         fromOfflineCache = false
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            runCatching { uploaderDs.getCtvFeed(baseUrl, cookie, show, limit = 100) }
+            val result = runCatching { uploaderDs.getCtvFeed(baseUrl, cookie, show, limit = 100) }
+            // Opožděná odpověď pořadu A nesmí přepsat mezitím otevřený B (parita s YouTube).
+            if (loadedFor != show) return@launch
+            result
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.episodes
                     _state.update { it.copy(isLoading = false, showTitle = feed.title) }

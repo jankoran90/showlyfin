@@ -7,6 +7,10 @@ import com.github.jankoran90.showlyfin.data.uploader.PodcastSourcesRepository
 import com.github.jankoran90.showlyfin.data.uploader.model.PodcastSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -23,12 +27,21 @@ class ShowFollowViewModel @Inject constructor(
     private val profiles: ProfileRepository,
 ) : ViewModel() {
 
-    val sources = sourcesRepo.sources
+    /**
+     * Prohlídka 2026-12-19: jen zdroje tohoto profilu (vlastní, rodinné, sdílené) — stejný filtr jako Správce
+     * zdrojů. Serverový seznam je globální; bez filtru by cizí soukromý pořad vypadal „sledovaný“ a
+     * Přestat sledovat by ho smazal celé rodině.
+     */
+    val sources: StateFlow<List<PodcastSource>> =
+        combine(sourcesRepo.sources, profiles.activeProfile, profiles.activeConfig) { srcs, active, cfg ->
+            val myUuid = active?.profileUuid
+            srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || it.key in cfg.sharedSourceKeys }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
-    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin != false
+    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin == true
 
     fun sourceOf(list: List<PodcastSource>, type: String, ref: String): PodcastSource? =
         list.firstOrNull { it.type == type && it.ref == ref }
