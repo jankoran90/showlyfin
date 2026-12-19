@@ -73,6 +73,8 @@ fun UnifiedSearchScreen(
     modifier: Modifier = Modifier,
     /** Dětský profil: bez videa, Audioteky a nových pořadů (kiosek). */
     isKidsProfile: Boolean = false,
+    /** Klíč aktivního profilu (profileUuid) — Nedávná hledání a Naposledy otevřené jsou per profil (tester 2.0.6). */
+    profileKey: String = "",
     episodesVm: PodcastSearchViewModel = hiltViewModel(key = "unified-search-episodes"),
     audiotekaVm: AudiotekaSearchViewModel = hiltViewModel(key = "unified-search-audioteka"),
     showsVm: SourceManagerViewModel = hiltViewModel(key = "unified-search-shows"),
@@ -112,7 +114,9 @@ fun UnifiedSearchScreen(
     val forumState by forumVm.state.collectAsStateWithLifecycle()
     var forumLibraryFor by remember { mutableStateOf<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?>(null) }
     WarforumDialogs(forumVm, forumLibraryFor) { forumLibraryFor = null }
-    var recent by remember { mutableStateOf(SearchPrefs.recent(ctx)) }
+    // Dítě historii nemá (a nesmí převzít společnou z doby před 2.0.7) → prázdný klíč bez převzetí.
+    val historyProfile = if (isKidsProfile) "" else profileKey
+    var recent by remember(historyProfile) { mutableStateOf(SearchPrefs.recent(ctx, historyProfile)) }
     val query = epState.query
     // Procházet (2026-12-14): prázdné Hledat = kategorie mluveného slova; otevřená kategorie = lišta hledá jen v ní.
     // Dětský profil vidí jen Pohádky (user 2026-12-14 „dětský profil jen Pohádky“), bez herců a Audioteky.
@@ -163,13 +167,13 @@ fun UnifiedSearchScreen(
     }
     // Prohlídka P2: historie hledání je společná pro zařízení → dítě ji nevidí a jeho dotazy se do ní nepíšou
     // (dřív dítě vidělo dotazy dospělého a jeho dotazy se objevily dospělým).
-    fun rememberQuery(text: String) { if (!isKidsProfile) recent = SearchPrefs.addRecent(ctx, text) }
+    fun rememberQuery(text: String) { if (!isKidsProfile) recent = SearchPrefs.addRecent(ctx, historyProfile, text) }
     fun saveRecent() = rememberQuery(query)
     val shownRecent = if (isKidsProfile) emptyList() else recent
     // F7: co se z hledání otevřelo → „Naposledy otevřené“ v prázdném Hledat
-    val visits = SearchVisits.visits(ctx).collectAsStateWithLifecycle().value.orEmpty().takeUnless { isKidsProfile }.orEmpty()
+    val visits = remember(historyProfile) { SearchVisits.visits(ctx, historyProfile) }.collectAsStateWithLifecycle().value.orEmpty().takeUnless { isKidsProfile }.orEmpty()
     // Revize F7 P3: co otevře dítě, se do Naposledy otevřené dospělého nepíše.
-    fun visit(v: SearchVisit) { saveRecent(); if (!isKidsProfile) SearchVisits.add(ctx, v) }
+    fun visit(v: SearchVisit) { saveRecent(); if (!isKidsProfile) SearchVisits.add(ctx, historyProfile, v) }
     fun openWork(w: SourceSearchResult) { visit(SearchVisit.of(w)); onOpenNewShow(w) }
     fun openBook(b: Audiobook) { visit(SearchVisit.of(b)); onOpenBook(b.id) }
     fun openAuthor(name: String, foto: String?) {
@@ -180,7 +184,7 @@ fun UnifiedSearchScreen(
         visit(SearchVisit(SearchVisit.SERIE, id, nazev, autor)); onOpenSerie?.invoke(id, nazev)
     }
     fun reopen(v: SearchVisit) {
-        SearchVisits.add(ctx, v)
+        SearchVisits.add(ctx, historyProfile, v)
         when (v.kind) {
             SearchVisit.KNIHA -> onOpenBook(v.id)
             SearchVisit.AUTOR -> onOpenAuthor?.invoke(v.id)
@@ -350,8 +354,8 @@ fun UnifiedSearchScreen(
                 recent = shownRecent,
                 shelf = shelf,
                 onPickRecent = { setQuery(it); rememberQuery(it) },
-                onRemoveRecent = { recent = SearchPrefs.removeRecent(ctx, it) },
-                onClearRecent = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
+                onRemoveRecent = { recent = SearchPrefs.removeRecent(ctx, historyProfile, it) },
+                onClearRecent = { SearchPrefs.clearRecent(ctx, historyProfile); recent = emptyList() },
                 onOpenCategory = { pushBrowse(it.id) },
                 onOpenWork = onOpenNewShow,
                 onOpenActor = { pushBrowse(SpokenBrowseViewModel.ACTOR_PREFIX + it) },
@@ -364,8 +368,8 @@ fun UnifiedSearchScreen(
                         visits = if (vsude) visits.filter { it.kind != SearchVisit.CLOVEK || showBrowse }.take(VISITS_SHOWN) else emptyList(),
                         tryList = tryList,
                         onVisit = ::reopen,
-                        onRemove = { SearchVisits.remove(ctx, it.key) },
-                        onClear = { SearchVisits.clear(ctx) },
+                        onRemove = { SearchVisits.remove(ctx, historyProfile, it.key) },
+                        onClear = { SearchVisits.clear(ctx, historyProfile) },
                         onTry = { setQuery(it); rememberQuery(it) },
                     )
                 },
@@ -374,8 +378,8 @@ fun UnifiedSearchScreen(
             !active -> RecentSearches(
                 recent = shownRecent,
                 onPick = { setQuery(it); rememberQuery(it) },
-                onRemove = { recent = SearchPrefs.removeRecent(ctx, it) },
-                onClear = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
+                onRemove = { recent = SearchPrefs.removeRecent(ctx, historyProfile, it) },
+                onClear = { SearchPrefs.clearRecent(ctx, historyProfile); recent = emptyList() },
                 hint = if (q.isEmpty()) "Hledej v knihách, pořadech i epizodách (i v popisu)" +
                     (if (showAudioteka) ", v Audiotéce" else "") + (if (showAlbums) ", v audioknihách a albech" else "") +
                     (if (showNewShows) " a v nových pořadech." else ".")
@@ -386,8 +390,8 @@ fun UnifiedSearchScreen(
                         visits = visits.filter { it.kind != SearchVisit.CLOVEK }.take(VISITS_SHOWN),
                         tryList = tryList,
                         onVisit = ::reopen,
-                        onRemove = { SearchVisits.remove(ctx, it.key) },
-                        onClear = { SearchVisits.clear(ctx) },
+                        onRemove = { SearchVisits.remove(ctx, historyProfile, it.key) },
+                        onClear = { SearchVisits.clear(ctx, historyProfile) },
                         onTry = { setQuery(it); rememberQuery(it) },
                     )
                 },

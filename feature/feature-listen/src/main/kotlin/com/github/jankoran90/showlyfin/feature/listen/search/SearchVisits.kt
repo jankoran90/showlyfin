@@ -92,28 +92,50 @@ object SearchVisits {
     private const val PREFS = "slovo_search"
     private const val KEY = "visits"
     private const val MAX = 12
+    // Tester 2.0.6 (P2): per profil (klíč `visits@<profil>`, převzetí společné viz [SearchPrefs.historyKey]).
+    // Tok drží seznam profilu, který se naposledy četl; zápis do jiného profilu tok nezmění.
+    private var scope: String? = null
     private val _visits = MutableStateFlow<List<SearchVisit>?>(null)
 
-    fun visits(ctx: Context): StateFlow<List<SearchVisit>?> {
-        if (_visits.value == null) _visits.value = decode(p(ctx).getString(KEY, null))
+    @Synchronized
+    fun visits(ctx: Context, profile: String): StateFlow<List<SearchVisit>?> {
+        if (scope != profile || _visits.value == null) {
+            scope = profile
+            _visits.value = read(ctx, profile)
+        }
         return _visits.asStateFlow()
     }
 
-    fun add(ctx: Context, v: SearchVisit) {
+    fun add(ctx: Context, profile: String, v: SearchVisit) {
         if (!SearchPrefs.rememberRecent(ctx)) return
-        val now = _visits.value ?: decode(p(ctx).getString(KEY, null))
-        save(ctx, (listOf(v) + now.filterNot { it.key == v.key }).take(MAX))
+        save(ctx, profile, (listOf(v) + current(ctx, profile).filterNot { it.key == v.key }).take(MAX))
     }
 
-    fun remove(ctx: Context, key: String) = save(ctx, (_visits.value ?: emptyList()).filterNot { it.key == key })
+    fun remove(ctx: Context, profile: String, key: String) = save(ctx, profile, current(ctx, profile).filterNot { it.key == key })
 
-    fun clear(ctx: Context) = save(ctx, emptyList())
+    fun clear(ctx: Context, profile: String) = save(ctx, profile, emptyList())
+
+    /** Vypnutí historie v Nastavení: všechny profily zařízení. */
+    @Synchronized
+    fun clearAll(ctx: Context) {
+        val e = p(ctx).edit()
+        p(ctx).all.keys.filter { it == KEY || it.startsWith("$KEY@") }.forEach { e.remove(it) }
+        e.apply()
+        if (scope != null) _visits.value = emptyList()
+    }
 
     private fun p(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun save(ctx: Context, list: List<SearchVisit>) {
-        _visits.value = list
-        p(ctx).edit().putString(KEY, JSONArray().apply {
+    private fun read(ctx: Context, profile: String) = decode(p(ctx).getString(SearchPrefs.historyKey(ctx, KEY, profile), null))
+
+    @Synchronized
+    private fun current(ctx: Context, profile: String) =
+        (if (scope == profile) _visits.value else null) ?: read(ctx, profile)
+
+    @Synchronized
+    private fun save(ctx: Context, profile: String, list: List<SearchVisit>) {
+        if (scope == profile) _visits.value = list
+        p(ctx).edit().putString(SearchPrefs.historyKey(ctx, KEY, profile), JSONArray().apply {
             list.forEach { v ->
                 put(JSONObject().put("kind", v.kind).put("id", v.id).put("title", v.title).put("subtitle", v.subtitle)
                     .put("image", v.image).put("type", v.type).put("kat", v.kat).put("author", v.author).put("year", v.year)

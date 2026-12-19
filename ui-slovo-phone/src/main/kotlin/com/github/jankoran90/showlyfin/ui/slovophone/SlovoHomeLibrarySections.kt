@@ -240,7 +240,7 @@ fun SlovoSearchSettingsSection() {
     var shelf by remember { mutableStateOf(SearchPrefs.shelfSize(ctx)) }
     var browse by remember { mutableStateOf(SearchPrefs.showBrowse(ctx)) }
     var rememberRecent by remember { mutableStateOf(SearchPrefs.rememberRecent(ctx)) }
-    var recentCount by remember { mutableStateOf(SearchPrefs.recent(ctx).size) }
+    var recentCount by remember { mutableStateOf(SearchPrefs.recentCountAll(ctx)) }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         SlovoSearchEverywhereSettings()
         SettingSwitchRow(
@@ -316,12 +316,12 @@ fun SlovoSearchSettingsSection() {
             checked = rememberRecent,
             onCheckedChange = {
                 SearchPrefs.setRememberRecent(ctx, it); rememberRecent = it
-                recentCount = SearchPrefs.recent(ctx).size
+                recentCount = SearchPrefs.recentCountAll(ctx)
             },
         )
         if (recentCount > 0) {
-            TextButton(onClick = { SearchPrefs.clearRecent(ctx); recentCount = 0 }) {
-                Text("Vymazat nedávná hledání ($recentCount)")
+            TextButton(onClick = { SearchPrefs.clearRecentAll(ctx); recentCount = 0 }) {
+                Text("Vymazat nedávná hledání všech profilů ($recentCount)")
             }
         }
     }

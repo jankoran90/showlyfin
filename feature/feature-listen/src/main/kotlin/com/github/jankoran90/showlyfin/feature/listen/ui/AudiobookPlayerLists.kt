@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +54,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -153,6 +157,9 @@ internal fun InlineQueueList(
             itemsIndexed(queue, key = { _, q -> q.episodeId }) { _, q ->
                 val isCur = q.episodeId == currentEpisodeId
                 val isDragging = q.episodeId == draggingId
+                // Tester 2.0.6 (P2): podržení úchytu spustilo i dlouhý stisk řádku → po přetažení se otevřela nabídka.
+                // Prst na úchytu (zachyceno v průchodu Initial, dřív než řádek) dlouhý stisk řádku vypne.
+                val handleDown = remember { mutableStateOf(false) }
                 val accent = MaterialTheme.colorScheme.primary
                 val actionFor: (SwipeToDismissBoxValue) -> Int = { v ->
                     when (v) {
@@ -203,7 +210,10 @@ internal fun InlineQueueList(
                                     else -> MaterialTheme.colorScheme.background
                                 },
                             )
-                            .combinedClickable(onClick = { onPlay(q) }, onLongClick = onLongPress?.let { { it(q) } })
+                            .combinedClickable(
+                                onClick = { onPlay(q) },
+                                onLongClick = onLongPress?.let { { if (!handleDown.value && draggingId == null) it(q) } },
+                            )
                             .padding(horizontal = 6.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -259,6 +269,17 @@ internal fun InlineQueueList(
                             modifier = Modifier
                                 .size(40.dp)
                                 .padding(start = 4.dp)
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        handleDown.value = true
+                                        try {
+                                            waitForUpOrCancellation(PointerEventPass.Initial)
+                                        } finally {
+                                            handleDown.value = false
+                                        }
+                                    }
+                                }
                                 .pointerInput(q.episodeId) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { draggingId = q.episodeId; dragAccum = 0f },

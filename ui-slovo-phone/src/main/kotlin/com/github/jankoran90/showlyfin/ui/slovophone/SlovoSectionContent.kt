@@ -78,6 +78,7 @@ internal fun SlovoSectionContent(
     expandMiniPlayer: () -> Unit,
 ) {
     val listenState by listenVm.uiState.collectAsStateWithLifecycle()
+    val activeProfileKey = listenVm.activeProfile.collectAsStateWithLifecycle().value?.profileUuid.orEmpty()
     val podcastDownloads by listenVm.offlinePodcasts.collectAsStateWithLifecycle()
     // Katalog #20 KD1/JD1: každá kniha z knihovny (i dětská knihovna, Fronta, Stažené, Domů) → jedna karta knihy;
     // kniha mimo načtený seznam dostane název z ABS detailu. Dětský profil kartu nemá → jednoduchý detail.
@@ -240,6 +241,7 @@ internal fun SlovoSectionContent(
                 // F7 Hledat všude: autor z výsledků / nejlepší shody → karta autora (dětem ne, kidsGuard)
                 onOpenAuthor = { name: String -> onPush(SlovoDetailEntry.Autor(name)) }.takeIf { !isKidsProfile },
                 isKidsProfile = isKidsProfile,
+                profileKey = activeProfileKey,
                 modifier = Modifier.fillMaxSize(),
             )
         }

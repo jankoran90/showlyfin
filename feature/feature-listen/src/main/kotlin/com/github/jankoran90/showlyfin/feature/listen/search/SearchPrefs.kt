@@ -81,28 +81,60 @@ object SearchPrefs {
     fun setRememberRecent(ctx: Context, v: Boolean) {
         p(ctx).edit().putBoolean("remember_recent", v).apply()
         if (!v) {
-            clearRecent(ctx)
-            SearchVisits.clear(ctx)
+            clearRecentAll(ctx)
+            SearchVisits.clearAll(ctx)
         }
     }
 
-    fun recent(ctx: Context): List<String> =
-        p(ctx).getString("recent", "").orEmpty().split(SEP).filter { it.isNotBlank() }
+    // Tester 2.0.6 (P2): historie hledání byla společná všem profilům (i Test). Teď pod klíčem profilu
+    // (`recent@<profil>`); dosavadní společnou převezme první profil, který ji smí převzít ([historyKey]).
+    private const val RECENT = "recent"
+
+    fun recent(ctx: Context, profile: String): List<String> =
+        p(ctx).getString(historyKey(ctx, RECENT, profile), "").orEmpty().split(SEP).filter { it.isNotBlank() }
 
     /** Dotaz na začátek seznamu (bez duplicit bez ohledu na velikost písmen), nejvýš [RECENT_MAX]. */
-    fun addRecent(ctx: Context, query: String): List<String> {
+    fun addRecent(ctx: Context, profile: String, query: String): List<String> {
         val q = query.trim().replace(SEP, " ")
-        if (q.length < 2 || !rememberRecent(ctx)) return recent(ctx)
-        val list = (listOf(q) + recent(ctx).filterNot { it.equals(q, ignoreCase = true) }).take(RECENT_MAX)
-        p(ctx).edit().putString("recent", list.joinToString(SEP)).apply()
+        if (q.length < 2 || !rememberRecent(ctx)) return recent(ctx, profile)
+        val list = (listOf(q) + recent(ctx, profile).filterNot { it.equals(q, ignoreCase = true) }).take(RECENT_MAX)
+        p(ctx).edit().putString(historyKey(ctx, RECENT, profile), list.joinToString(SEP)).apply()
         return list
     }
 
-    fun removeRecent(ctx: Context, query: String): List<String> {
-        val list = recent(ctx).filterNot { it == query }
-        p(ctx).edit().putString("recent", list.joinToString(SEP)).apply()
+    fun removeRecent(ctx: Context, profile: String, query: String): List<String> {
+        val list = recent(ctx, profile).filterNot { it == query }
+        p(ctx).edit().putString(historyKey(ctx, RECENT, profile), list.joinToString(SEP)).apply()
         return list
     }
 
-    fun clearRecent(ctx: Context) = p(ctx).edit().remove("recent").apply()
+    fun clearRecent(ctx: Context, profile: String) = p(ctx).edit().remove(historyKey(ctx, RECENT, profile)).apply()
+
+    /** Nastavení › Hledat: počet a smazání za VŠECHNY profily zařízení. */
+    fun recentCountAll(ctx: Context): Int = p(ctx).all.entries
+        .filter { it.key == RECENT || it.key.startsWith("$RECENT@") }
+        .sumOf { (it.value as? String).orEmpty().split(SEP).count { q -> q.isNotBlank() } }
+
+    fun clearRecentAll(ctx: Context) {
+        val e = p(ctx).edit()
+        p(ctx).all.keys.filter { it == RECENT || it.startsWith("$RECENT@") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    /**
+     * Klíč historie [base] pro profil. Společná historie z doby před 2.0.7 se jednou přesune pod první profil,
+     * který ji smí převzít — ne pod testovací profil (emulátor) ani prázdný klíč.
+     */
+    @Synchronized
+    internal fun historyKey(ctx: Context, base: String, profile: String): String {
+        val key = "$base@${profile.ifBlank { "-" }}"
+        val prefs = p(ctx)
+        if (profile.isNotBlank() && profile != TEST_PROFILE && prefs.contains(base) && !prefs.contains(key)) {
+            prefs.edit().putString(key, prefs.getString(base, null)).remove(base).apply()
+        }
+        return key
+    }
+
+    /** Testovací profil Slova (SlovoProfiles.UUID_TEST) — historii zařízení nepřebírá. */
+    private const val TEST_PROFILE = "slovo-test"
 }
