@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -103,7 +104,7 @@ class FavoritesStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
+                .collectLatest { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -179,14 +180,17 @@ class FavoritesStore @Inject constructor(
             // Kdyby `merged` neneslo WANT_*/QUEUE_* položky stažené ze serveru, tenhle PUSH by je
             // aktivně SMAZAL na serveru — mnohem horší regrese, než kterou opravujeme. `persist()`
             // filtruje jen to, co si tenhle store nechá LOKÁLNĚ; server dostává vždy plný snapshot.
-            val removed = guard.removedSnapshot()
+            val removed = guard.removedSnapshot(key)
             val merged = synchronized(guard.lock) {
-                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
+                // profilu [key] smí jen na server, lokál nechá být.
+                if (profileKey() != key && pushFor == null) return@withLock
                 (_items.value + server.filterNot { it.syncKey() in removed }).distinctBy { it.kind to it.id }
-                    .also { persist(it) }
+                    .also { if (profileKey() == key) persist(it) }
             }
             if (pushFor != null || merged.size != server.size) {  // seedni/dorovnej server
-                if (pushNow(key, base, cookie, merged)) guard.confirmPushed(removed)
+                if (pushNow(key, base, cookie, merged)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[COMPASS] sync oblíbených selhal") }
     }
@@ -230,7 +234,7 @@ class FavoritesStore @Inject constructor(
         if (item.id <= 0L) return
         val key = profileKey(); ensureOwner(key)
         if (isFavorite(item.kind, item.id)) return
-        guard.markAdded(item.syncKey())
+        guard.markAdded(key, item.syncKey())
         persist(_items.value + item.copy(addedAtMs = System.currentTimeMillis()))
         Timber.i("[COMPASS] +oblíbené %s #%d %s", item.kind, item.id, item.name)
         pushToServer(key)
@@ -238,7 +242,7 @@ class FavoritesStore @Inject constructor(
 
     fun remove(kind: FavoriteKind, id: Long) {
         val key = profileKey(); ensureOwner(key)
-        guard.markRemoved("${kind.name}_$id")
+        guard.markRemoved(key, "${kind.name}_$id")
         persist(_items.value.filterNot { it.kind == kind && it.id == id })
         pushToServer(key)
     }

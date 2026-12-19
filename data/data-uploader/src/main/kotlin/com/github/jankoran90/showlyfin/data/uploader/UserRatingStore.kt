@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -71,7 +72,7 @@ class UserRatingStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
+                .collectLatest { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -110,7 +111,7 @@ class UserRatingStore @Inject constructor(
         val key = profileKey(); ensureOwner(key)
         val k = keyOf(rating.copy(ratedAtMs = 0))
         val without = _items.value.filterNot { keyOf(it) == k }
-        guard.markAdded(k)
+        guard.markAdded(key, k)
         persist(listOf(rating.copy(ratedAtMs = System.currentTimeMillis())) + without)
         pushToServer(key)
     }
@@ -119,7 +120,7 @@ class UserRatingStore @Inject constructor(
     fun clear(tmdbId: Long?, imdbId: String?) {
         val k = ratingKey(tmdbId, imdbId) ?: return
         val key = profileKey(); ensureOwner(key)
-        _items.value.filter { ratingKey(it.tmdbId, it.imdbId) == k }.forEach { guard.markRemoved(keyOf(it)) }
+        _items.value.filter { ratingKey(it.tmdbId, it.imdbId) == k }.forEach { guard.markRemoved(key, keyOf(it)) }
         persist(_items.value.filterNot { ratingKey(it.tmdbId, it.imdbId) == k })
         pushToServer(key)
     }
@@ -139,15 +140,18 @@ class UserRatingStore @Inject constructor(
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRatings(base, cookie, key)) ?: return@withLock
-            val removed = guard.removedSnapshot()
+            val removed = guard.removedSnapshot(key)
             val seen = HashSet<String>()
             val merged = synchronized(guard.lock) {
-                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
+                // profilu [key] smí jen na server, lokál nechá být.
+                if (profileKey() != key && pushFor == null) return@withLock
                 (_items.value + server.filterNot { keyOf(it) in removed }).filter { seen.add(keyOf(it)) }
-                    .also { persist(it) }
+                    .also { if (profileKey() == key) persist(it) }
             }
             if (pushFor != null || merged.size != server.size) {
-                if (pushNow(key, base, cookie, merged)) guard.confirmPushed(removed)
+                if (pushNow(key, base, cookie, merged)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync hodnocení selhal") }
     }

@@ -21,8 +21,8 @@ import kotlinx.coroutines.sync.Mutex
  *    každou lokální změnou, takže změna nového profilu se už nesmaže a cizí data se neukážou.
  *  - Sync i push jdou pod [mutex] cestou GET → sjednocení → PUT; push nese profil z chvíle změny
  *    a když lokál mezitím připadl jinému profilu, zahodí se (radši ztráta jedné změny než únik).
- *  - Výsledek GET se zapíše jen pod [lock] a jen když [owner] pořád odpovídá.
- *  - Lokálně smazané klíče ([markRemoved]) se ukládají trvale (per profil, přežijí restart) a
+ *  - Výsledek GET se zapíše jen pod [lock] a jen když [owner] i aktivní profil pořád odpovídají.
+ *  - Lokálně smazané klíče ([markRemoved]) se ukládají trvale (per profil, přežijí restart i přepnutí) a
  *    sjednocení je nevrací, dokud je PUT nepotvrdí ([confirmPushed]). Smazání na JINÉM zařízení tím
  *    chráněné není (seznam nemá náhrobky; náprava = delta store jako u Chci vidět).
  */
@@ -34,7 +34,8 @@ internal class ProfileListGuard(
     /** Zámek pro atomické „kontrola vlastníka + zápis lokálu" (sync vs. přepnutí z UI vlákna). */
     val lock = Any()
 
-    private val removedPrefKey = "$ownerPrefKey.removed"
+    /** Čekající smazání jsou per profil: přepnutí je nesmaže a PUT jednoho profilu je nepotvrdí druhému. */
+    private fun removedPrefKey(profile: String) = "$ownerPrefKey.removed.$profile"
 
     /** Profil, jehož data lokál drží. `null` jen před úplně prvním během (stará verze / čistá instalace). */
     val owner: String? get() = appPrefs.getString(ownerPrefKey, null)
@@ -50,22 +51,25 @@ internal class ProfileListGuard(
         if (current == key) return false
         val switched = current != null
         if (switched) clearLocal()
-        appPrefs.edit().putString(ownerPrefKey, key).remove(removedPrefKey).apply()
+        appPrefs.edit().putString(ownerPrefKey, key).apply()
         switched
     }
 
     fun owns(key: String): Boolean = owner == key
 
-    fun markRemoved(itemKey: String) = synchronized(lock) { editRemoved { it.add(itemKey) } }
-    fun markAdded(itemKey: String) = synchronized(lock) { editRemoved { it.remove(itemKey) } }
-    fun removedSnapshot(): Set<String> = synchronized(lock) { readRemoved() }
-    fun confirmPushed(sent: Set<String>) = synchronized(lock) { editRemoved { it.removeAll(sent) } }
+    fun markRemoved(profile: String, itemKey: String) = synchronized(lock) { editRemoved(profile) { it.add(itemKey) } }
+    fun markAdded(profile: String, itemKey: String) = synchronized(lock) { editRemoved(profile) { it.remove(itemKey) } }
+    fun removedSnapshot(profile: String): Set<String> = synchronized(lock) { readRemoved(profile) }
+    fun confirmPushed(profile: String, sent: Set<String>) =
+        synchronized(lock) { editRemoved(profile) { it.removeAll(sent) } }
 
-    private fun readRemoved(): Set<String> = appPrefs.getStringSet(removedPrefKey, null)?.toSet().orEmpty()
+    private fun readRemoved(profile: String): Set<String> =
+        appPrefs.getStringSet(removedPrefKey(profile), null)?.toSet().orEmpty()
 
-    private inline fun editRemoved(change: (MutableSet<String>) -> Unit) {
-        val set = readRemoved().toMutableSet()  // kopie — set z getStringSet se nesmí měnit
+    private inline fun editRemoved(profile: String, change: (MutableSet<String>) -> Unit) {
+        if (profile.isBlank()) return
+        val set = readRemoved(profile).toMutableSet()  // kopie — set z getStringSet se nesmí měnit
         change(set)
-        appPrefs.edit().putStringSet(removedPrefKey, set).apply()
+        appPrefs.edit().putStringSet(removedPrefKey(profile), set).apply()
     }
 }

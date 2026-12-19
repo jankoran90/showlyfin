@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ class RecommendationsStore @Inject constructor(
             profileRepository.activeProfile
                 .map { it?.id }
                 .distinctUntilChanged()
-                .collect { id -> if (id != null) { ensureOwner(); syncFromServer() } }
+                .collectLatest { id -> if (id != null) { ensureOwner(); syncFromServer() } }
         }
     }
 
@@ -115,9 +116,9 @@ class RecommendationsStore @Inject constructor(
         existing.forEach { seen.add(keyOf(it)) }
         var added = false
         for (item in fresh) {
-            if (seen.add(keyOf(item))) { result.add(item); added = true; guard.markAdded(keyOf(item)) }
+            if (seen.add(keyOf(item))) { result.add(item); added = true; guard.markAdded(key, keyOf(item)) }
         }
-        val capped = capTo(result)
+        val capped = capTo(result, key)
         if (added || capped.size != existing.size) {
             persist(capped)
             pushToServer(key)
@@ -140,7 +141,7 @@ class RecommendationsStore @Inject constructor(
         if (knownTmdbIds.isEmpty() || existing.isEmpty()) return existing
         val (gone, kept) = existing.partition { it.tmdbId != null && it.tmdbId in knownTmdbIds }
         if (gone.isEmpty()) return existing
-        gone.forEach { guard.markRemoved(keyOf(it)) }  // jinak by je sjednocení se serverem vrátilo
+        gone.forEach { guard.markRemoved(key, keyOf(it)) }  // jinak by je sjednocení se serverem vrátilo
         persist(kept)
         pushToServer(key)
         return kept
@@ -164,14 +165,17 @@ class RecommendationsStore @Inject constructor(
         }
         runCatching {
             val server = parseServer(uploaderDs.getProfileRecommendations(base, cookie, key)) ?: return@withLock
-            val removed = guard.removedSnapshot()
+            val removed = guard.removedSnapshot(key)
             val capped = synchronized(guard.lock) {
-                if (!guard.owns(key)) return@withLock  // mezitím přepnuto → odpověď patří starému profilu
+                if (!guard.owns(key)) return@withLock  // lokál mezitím připadl jinému profilu
+                // Aktivní je už jiný profil (sběrač ho ještě nezpracoval): sync nic nezapíše; push změny
+                // profilu [key] smí jen na server, lokál nechá být.
+                if (profileKey() != key && pushFor == null) return@withLock
                 val merged = (_items.value + server.filterNot { keyOf(it) in removed }).distinctBy { keyOf(it) }
-                capTo(merged).also { persist(it) }
+                capTo(merged, key).also { if (profileKey() == key) persist(it) }
             }
             if (pushFor != null || capped.size != server.size) {
-                if (pushNow(key, base, cookie, capped)) guard.confirmPushed(removed)
+                if (pushNow(key, base, cookie, capped)) guard.confirmPushed(key, removed)
             }
         }.onFailure { Timber.w(it, "[BESPOKE] sync doporučení selhal") }
     }
@@ -203,9 +207,9 @@ class RecommendationsStore @Inject constructor(
      * Strop seznamu: ořízne nejstarší (začátek) a označí je jako smazané — jinak by je sjednocení
      * se serverem vrátilo na konec jako „nejnovější" a místo nich vypadly čerstvé tipy (revize 2026-12-19).
      */
-    private fun capTo(list: List<MediaItem>): List<MediaItem> {
+    private fun capTo(list: List<MediaItem>, key: String): List<MediaItem> {
         if (list.size <= CAP) return list
-        list.take(list.size - CAP).forEach { guard.markRemoved(keyOf(it)) }
+        list.take(list.size - CAP).forEach { guard.markRemoved(key, keyOf(it)) }
         return list.takeLast(CAP)
     }
 
