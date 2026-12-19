@@ -65,8 +65,6 @@ import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel
 
-private val SPEEDS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f, 3f)
-private val SLEEP_OPTIONS = listOf(5, 15, 30, 45, 60, 90, 120)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,8 +129,6 @@ fun AudiobookPlayerScreen(
     var showBookmarks by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf(0f) }
-    var speedMenu by remember { mutableStateOf(false) }
-    var sleepMenu by remember { mutableStateOf(false) }
 
     // CADENCE Fáze E: tah dolů (z horní lišty nebo coveru) sbalí přehrávač do mini-playeru (jako Deezer/Qobuz).
     val collapseOffset = remember { Animatable(0f) }
@@ -338,116 +334,7 @@ fun AudiobookPlayerScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // Jedna řada ovládání: rychlost · ◀ · −seek · play · +seek · ▶ · časovač
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (state.showSpeedButton) {
-                    Box {
-                        IconButton(onClick = { speedMenu = true }, modifier = Modifier.size(40.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                // Tester 2.0.4: číslo přes ručičku tachometru zanikalo → jiná rychlost než 1× jen jako text.
-                                if (kotlin.math.abs(state.speed - 1f) < 0.01f) {
-                                    Icon(Icons.Rounded.Speed, contentDescription = "Rychlost", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text("${trimSpeed(state.speed)}×", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
-                                }
-                            }
-                        }
-                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
-                            SPEEDS.forEach { sp ->
-                                DropdownMenuItem(
-                                    text = { Text("${trimSpeed(sp)}×") },
-                                    onClick = { viewModel.setSpeed(sp); speedMenu = false },
-                                    // Tester 2.0.4: nabídka ukazuje, která rychlost právě platí.
-                                    trailingIcon = if (kotlin.math.abs(sp - state.speed) < 0.01f) ({ Icon(Icons.Rounded.Check, contentDescription = "Zvoleno") }) else null,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Kniha bez kapitol: Předchozí/Další kapitola nemají kam skočit → neaktivní (tester P3).
-                val canSkipPrev = state.isPodcastEpisode || chapters.isNotEmpty()
-                IconButton(
-                    onClick = { if (state.isPodcastEpisode) viewModel.playPrevInQueue() else viewModel.prevChapter() },
-                    enabled = canSkipPrev,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = if (state.isPodcastEpisode) "Předchozí epizoda z fronty" else "Předchozí kapitola",
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipPrev) 1f else 0.3f),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-
-                SeekButton(seconds = state.skipSeconds, forward = false) { viewModel.seekBy(-state.skipSeconds * 1000L) }
-
-                FilledIconButton(
-                    onClick = { viewModel.playPause() },
-                    modifier = Modifier.size(64.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(
-                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pauza" else "Přehrát",
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-
-                SeekButton(seconds = state.skipSeconds, forward = true) { viewModel.seekBy(state.skipSeconds * 1000L) }
-
-                // Prohlídka 2026-12-19: hraný díl poslední ve frontě → ▶▶ nemá kam (playNextInQueue nic neudělá).
-                val queueIdx = queue.indexOfFirst { it.episodeId == state.currentEpisodeId }
-                val canSkipNext = if (state.isPodcastEpisode) {
-                    if (queueIdx >= 0) queueIdx < queue.lastIndex else queue.isNotEmpty()
-                } else chapters.isNotEmpty()
-                IconButton(
-                    onClick = { if (state.isPodcastEpisode) viewModel.playNextInQueue() else viewModel.nextChapter() },
-                    enabled = canSkipNext,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = if (state.isPodcastEpisode) "Další epizoda z fronty" else "Další kapitola",
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipNext) 1f else 0.3f),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-
-                if (state.showSleepButton) {
-                    Box {
-                        val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
-                        IconButton(onClick = { sleepMenu = true }, modifier = Modifier.size(40.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Bedtime,
-                                    contentDescription = "Časovač spánku",
-                                    tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                state.sleepMinutesLeft?.let {
-                                    Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                        DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
-                            SLEEP_OPTIONS.forEach { min ->
-                                DropdownMenuItem(text = { Text("$min min") }, onClick = { viewModel.setSleepTimer(min); sleepMenu = false })
-                            }
-                            DropdownMenuItem(
-                                text = { Text(if (state.isPodcastEpisode) "Do konce epizody" else "Do konce kapitoly") },
-                                onClick = { viewModel.setSleepEndOfCurrent(); sleepMenu = false },
-                            )
-                            DropdownMenuItem(text = { Text("Vypnout") }, onClick = { viewModel.setSleepTimer(null); sleepMenu = false })
-                        }
-                    }
-                }
-            }
+            PlayerTransportRow(state, chapters, queue, viewModel)
 
             // AMPHORA F4 / PR1: Zesílit hlas · tento pořad, Ticho pryč, nabídka po spánku.
             PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly)
@@ -513,6 +400,3 @@ fun AudiobookPlayerScreen(
         )
     }
 }
-
-private fun trimSpeed(s: Float): String =
-    if (s == s.toLong().toFloat()) s.toLong().toString() else s.toString().replace('.', ',')
