@@ -40,8 +40,12 @@ private val YEARS = Regex("""^(\d{4})(?:–(\d{4}))?$""")
 private fun yearsValue(from: Int?, to: Int?): String? = when {
     from == null && to == null -> null
     from != null && to != null -> if (from == to) "$from" else "$from–$to"
-    else -> "${from ?: to}"
+    // Prohlídka P2: jen „Do 1960“ = vše do roku 1960, ne jen rok 1960 (rozsah od nejstaršího možného roku).
+    from == null -> "$OLDEST_YEAR–$to"
+    else -> "$from"
 }
+
+private const val OLDEST_YEAR = 1900
 
 private fun FilterBarState.toFilters(): BrowseFilters {
     val obdobi = splitMulti(value(BrowseKeys.OBDOBI))

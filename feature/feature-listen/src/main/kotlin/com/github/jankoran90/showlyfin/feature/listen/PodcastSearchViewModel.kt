@@ -23,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -63,6 +66,8 @@ class PodcastSearchViewModel @Inject constructor(
         val searched: Boolean = false,
         val results: List<SourceEpisode> = emptyList(),
         val sort: SortMode = SortMode.RELEVANCE,
+        /** Prohlídka: hledání selhalo (síť/server) a nic se nenašlo — „nehledalo se“, ne „nic není“. */
+        val failed: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -93,15 +98,29 @@ class PodcastSearchViewModel @Inject constructor(
     /** Nastav scope PŘED prvním hledáním (voláno z obrazovky přes LaunchedEffect). */
     fun setScope(source: PodcastSource?) { scopeSource = source }
 
+    init {
+        // Prohlídka P1: výsledky se filtrují viditelností profilu v době hledání → po přepnutí profilu
+        // (dospělý → dítě, nebo jiný dospělý se soukromými zdroji) se týž dotaz hledá znovu.
+        viewModelScope.launch {
+            profileRepository.activeProfileWithConfig
+                .map { (p, cfg) -> Triple(p?.profileUuid to p?.isAdmin, cfg.sharedSourceKeys, cfg.visibleForKidsSourceKeys) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { setQuery(_state.value.query) }
+        }
+    }
+
     /** Volá se při KAŽDÉM stisku v poli — debounce ať se nehledá po každém písmenu. */
     fun setQuery(text: String) {
-        _state.update { it.copy(query = text) }
         searchJob?.cancel()
-        if (text.isBlank()) {
-            lastResults = emptyList()
-            _state.update { it.copy(results = emptyList(), loading = false, searched = false) }
+        lastResults = emptyList()
+        // Prohlídka P2/P3: pod novým dotazem nezůstávají výsledky starého (ťuk by pustil nesouvisející díl);
+        // hledá se až od 2 znaků, jako ukazuje UI (1 znak = zbytečné stažení stovek dílů ze všech zdrojů).
+        if (text.trim().length < MIN_QUERY) {
+            _state.update { it.copy(query = text, results = emptyList(), loading = false, searched = false, failed = false) }
             return
         }
+        _state.update { it.copy(query = text, results = emptyList(), loading = true, searched = false, failed = false) }
         searchJob = viewModelScope.launch {
             delay(500)
             runSearch(text)
@@ -111,29 +130,38 @@ class PodcastSearchViewModel @Inject constructor(
     /** Znovu spustí PRÁVĚ zadaný dotaz (např. po chybě / obnovení připojení). */
     fun retry() {
         val q = _state.value.query
-        if (q.isBlank()) return
+        if (q.trim().length < MIN_QUERY) return
         searchJob?.cancel()
         searchJob = viewModelScope.launch { runSearch(q) }
     }
 
     private suspend fun runSearch(query: String) {
-        _state.update { it.copy(loading = true) }
+        _state.update { it.copy(loading = true, failed = false) }
+        var sourceFailed = false
+        val onFailed = { sourceFailed = true }
         val results = try {
-            scopeSource?.let { repo.searchInSource(it, query) } ?: repo.searchEpisodes(query, isVisible = ::isSourceVisible) { partial ->
-                if (_state.value.query == query) {
-                    lastResults = partial
-                    _state.update { it.copy(results = sorted(partial, it.sort, query)) }
-                }
-            }
+            scopeSource?.let { repo.searchInSource(it, query, onSourceFailed = onFailed) }
+                ?: repo.searchEpisodes(
+                    query, isVisible = ::isSourceVisible, onSourceFailed = onFailed,
+                    onPartial = { partial ->
+                        if (_state.value.query == query) {
+                            lastResults = partial.distinctEpisodes()
+                            _state.update { it.copy(results = sorted(lastResults, it.sort, query)) }
+                        }
+                    },
+                )
         } catch (e: CancellationException) {
             throw e // nový dotaz zrušil starý — nepřepisuj jeho stav „nic nenalezeno" (Codex sweep 2026-10-12)
         } catch (e: Exception) {
             Timber.w(e, "[TRAWL] hledání selhalo")
+            sourceFailed = true
             emptyList()
         }
         if (_state.value.query != query) return // mezitím jiný dotaz
-        lastResults = results
-        _state.update { it.copy(loading = false, searched = true, results = sorted(results, it.sort, query)) }
+        lastResults = results.distinctEpisodes()
+        _state.update {
+            it.copy(loading = false, searched = true, failed = sourceFailed && lastResults.isEmpty(), results = sorted(lastResults, it.sort, query))
+        }
     }
 
     /** Globální hledání jen ve zdrojích, které aktivní profil vidí (viz [PodcastSource.isVisibleTo]). */
@@ -161,6 +189,10 @@ class PodcastSearchViewModel @Inject constructor(
                 .sortedByDescending { it.second }.map { it.first }
         }
     }
+
+    /** Prohlídka P0: týž díl ze dvou zdrojů (kanál + jeho playlist/album) = jeden výsledek; seznamy mají
+     *  klíč `resumeKey`, duplicita by Lazy seznam shodila. */
+    private fun List<SourceEpisode>.distinctEpisodes() = distinctBy { it.resumeKey ?: it.id }
 
     private val scoreCache = HashMap<String, Int>()
     private var scoreQuery = ""
@@ -250,4 +282,6 @@ class PodcastSearchViewModel @Inject constructor(
     }
 
     fun deleteOffline(ep: SourceEpisode) = offline.delete(ep.resumeKey ?: ep.id)
+
+    private companion object { const val MIN_QUERY = 2 }
 }

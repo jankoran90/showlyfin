@@ -160,6 +160,13 @@ fun PodcastSearchScreen(
                     if (scopeLabel != null) "Hledej v $scopeLabel — celá historie, i v popisu epizody."
                     else "Hledej napříč YouTube i RSS podcasty — i v popisu epizody.",
                 )
+                // Prohlídka P2: výpadek sítě/serveru není „nic nenalezeno“
+                state.failed -> Column(Modifier.fillMaxWidth()) {
+                    com.github.jankoran90.showlyfin.feature.listen.search.HledatStatusRow(
+                        failed = true, onRetry = viewModel::retry,
+                        text = "Hledání se nepovedlo (bez připojení nebo výpadek serveru).",
+                    )
+                }
                 state.searched && state.results.isEmpty() -> CenteredHint("Nic nenalezeno pro dotaz: ${state.query}")
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValuesVertical) {
                     items(state.results, key = { it.resumeKey ?: it.id }) { ep ->

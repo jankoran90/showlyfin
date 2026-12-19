@@ -330,13 +330,15 @@ class PodcastSourcesRepository @Inject constructor(
         // Slovo 2026-12-14 (user „proč nejsou výsledky do 3–5 s"): průběžné výsledky, jak který zdroj odpoví
         // (YouTube kanály server hledá po dvou, nejpomalejší dřív držel celé Díly).
         onPartial: ((List<SourceEpisode>) -> Unit)? = null,
+        // Prohlídka Slova (hledání): selhání zdroje (síť/server) — volající pozná „nehledalo se“ od „nic není“.
+        onSourceFailed: (() -> Unit)? = null,
     ): List<SourceEpisode> = coroutineScope {
         if (baseUrl.isBlank() || query.isBlank()) return@coroutineScope emptyList()
         val done = java.util.concurrent.ConcurrentLinkedQueue<List<SourceEpisode>>()
         _sources.value.filter(isVisible)
             .map { source ->
                 async {
-                    searchOneSource(source, query, limitPerSource).also { found ->
+                    searchOneSource(source, query, limitPerSource, onSourceFailed).also { found ->
                         if (onPartial != null && found.isNotEmpty()) {
                             done.add(found)
                             onPartial(done.flatten())
@@ -352,12 +354,16 @@ class PodcastSourcesRepository @Inject constructor(
      * YouTube kanálu / RSS / Na Výbornou), nahrazuje starý pevný textový filtr. Stejná datová cesta
      * jako [searchEpisodes], bez fan-outu přes všechny sledované zdroje → rychlejší, levnější.
      */
-    suspend fun searchInSource(source: PodcastSource, query: String, limit: Int = 50): List<SourceEpisode> {
+    suspend fun searchInSource(
+        source: PodcastSource, query: String, limit: Int = 50, onSourceFailed: (() -> Unit)? = null,
+    ): List<SourceEpisode> {
         if (baseUrl.isBlank() || query.isBlank()) return emptyList()
-        return searchOneSource(source, query, limit)
+        return searchOneSource(source, query, limit, onSourceFailed)
     }
 
-    private suspend fun searchOneSource(source: PodcastSource, query: String, limitPerSource: Int): List<SourceEpisode> =
+    private suspend fun searchOneSource(
+        source: PodcastSource, query: String, limitPerSource: Int, onFailed: (() -> Unit)? = null,
+    ): List<SourceEpisode> =
         runCatching {
             if (source.type == "youtube") {
                 remote.searchYtFeed(baseUrl, cookie, source.ref, query, limitPerSource).entries.map { ep ->
@@ -380,8 +386,11 @@ class PodcastSourcesRepository @Inject constructor(
                     .filter { matchesQuery(query, it.title, it.description) }
                     .map { it.copy(sourceKey = "${source.type}:${source.ref}") }
             }
-        }.onFailure { Timber.w(it, "[TRAWL] hledání ve zdroji '%s' selhalo", source.title) }
-            .getOrDefault(emptyList())
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            Timber.w(it, "[TRAWL] hledání ve zdroji '%s' selhalo", source.title)
+            onFailed?.invoke()
+        }.getOrDefault(emptyList())
 }
 
 /**

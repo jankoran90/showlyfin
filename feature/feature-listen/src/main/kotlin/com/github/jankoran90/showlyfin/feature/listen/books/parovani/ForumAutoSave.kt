@@ -59,9 +59,33 @@ class ForumAutoSave @Inject constructor(
         if (rid != null && (pendingMs >= FLUSH_MS || paused)) { flush(); mirror(rid) }
     }
 
-    /** Ruční „Uložit do knihovny“ → automat už tuhle nahrávku neukládá podruhé. */
-    fun markSaved(rid: String) {
-        prefs.edit().putString(STATE + rid, SAVED).apply()
+    /**
+     * Ruční „Uložit do knihovny“ přijaté serverem → hlídání výsledku v rozsahu appky, ne obrazovky Hledat
+     * (prohlídka P1/P2: odchod z Hledat dřív sledování zrušil a značka „uloženo“ zůstala i po chybě serveru).
+     * Do potvrzení je nahrávka jen „ukládá se“: kdyby proces mezitím zemřel, automat se nejdřív zeptá serveru
+     * (viz [save]), takže ji nepřidá podruhé, ale ani ji trvale nevynechá.
+     */
+    fun watchManualSave(rid: String, title: String, libraryName: String) {
+        prefs.edit().putString(STATE + rid, MANUAL).apply()
+        scope.launch {
+            repeat(MANUAL_POLL_ROUNDS) {
+                delay(MANUAL_POLL_MS)
+                val st = runCatching { forum.status(rid, start = false) }.getOrNull() ?: return@repeat
+                when (st.libraryState) {
+                    "hotovo" -> {
+                        prefs.edit().putString(STATE + rid, SAVED).apply()
+                        rememberItem(rid, st.libraryItemId)
+                        toast("„$title“ je v knihovně $libraryName.")
+                        return@launch
+                    }
+                    "chyba" -> {
+                        unmarkSaved(rid)
+                        toast("„$title“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}")
+                        return@launch
+                    }
+                }
+            }
+        }
     }
 
     /** Ruční přidání selhalo → automat ji zase smí uložit (revize P2). */
@@ -245,6 +269,9 @@ class ForumAutoSave @Inject constructor(
         private const val STATE = "st:"
         private const val ATTEMPTS = "n:"
         private const val SAVED = "ulozeno"
+        private const val MANUAL = "uklada-se"
+        private const val MANUAL_POLL_ROUNDS = 600
+        private const val MANUAL_POLL_MS = 3000L
         private const val ITEM = "item:"
         private const val DURATIONS = "d:"
         private const val MIRROR_DELAY_MS = 2_000L

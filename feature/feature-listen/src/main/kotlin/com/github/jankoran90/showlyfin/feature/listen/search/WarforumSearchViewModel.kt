@@ -54,9 +54,10 @@ class WarforumSearchViewModel @Inject constructor(
             _state.value = State()
             return
         }
+        // Prohlídka P2: pod novým dotazem nezůstávají nahrávky starého (ťuk by otevřel nesouvisející).
+        _state.value = State(loading = true)
         searchJob = viewModelScope.launch {
             delay(600)
-            _state.update { it.copy(loading = true, failed = false) }
             val found = repo.search(t)
             _state.value = State(failed = found == null, results = found.orEmpty())
         }
@@ -106,22 +107,10 @@ class WarforumSearchViewModel @Inject constructor(
             val ok = repo.addToLibrary(rec.id, library.id, profileRepository.activeProfile.value?.profileUuid)
             if (!ok) { _message.value = "Přidání do knihovny se nepodařilo."; return@launch }
             // ZD3: ručně uložená se automaticky neukládá podruhé; automat pak ukládá do stejné knihovny.
-            autoSave.markSaved(rec.id)
+            // Server ukládá na pozadí → výsledek (konec i chybu) hlídá a ohlásí ForumAutoSave i po odchodu z Hledat.
+            autoSave.watchManualSave(rec.id, rec.title, library.name)
             com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSavePrefs.setLibraryId(appContext, library.id)
             _message.value = "„${rec.title}“ se stahuje do knihovny ${library.name}, objeví se za pár minut."
-            // Server ukládá na pozadí → sleduj výsledek a ohlas konec i chybu (revize P2).
-            repeat(600) {
-                delay(3000)
-                val st = repo.status(rec.id, start = false) ?: return@repeat
-                when (st.libraryState) {
-                    "hotovo" -> {
-                        autoSave.rememberItem(rec.id, st.libraryItemId)
-                        _message.value = "„${rec.title}“ je v knihovně ${library.name}."
-                        return@launch
-                    }
-                    "chyba" -> { autoSave.unmarkSaved(rec.id); _message.value = "„${rec.title}“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}"; return@launch }
-                }
-            }
         }
     }
 

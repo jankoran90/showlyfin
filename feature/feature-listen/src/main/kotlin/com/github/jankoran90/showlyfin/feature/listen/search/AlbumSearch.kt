@@ -65,9 +65,10 @@ class AlbumSearchViewModel @Inject constructor(
             _state.value = State()
             return
         }
+        // Prohlídka P2: pod novým dotazem nezůstávají alba starého (ťuk by pustil nesouvisející).
+        _state.value = State(loading = true)
         job = viewModelScope.launch {
             delay(500)
-            _state.value = _state.value.copy(loading = true)
             // FÁZE 2 (2026-12-14): vedle alb YouTube Music i české audioknihy z YouTube složené z dílů a série
             // z Wikidat (`type=books`, první hledání trvá déle) — co přijde dřív, ukáže se hned; knihy první.
             var albums: List<SourceSearchResult>? = null

@@ -2,6 +2,7 @@ package com.github.jankoran90.showlyfin.data.abs
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.coroutines.channels.awaitClose
 import com.github.jankoran90.showlyfin.data.abs.model.accountKeyOf
 import java.util.UUID
 import javax.inject.Inject
@@ -296,6 +297,21 @@ class AbsPreferences @Inject constructor(
     var discoveryShowEpisodeCount: Boolean
         get() = prefs.getBoolean(KEY_DISC_SHOW_EP_COUNT, true)
         set(value) = prefs.edit { putBoolean(KEY_DISC_SHOW_EP_COUNT, value) }
+
+    /** Prohlídka Slova: změna voleb objevování v Nastavení → živá obrazovka Podcasty se srovná bez restartu. */
+    fun discoveryChanges(): kotlinx.coroutines.flow.Flow<DiscoverySetting> = kotlinx.coroutines.flow.callbackFlow {
+        val keys = mapOf(
+            KEY_DISC_COUNTRY to DiscoverySetting.COUNTRY_MODE, KEY_DISC_MODE to DiscoverySetting.COUNTRY_MODE,
+            KEY_DISC_HIDDEN_CATS to DiscoverySetting.HIDDEN_CATEGORIES, KEY_DISC_MIN_EP to DiscoverySetting.DISPLAY,
+            KEY_DISC_PAGE_SIZE to DiscoverySetting.DISPLAY, KEY_DISC_SHOW_SUMMARY to DiscoverySetting.DISPLAY,
+            KEY_DISC_SHOW_EP_COUNT to DiscoverySetting.DISPLAY,
+        )
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> keys[key]?.let { trySend(it) } }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    enum class DiscoverySetting { COUNTRY_MODE, HIDDEN_CATEGORIES, DISPLAY }
 
     // ──────────────── Sekce Podcasty — taby + Timeline + filtr (AGORA-TABS) ────────────────
 

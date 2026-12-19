@@ -61,7 +61,11 @@ class SpokenRelatedViewModel @Inject constructor(private val repo: PodcastSource
                 Timber.w(e, "[SOUVISEJICI] %s selhalo", title)
                 null
             }
-            if (key == loadedKey) _state.value = res
+            if (key == loadedKey) {
+                _state.value = res
+                // Prohlídka P3: po výpadku sítě smí další otevření týž titul načíst znovu.
+                if (res == null) loadedKey = null
+            }
         }
     }
 }
@@ -87,7 +91,7 @@ fun SpokenRelated(
     // Vypnuté „Související u titulu“ skryje police, ale „Do knihovny“ zůstává (revize P2) → u díla se načítá vždy.
     val showShelves = SearchPrefs.showRelated(LocalContext.current)
     if (!showShelves && ref.isNullOrBlank()) return
-    LaunchedEffect(title, author, ref, kids) { viewModel.load(title, author, people, ref, kids) }
+    LaunchedEffect(title, author, ref, kids, people) { viewModel.load(title, author, people, ref, kids) }
     val r by viewModel.state.collectAsStateWithLifecycle()
     val data = r ?: return
     Column(modifier.fillMaxWidth()) {

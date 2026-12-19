@@ -111,30 +111,62 @@ class PodcastDiscoveryViewModel @Inject constructor(
             .launchIn(viewModelScope)
 
         // F4/F6: výchozí stav z Nastavení (země/režim/skryté kategorie/prahy).
-        val defaultExcluded = prefs.discoveryHiddenCategories.mapNotNull { it.toIntOrNull() }.toSet()
+        val country = Country.fromCode(prefs.discoveryCountry)
         _state.update {
             it.copy(
-                country = Country.fromCode(prefs.discoveryCountry),
-                mode = Mode.fromApi(prefs.discoveryMode),
-                excluded = defaultExcluded,
+                country = country,
+                mode = modeFor(country, Mode.fromApi(prefs.discoveryMode)),
+                excluded = if (country == Country.CZ) settingsExcluded() else emptySet(),
                 showSummary = prefs.discoveryShowSummary,
                 showEpisodeCount = prefs.discoveryShowEpisodeCount,
                 minEpisodes = prefs.discoveryMinEpisodes,
                 notConfigured = !repo.isConfigured,
             )
         }
+        // Prohlídka P2: VM přežívá v back stacku → změna v Nastavení se projeví hned po návratu, ne až po restartu.
+        prefs.discoveryChanges().onEach(::onSettingChanged).launchIn(viewModelScope)
         viewModelScope.launch { repo.refresh() }
+        refresh()
+    }
+
+    private fun settingsExcluded() = prefs.discoveryHiddenCategories.mapNotNull { it.toIntOrNull() }.toSet()
+
+    /** ČT umí jen Populární/A–Z/Oblíbené → jiný režim sjede na Populární (i výchozí z Nastavení, prohlídka P3). */
+    private fun modeFor(country: Country, mode: Mode) =
+        if (country == Country.CTV && mode !in CTV_MODES) Mode.POPULAR else mode
+
+    private fun onSettingChanged(setting: AbsPreferences.DiscoverySetting) {
+        when (setting) {
+            AbsPreferences.DiscoverySetting.DISPLAY -> _state.update {
+                it.copy(
+                    showSummary = prefs.discoveryShowSummary,
+                    showEpisodeCount = prefs.discoveryShowEpisodeCount,
+                    minEpisodes = prefs.discoveryMinEpisodes,
+                )
+            }
+            AbsPreferences.DiscoverySetting.HIDDEN_CATEGORIES -> {
+                if (_state.value.country != Country.CZ) return
+                val ex = settingsExcluded()
+                _state.update { it.copy(excluded = ex, selectedCategory = it.selectedCategory?.takeUnless { c -> c.id in ex }) }
+            }
+            AbsPreferences.DiscoverySetting.COUNTRY_MODE -> {
+                val c = Country.fromCode(prefs.discoveryCountry)
+                if (c != _state.value.country) { setCountry(c); return }
+                val m = modeFor(c, Mode.fromApi(prefs.discoveryMode))
+                if (m != _state.value.mode) { setMode(m); return }
+                return
+            }
+        }
         refresh()
     }
 
     fun setCountry(c: Country) {
         if (c == _state.value.country) return
         // Změna země → kategorie přestávají platit (CZ kategorie ≠ Apple žánr). Skryté kategorie z
-        // Nastavení jsou CZ-specifické → na cizí zemi je shodíme.
-        val keepExcluded = if (c == Country.CZ) _state.value.excluded else emptySet()
-        // ČT umí jen Populární/A-Z/Oblíbené → kdyby byl aktivní jiný režim, sjeď na Populární.
-        val ctvModes = setOf(Mode.POPULAR, Mode.AZ, Mode.FAVORITES)
-        val mode = if (c == Country.CTV && _state.value.mode !in ctvModes) Mode.POPULAR else _state.value.mode
+        // Nastavení jsou CZ-specifické → na cizí zemi je shodíme, při návratu do ČR je vezmeme znovu
+        // z Nastavení (prohlídka P2: dřív z aktuálního stavu, který byl po cestě přes cizí zemi prázdný).
+        val keepExcluded = if (c == Country.CZ) settingsExcluded() else emptySet()
+        val mode = modeFor(c, _state.value.mode)
         _state.update { it.copy(country = c, mode = mode, selectedCategory = null, excluded = keepExcluded, categories = emptyList()) }
         refresh()
     }
@@ -191,7 +223,8 @@ class PodcastDiscoveryViewModel @Inject constructor(
             return
         }
         browseJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true, endReached = false) }
+            // Prohlídka P1: zrušené donačítání nesmí nechat loadingMore = true (stránkování by navždy stálo).
+            _state.update { it.copy(loading = true, loadingMore = false, endReached = false) }
             // Kategorie načítáme jen když je ještě nemáme pro danou zemi (mění se s setCountry).
             if (s.categories.isEmpty()) {
                 val cats = runCatching { repo.categories(s.country.code) }.getOrDefault(emptyList())
@@ -219,28 +252,39 @@ class PodcastDiscoveryViewModel @Inject constructor(
         if (s.loading || s.loadingMore || s.endReached || s.mode == Mode.FAVORITES) return
         browseJob = viewModelScope.launch {
             _state.update { it.copy(loadingMore = true) }
-            val next = page + 1
-            val res = runCatching {
-                repo.browse(
-                    country = s.country.code,
-                    mode = s.mode.apiValue,
-                    category = s.selectedCategory?.id?.toString(),
-                    exclude = s.excluded.map { it.toString() },
-                    page = next,
-                    pageSize = pageSize,
-                )
-            }.getOrDefault(emptyList())
-            if (res.isEmpty()) {
-                _state.update { it.copy(loadingMore = false, endReached = true) }
-            } else {
+            // Prohlídka P2 (Codex): stránka, kterou klientský filtr celou vyřadí, nezmění počet karet → obrazovka
+            // by další donačtení nespustila. Takovou stránku přeskočíme a bereme další (nejvýš pár naráz).
+            repeat(MAX_EMPTY_PAGES) {
+                val next = page + 1
+                val res = runCatching {
+                    repo.browse(
+                        country = s.country.code,
+                        mode = s.mode.apiValue,
+                        category = s.selectedCategory?.id?.toString(),
+                        exclude = s.excluded.map { it.toString() },
+                        page = next,
+                        pageSize = pageSize,
+                    )
+                }.getOrDefault(emptyList())
+                if (res.isEmpty()) {
+                    _state.update { it.copy(loadingMore = false, endReached = true) }
+                    return@launch
+                }
                 page = next
+                var added = 0
                 // Dedup dle type:ref (server může mezi stránkami vrátit překryv).
                 _state.update { st ->
                     val have = st.results.map { "${it.type}:${it.ref}" }.toSet()
                     val appended = applyClientFilters(res.filterNot { "${it.type}:${it.ref}" in have }, st)
-                    st.copy(loadingMore = false, endReached = res.size < pageSize, results = st.results + appended)
+                    added = appended.size
+                    st.copy(endReached = res.size < pageSize, results = st.results + appended)
+                }
+                if (added > 0 || _state.value.endReached) {
+                    _state.update { it.copy(loadingMore = false) }
+                    return@launch
                 }
             }
+            _state.update { it.copy(loadingMore = false) }
         }
     }
 
@@ -270,4 +314,9 @@ class PodcastDiscoveryViewModel @Inject constructor(
     }
 
     fun consumeMessage() { _state.update { it.copy(message = null) } }
+
+    private companion object {
+        val CTV_MODES = setOf(Mode.POPULAR, Mode.AZ, Mode.FAVORITES)
+        const val MAX_EMPTY_PAGES = 5
+    }
 }

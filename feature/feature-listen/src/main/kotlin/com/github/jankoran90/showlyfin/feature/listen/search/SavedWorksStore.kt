@@ -81,8 +81,9 @@ class SavedWorksStore @Inject constructor(
     @Synchronized
     fun remove(work: SourceSearchResult) {
         val key = profileKey ?: return
-        if (_works.value.none { it.ref == work.ref }) return
-        val list = _works.value.filterNot { it.ref == work.ref }
+        // Prohlídka P3: shoda jako u toggle (ref, jinak název + autor) — ref se mezitím mohl změnit.
+        val found = match(work) ?: return
+        val list = _works.value.filterNot { it === found }
         _works.value = list
         prefs.edit().putString("p:$key", gson.toJson(list)).apply()
         Timber.i("[HRY] odebráno %s (%s)", work.title, work.ref)

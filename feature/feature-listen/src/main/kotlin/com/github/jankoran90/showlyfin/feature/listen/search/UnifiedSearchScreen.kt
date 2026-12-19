@@ -161,9 +161,13 @@ fun UnifiedSearchScreen(
         if (showSeries) serieVm.setQuery(q)
         if (vsAsk) hledatVm.setQuery(q, pauseMs)
     }
-    fun saveRecent() { recent = SearchPrefs.addRecent(ctx, query) }
+    // Prohlídka P2: historie hledání je společná pro zařízení → dítě ji nevidí a jeho dotazy se do ní nepíšou
+    // (dřív dítě vidělo dotazy dospělého a jeho dotazy se objevily dospělým).
+    fun rememberQuery(text: String) { if (!isKidsProfile) recent = SearchPrefs.addRecent(ctx, text) }
+    fun saveRecent() = rememberQuery(query)
+    val shownRecent = if (isKidsProfile) emptyList() else recent
     // F7: co se z hledání otevřelo → „Naposledy otevřené“ v prázdném Hledat
-    val visits = SearchVisits.visits(ctx).collectAsStateWithLifecycle().value.orEmpty()
+    val visits = SearchVisits.visits(ctx).collectAsStateWithLifecycle().value.orEmpty().takeUnless { isKidsProfile }.orEmpty()
     // Revize F7 P3: co otevře dítě, se do Naposledy otevřené dospělého nepíše.
     fun visit(v: SearchVisit) { saveRecent(); if (!isKidsProfile) SearchVisits.add(ctx, v) }
     fun openWork(w: SourceSearchResult) { visit(SearchVisit.of(w)); onOpenNewShow(w) }
@@ -254,6 +258,7 @@ fun UnifiedSearchScreen(
         )
 
         val episodesLoading = epState.loading || !epState.searched
+        val epFailed = active && epState.failed && epState.query.trim() == q
         val atLoading = showAudioteka && atResult == AtLoad.Loading
         val albumsLoading = showAlbums && albumsState.loading
         val ytBooks = albums.filter { it.isYtBook() }
@@ -342,9 +347,9 @@ fun UnifiedSearchScreen(
             )
             showBrowse && q.isEmpty() -> SpokenBrowseHome(
                 home = browseHome,
-                recent = recent,
+                recent = shownRecent,
                 shelf = shelf,
-                onPickRecent = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                onPickRecent = { setQuery(it); rememberQuery(it) },
                 onRemoveRecent = { recent = SearchPrefs.removeRecent(ctx, it) },
                 onClearRecent = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
                 onOpenCategory = { pushBrowse(it.id) },
@@ -361,14 +366,14 @@ fun UnifiedSearchScreen(
                         onVisit = ::reopen,
                         onRemove = { SearchVisits.remove(ctx, it.key) },
                         onClear = { SearchVisits.clear(ctx) },
-                        onTry = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                        onTry = { setQuery(it); rememberQuery(it) },
                     )
                 },
                 shelves = !vsude || SearchPrefs.browseShelves(ctx),
             )
             !active -> RecentSearches(
-                recent = recent,
-                onPick = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                recent = shownRecent,
+                onPick = { setQuery(it); rememberQuery(it) },
                 onRemove = { recent = SearchPrefs.removeRecent(ctx, it) },
                 onClear = { SearchPrefs.clearRecent(ctx); recent = emptyList() },
                 hint = if (q.isEmpty()) "Hledej v knihách, pořadech i epizodách (i v popisu)" +
@@ -383,10 +388,13 @@ fun UnifiedSearchScreen(
                         onVisit = ::reopen,
                         onRemove = { SearchVisits.remove(ctx, it.key) },
                         onClear = { SearchVisits.clear(ctx) },
-                        onTry = { setQuery(it); recent = SearchPrefs.addRecent(ctx, it) },
+                        onTry = { setQuery(it); rememberQuery(it) },
                     )
                 },
             )
+            nothing && epFailed -> Column(Modifier.fillMaxSize().padding(top = Spacing.l)) {
+                HledatStatusRow(failed = true, onRetry = episodesVm::retry, text = EP_FAILED)
+            }
             nothing -> Box(Modifier.fillMaxSize().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
                 Text(
                     "Nic nenalezeno pro „$q“.",
@@ -396,6 +404,8 @@ fun UnifiedSearchScreen(
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = resultsState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
                 // Revize F7 P2/P3: chyba serveru = hláška se Zkusit znovu; čekání na server = proužek načítání
+                // Prohlídka P2: díly sledovaných pořadů se nenačetly (síť/server) ≠ „nic není“
+                if (epFailed) item(key = "ep-status") { HledatStatusRow(failed = true, onRetry = episodesVm::retry, text = EP_FAILED) }
                 if (vsFailed || (vsLoading && top == null)) item(key = "vs-status") {
                     HledatStatusRow(failed = vsFailed, onRetry = hledatVm::retry)
                 }
@@ -556,3 +566,4 @@ fun UnifiedSearchScreen(
 private const val PEOPLE_IN_ALL = 3
 /** Naposledy otevřených v prázdném Hledat. */
 private const val VISITS_SHOWN = 6
+private const val EP_FAILED = "Díly sledovaných pořadů se nenačetly (bez připojení nebo výpadek serveru)."

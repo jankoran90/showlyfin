@@ -163,7 +163,11 @@ private fun PersonRow(photo: String?, name: String, sub: String, icon: ImageVect
 
 /** Revize F7: stav hledání ze serveru nad výsledky — chyba (bez sítě, výpadek) se Zkusit znovu, jinak proužek načítání. */
 @Composable
-internal fun HledatStatusRow(failed: Boolean, onRetry: () -> Unit) {
+internal fun HledatStatusRow(
+    failed: Boolean,
+    onRetry: () -> Unit,
+    text: String = "Autoři, knihy a lidé se teď nenačetli (bez připojení nebo výpadek serveru).",
+) {
     if (!failed) {
         androidx.compose.material3.LinearProgressIndicator(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
@@ -175,7 +179,7 @@ internal fun HledatStatusRow(failed: Boolean, onRetry: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "Autoři, knihy a lidé se teď nenačetli (bez připojení nebo výpadek serveru).",
+            text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
