@@ -67,14 +67,13 @@ class ForumAutoSave @Inject constructor(
      * v prefs a po novém startu procesu pokračuje (revize Codex P1: smrt procesu nesmí nechat „uloženo“ po chybě).
      */
     fun watchManualSave(rid: String, title: String, libraryName: String) {
-        prefs.edit().putString(STATE + rid, SAVED).putString(WATCH + rid, "$title\n$libraryName").apply()
-        watch(rid, title, libraryName)
+        watch(rid, title, libraryName, persist = true)
     }
 
     /** Jedno hlídání na nahrávku (revize 2.0.5: obnovené po startu + nové ruční uložení = dvojí toast). */
     private val watchJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
-    private fun watch(rid: String, title: String, libraryName: String) {
+    private fun watch(rid: String, title: String, libraryName: String, persist: Boolean = false) {
         lateinit var job: kotlinx.coroutines.Job
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
@@ -96,10 +95,14 @@ class ForumAutoSave @Inject constructor(
                 }
             } finally {
                 // Zrušené starší hlídání nesmaže záznam novějšího.
-                if (watchJobs.remove(rid, job)) prefs.edit().remove(WATCH + rid).apply()
+                synchronized(watchJobs) { if (watchJobs.remove(rid, job)) prefs.edit().remove(WATCH + rid).apply() }
             }
         }
-        watchJobs.put(rid, job)?.cancel()
+        // Zápis do prefs a výměna hlídání atomicky vůči `finally` staršího (revize Codex: jinak smaže nový záznam).
+        synchronized(watchJobs) {
+            if (persist) prefs.edit().putString(STATE + rid, SAVED).putString(WATCH + rid, "$title\n$libraryName").apply()
+            watchJobs.put(rid, job)?.cancel()
+        }
         job.start()
     }
 
