@@ -149,7 +149,8 @@ class PodcastDetailViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             val result = runCatching { repo.getPodcastDetail(itemId) }
-            if (currentItemId != itemId) return@launch
+            // Revize: zrušený běh (nové load) nesmí ukázat chybu; pozdní odpověď jiného pořadu zahodit.
+            if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException || currentItemId != itemId) return@launch
             result
                 .onSuccess { d ->
                     raw = d

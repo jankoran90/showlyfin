@@ -33,15 +33,20 @@ class ShowFollowViewModel @Inject constructor(
      * Přestat sledovat by ho smazal celé rodině.
      */
     val sources: StateFlow<List<PodcastSource>> =
-        combine(sourcesRepo.sources, profiles.activeProfile, profiles.activeConfig) { srcs, active, cfg ->
-            val myUuid = active?.profileUuid
-            srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || it.key in cfg.sharedSourceKeys }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        combine(sourcesRepo.sources, profiles.activeProfile, profiles.activeConfig, ::mine)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, mine(sourcesRepo.sources.value, profiles.activeProfile.value, profiles.activeConfig.value))
+
+    private fun mine(
+        srcs: List<PodcastSource>,
+        active: com.github.jankoran90.showlyfin.core.data.entity.ProfileEntity?,
+        cfg: com.github.jankoran90.showlyfin.core.domain.ProfileConfig,
+    ): List<PodcastSource> =
+        srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == active?.profileUuid || it.key in cfg.sharedSourceKeys }
 
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
-    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin == true
+    fun canFollow(): Boolean = sourcesRepo.isConfigured && profiles.activeProfile.value?.isAdmin != false
 
     fun sourceOf(list: List<PodcastSource>, type: String, ref: String): PodcastSource? =
         list.firstOrNull { it.type == type && it.ref == ref }

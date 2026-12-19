@@ -97,6 +97,7 @@ class PodcastTimelineViewModel @Inject constructor(
     /** Aktuálně promítnuté zdroje (zrcadlo repo.sources) — kvůli rozhodnutí „noSources". */
     private var sources: List<PodcastSource> = emptyList()
     private var loadJob: Job? = null
+    private var lastHidden: Set<String>? = null
 
     init {
         // Reaktivně sleduj sdílený seznam zdrojů — přidání/odebrání → přepočti timeline.
@@ -112,11 +113,13 @@ class PodcastTimelineViewModel @Inject constructor(
         ) { srcs, myUuid, (shared, hidden) ->
             srcs.filter { it.addedBy.isNullOrBlank() || it.addedBy == myUuid || "${it.type}:${it.ref}" in shared } to hidden
         }
-            // Jen skutečná změna (obnova serverového seznamu se stejnými zdroji nenačítá znovu).
-            .distinctUntilChanged { a, b -> a.first.map { it.id } == b.first.map { it.id } && a.second == b.second }
-            .onEach { (visible, _) ->
+            .onEach { (visible, hidden) ->
+                // Jen skutečná změna načítá znovu (obnova seznamu se stejnými zdroji ani prázdný start ne);
+                // názvy a obrázky zdrojů se převezmou vždy.
+                val changed = visible.map { it.id } != sources.map { it.id } || (lastHidden != null && hidden != lastHidden)
                 sources = visible
-                load()
+                lastHidden = hidden
+                if (changed) load()
             }
             .launchIn(viewModelScope)
     }
