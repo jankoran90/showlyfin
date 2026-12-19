@@ -24,6 +24,7 @@ fun PodcastyNewWeek(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val timelineVm: PodcastTimelineViewModel = hiltViewModel()
     val playerVm: AudiobookPlayerViewModel = hiltViewModel()
+    androidx.compose.runtime.LaunchedEffect(sourceType) { timelineVm.setTypeOverride(sourceType) }
     val tl by timelineVm.state.collectAsStateWithLifecycle()
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
     val playerState by playerVm.state.collectAsStateWithLifecycle()

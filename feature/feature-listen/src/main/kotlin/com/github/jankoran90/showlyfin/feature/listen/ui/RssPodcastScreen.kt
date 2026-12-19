@@ -474,14 +474,14 @@ fun RssPodcastScreen(
                 ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Přidat do fronty (další)") {
                     viewModel.enqueue(ep, fallbackTitle, atFront = true)
                 },
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
+                    viewModel.enqueue(ep, fallbackTitle, atFront = false)
+                },
                 if (isAdmin) {
                     ListenEpisodeAction(Icons.AutoMirrored.Rounded.MenuBook, "Udělat knihu z dílů…") {
                         ruleDraft.value = SeriesRuleDraft.fromEpisode(ep.title)
                     }
                 } else null,
-                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
-                    viewModel.enqueue(ep, fallbackTitle, atFront = false)
-                },
                 offlineDownloadAction(
                     status = offlineStates[viewModel.episodeKey(ep)]?.status ?: OfflineStatus.NONE,
                     progress = offlineStates[viewModel.episodeKey(ep)]?.progress ?: 0f,

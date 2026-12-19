@@ -507,14 +507,14 @@ fun YoutubeChannelScreen(
                 ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Přidat do fronty (další)") {
                     viewModel.enqueue(ep, atFront = true)
                 },
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
+                    viewModel.enqueue(ep, atFront = false)
+                },
                 if (isAdmin) {
                     ListenEpisodeAction(Icons.AutoMirrored.Rounded.MenuBook, "Udělat knihu z dílů…") {
                         ruleDraft.value = SeriesRuleDraft.fromEpisode(ep.title)
                     }
                 } else null,
-                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
-                    viewModel.enqueue(ep, atFront = false)
-                },
                 // Kiosek (dětský telefon): sdílení otevírá jiné appky → skryté.
                 if (!kiosk) ListenEpisodeAction(Icons.Rounded.Share, "Sdílet epizodu") {
                     val chTitle = state.channelTitle ?: channelTitle

@@ -222,7 +222,12 @@ private fun SlovoProfileCard(profile: ProfileEntity, active: Boolean, onClick: (
             Column(Modifier.weight(1f)) {
                 Text(profile.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    text = if (profile.isAdmin) "Dospělý — plný přístup, vlastní ABS účet" else "Děti — dětská knihovna + schválené podcasty",
+                    text = when {
+                        // Tester 2.0.6 (P3): Test nemá ABS účet — podtitul nesmí slibovat vlastní.
+                        profile.profileUuid == SlovoProfiles.UUID_TEST -> "Testovací — bez ABS účtu, nesahá na ostré profily"
+                        profile.isAdmin -> "Dospělý — plný přístup, vlastní ABS účet"
+                        else -> "Děti — dětská knihovna + schválené podcasty"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

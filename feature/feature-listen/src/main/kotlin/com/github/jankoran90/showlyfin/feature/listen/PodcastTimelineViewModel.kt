@@ -127,6 +127,18 @@ class PodcastTimelineViewModel @Inject constructor(
     /** Veřejné: znovu načti timeline (pull-to-refresh / vstup do tabu). */
     fun refresh() = load()
 
+    // Tester/revize 2.0.6 (P3): filtr lišty Podcastů (ČT / YouTube…) má přednost před filtrem z Nastavení —
+    // dřív se protínaly (YouTube v Nastavení × ČT v liště = prázdné „Nové za týden“) a „Všechny nové díly ›“
+    // lištu ignorovaly. Sdílená instance VM (aktivita) → platí pro blok i celý přehled.
+    private var typeOverride: String? = null
+
+    fun setTypeOverride(type: String) {
+        val v = type.takeIf { it != "all" }
+        if (v == typeOverride) return
+        typeOverride = v
+        load()
+    }
+
     /**
      * Agreguje epizody všech zdrojů paralelně, parsuje datum, odfiltruje starší než nastavený rozsah,
      * seřadí sestupně a rozdělí do časových bucketů. Epizody bez data (datum se NEPODAŘILO naparsovat)
@@ -148,7 +160,7 @@ class PodcastTimelineViewModel @Inject constructor(
             val rangeDays = prefs.podcastTimelineRangeDays
             val cutoff = if (rangeDays <= 0) Long.MIN_VALUE
                          else System.currentTimeMillis() - rangeDays.toLong() * DAY_MS
-            val typeFilter = prefs.podcastSourceTypeFilter   // all|rss|youtube
+            val typeFilter = typeOverride ?: prefs.podcastSourceTypeFilter   // all|rss|youtube|ctv
             val onlyDownloaded = prefs.podcastOnlyDownloaded
 
             val collected = runCatching {

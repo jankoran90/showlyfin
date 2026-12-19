@@ -460,14 +460,14 @@ fun CtvProgramScreen(
                 ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Přidat do fronty (další)") {
                     viewModel.enqueue(ep, atFront = true)
                 },
+                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
+                    viewModel.enqueue(ep, atFront = false)
+                },
                 if (isAdmin) {
                     ListenEpisodeAction(Icons.AutoMirrored.Rounded.MenuBook, "Udělat knihu z dílů…") {
                         ruleDraft.value = SeriesRuleDraft.fromEpisode(ep.title)
                     }
                 } else null,
-                ListenEpisodeAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Přidat do fronty (na konec)") {
-                    viewModel.enqueue(ep, atFront = false)
-                },
                 // User (2026-08-15 16:49) — „Reset poslechu" jen u rozposlouchané epizody.
                 if (resumeMarks[viewModel.episodeKey(ep)] != null) {
                     ListenEpisodeAction(
