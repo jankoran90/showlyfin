@@ -63,27 +63,44 @@ class ForumAutoSave @Inject constructor(
      * Ruční „Uložit do knihovny“ přijaté serverem → hlídání výsledku v rozsahu appky, ne obrazovky Hledat
      * (prohlídka P1/P2: odchod z Hledat dřív sledování zrušil a značka „uloženo“ zůstala i po chybě serveru).
      * Značka „uloženo“ platí hned (automat ji neuloží podruhé, zrcadlení si knihu dohledá samo); chyba serveru
-     * ji zase sundá. Čeká se stejně dlouho jako automat (velký archiv až hodinu).
+     * ji zase sundá. Čeká se stejně dlouho jako automat (velký archiv až hodinu). Rozběhlé hlídání je zapsané
+     * v prefs a po novém startu procesu pokračuje (revize Codex P1: smrt procesu nesmí nechat „uloženo“ po chybě).
      */
     fun watchManualSave(rid: String, title: String, libraryName: String) {
-        prefs.edit().putString(STATE + rid, SAVED).apply()
+        prefs.edit().putString(STATE + rid, SAVED).putString(WATCH + rid, "$title\n$libraryName").apply()
+        watch(rid, title, libraryName)
+    }
+
+    private fun watch(rid: String, title: String, libraryName: String) {
         scope.launch {
-            repeat(POLL_ROUNDS) {
-                delay(POLL_MS)
-                val st = runCatching { forum.status(rid, start = false) }.getOrNull() ?: return@repeat
-                when (st.libraryState) {
-                    "hotovo" -> {
-                        rememberItem(rid, st.libraryItemId)
-                        toast("„$title“ je v knihovně $libraryName.")
-                        return@launch
-                    }
-                    "chyba" -> {
-                        unmarkSaved(rid)
-                        toast("„$title“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}")
-                        return@launch
+            try {
+                repeat(POLL_ROUNDS) {
+                    delay(POLL_MS)
+                    val st = runCatching { forum.status(rid, start = false) }.getOrNull() ?: return@repeat
+                    when (st.libraryState) {
+                        "hotovo" -> {
+                            rememberItem(rid, st.libraryItemId)
+                            toast("„$title“ je v knihovně $libraryName.")
+                            return@launch
+                        }
+                        "chyba" -> {
+                            unmarkSaved(rid)
+                            toast("„$title“ se do knihovny neuložila: ${st.libraryError ?: "neznámá chyba"}")
+                            return@launch
+                        }
                     }
                 }
+            } finally {
+                prefs.edit().remove(WATCH + rid).apply()
             }
+        }
+    }
+
+    init {
+        // Hlídání ručních uložení přerušená smrtí procesu běží dál (viz [watchManualSave]).
+        prefs.all.keys.filter { it.startsWith(WATCH) }.forEach { key ->
+            val (title, lib) = (prefs.getString(key, null) ?: "").split("\n", limit = 2).let { it.getOrElse(0) { "" } to it.getOrElse(1) { "" } }
+            watch(key.removePrefix(WATCH), title, lib)
         }
     }
 
@@ -266,6 +283,7 @@ class ForumAutoSave @Inject constructor(
         private const val PREFS = "forum_autosave"
         private const val LISTENED = "ms:"
         private const val STATE = "st:"
+        private const val WATCH = "watch:"
         private const val ATTEMPTS = "n:"
         private const val SAVED = "ulozeno"
         private const val ITEM = "item:"
