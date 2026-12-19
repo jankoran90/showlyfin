@@ -50,7 +50,13 @@ class AbsRepository @Inject constructor(
         get() = prefs.hideFinishedEpisodes
         set(value) { prefs.hideFinishedEpisodes = value }
 
+    /** Souběžná čtení `/api/me` a `/api/libraries` jedním dotazem (AbsShortCache); zápis průběhu je smaže. */
+    private val meCache = AbsShortCache<com.github.jankoran90.showlyfin.data.abs.model.AbsMeResponse>()
+    private val libsCache = AbsShortCache<com.github.jankoran90.showlyfin.data.abs.model.AbsLibrariesResponse>()
+
     private fun bearer(): String = "Bearer ${prefs.token}"
+    /** Před zápisem průběhu zahodit sloučené `/api/me` (Domů po Ukončit poslech nesmí vidět starý stav). */
+    private suspend fun progressWrite(): AbsService { meCache.clear(); return service }
     private fun api(path: String): String = "${prefs.baseUrl}$path"
 
     fun coverUrl(itemId: String): String =
@@ -100,14 +106,14 @@ class AbsRepository @Inject constructor(
 
     /** Audioknihovní knihovny (mediaType == book). */
     suspend fun getAudiobookLibraries(): List<AbsLibrary> =
-        service.getLibraries(api("/api/libraries"), bearer())
+        libsCache.get(prefs.baseUrl + prefs.token) { service.getLibraries(api("/api/libraries"), bearer()) }
             .libraries.filter { it.mediaType == "book" }
 
     /** Audioknihy v knihovně, obohacené o progress uživatele. */
     suspend fun getAudiobooks(libraryId: String): List<Audiobook> {
         // Prohlídka 19. 12. (P1): výpadek průběhu dřív udělal ze všech knih neposlouchané (zmizely z Pokračovat
         // i Dohráno) — chyba teď projde volajícímu, ten nechá poslední seznam a zkusí to znovu.
-        val progressByItem: Map<String, AbsMediaProgress> = service.getMe(api("/api/me"), bearer())
+        val progressByItem: Map<String, AbsMediaProgress> = meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
             .mediaProgress
             .filter { it.episodeId == null && it.libraryItemId != null }
             .associateBy { it.libraryItemId!! }
@@ -143,7 +149,7 @@ class AbsRepository @Inject constructor(
         val m = item.media
         val md = m?.metadata
         val progress = runCatching {
-            service.getMe(api("/api/me"), bearer())
+            meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
                 .mediaProgress.firstOrNull { it.libraryItemId == itemId }
         }.getOrNull()
         val book = Audiobook(
@@ -182,14 +188,14 @@ class AbsRepository @Inject constructor(
 
     /** Podcastové knihovny (mediaType == podcast). */
     suspend fun getPodcastLibraries(): List<AbsLibrary> =
-        service.getLibraries(api("/api/libraries"), bearer())
+        libsCache.get(prefs.baseUrl + prefs.token) { service.getLibraries(api("/api/libraries"), bearer()) }
             .libraries.filter { it.mediaType == "podcast" }
 
     /** Podcasty v knihovně. numUnfinished = numEpisodes − dokončené epizody (odhad z /api/me). */
     suspend fun getPodcasts(libraryId: String): List<Podcast> {
         // dokončené epizody na podcast (libraryItemId): počítáme jen finished, ostatní bereme jako nepřehrané
         val finishedByItem: Map<String, Int> = runCatching {
-            service.getMe(api("/api/me"), bearer())
+            meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
                 .mediaProgress
                 .filter { it.episodeId != null && it.isFinished && it.libraryItemId != null }
                 .groupingBy { it.libraryItemId!! }
@@ -218,7 +224,7 @@ class AbsRepository @Inject constructor(
         val m = item.media
         val md = m?.metadata
         val progressByEpisode = runCatching {
-            service.getMe(api("/api/me"), bearer())
+            meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
                 .mediaProgress
                 .filter { it.episodeId != null && it.libraryItemId == itemId }
                 .associateBy { it.episodeId!! }
@@ -379,7 +385,7 @@ class AbsRepository @Inject constructor(
      */
     suspend fun setEpisodeFinished(itemId: String, episodeId: String, finished: Boolean): Boolean =
         runCatching {
-            val resp = service.patchProgress(
+            val resp = progressWrite().patchProgress(
                 api("/api/me/progress/$itemId/$episodeId"), bearer(),
                 AbsProgressUpdate(isFinished = finished, currentTime = if (finished) null else 0.0),
             )
@@ -390,7 +396,7 @@ class AbsRepository @Inject constructor(
     /** User (2026-08-15 16:49) — „Označit jako poslechnuté" audioknihy (bez episodeId = celá kniha). */
     suspend fun setBookFinished(itemId: String, finished: Boolean = true) {
         runCatching {
-            val resp = service.patchProgress(
+            val resp = progressWrite().patchProgress(
                 api("/api/me/progress/$itemId"), bearer(),
                 AbsProgressUpdate(isFinished = finished),
             )
@@ -415,7 +421,7 @@ class AbsRepository @Inject constructor(
      */
     suspend fun resetProgress(itemId: String) {
         runCatching {
-            val resp = service.patchProgress(
+            val resp = progressWrite().patchProgress(
                 api("/api/me/progress/$itemId"), bearer(),
                 AbsProgressUpdate(currentTime = 0.0, progress = 0.0),
             )
@@ -435,7 +441,7 @@ class AbsRepository @Inject constructor(
     suspend fun endListening(itemId: String, progressId: String?) {
         if (progressId != null) {
             runCatching {
-                val resp = service.deleteProgress(api("/api/me/progress/$progressId"), bearer())
+                val resp = progressWrite().deleteProgress(api("/api/me/progress/$progressId"), bearer())
                 if (resp.isSuccessful) {
                     Timber.i("[ABS] endListening: progress $progressId (item $itemId) smazán DELETEm")
                     return
@@ -452,7 +458,7 @@ class AbsRepository @Inject constructor(
      * Na rozdíl od ostatních čtení chybu NEPOLYKÁ (offline → výjimka → nic se neodešle ani nepřevezme).
      */
     suspend fun bookProgressByItem(): Map<String, AbsMediaProgress> =
-        service.getMe(api("/api/me"), bearer())
+        meCache.get(prefs.baseUrl + prefs.token) { service.getMe(api("/api/me"), bearer()) }
             .mediaProgress
             .filter { it.episodeId == null && it.libraryItemId != null }
             .associateBy { it.libraryItemId!! }
@@ -474,18 +480,18 @@ class AbsRepository @Inject constructor(
         val url = api("/api/me/progress/$itemId")
         val duration = durationSec.takeIf { it > 0.0 }
         if (isFinished) {
-            val resp = service.patchProgress(url, bearer(), AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration))
+            val resp = progressWrite().patchProgress(url, bearer(), AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration))
             if (!resp.isSuccessful) Timber.w("[ABS] pushBookProgress(finished) HTTP ${resp.code()} pro $itemId")
             return resp.isSuccessful
         }
         if (serverFinished) {
-            val reset = service.patchProgress(url, bearer(), AbsProgressUpdate(isFinished = false))
+            val reset = progressWrite().patchProgress(url, bearer(), AbsProgressUpdate(isFinished = false))
             if (!reset.isSuccessful) {
                 Timber.w("[ABS] pushBookProgress(unfinish) HTTP ${reset.code()} pro $itemId")
                 return false
             }
         }
-        val resp = service.patchProgress(
+        val resp = progressWrite().patchProgress(
             url, bearer(),
             AbsProgressUpdate(
                 currentTime = currentTimeSec,
