@@ -106,7 +106,13 @@ class SlovoProfileManager @Inject constructor(
      * se vyprázdní (revize: config by z nich jinak sestavil údaje s `userId = slovo-adult`).
      */
     private suspend fun repairServerKeys() {
-        val fixed = mapOf(SlovoProfiles.UUID_ADULT to SlovoProfiles.KEY_ADULT, SlovoProfiles.UUID_NEL to SlovoProfiles.KEY_NEL)
+        // N52 (user 19. 12.): i legacy Honza (`slovo-main`, telefon od verze 1.0.0) — config na serveru předem
+        // zkopírován ze záznamu Filmů do `slovo-main` i s přihlášením (scripts/profil_kopie_config.py --i-prihlaseni).
+        val fixed = mapOf(
+            SlovoProfiles.UUID_ADULT to SlovoProfiles.KEY_ADULT,
+            SlovoProfiles.UUID_NEL to SlovoProfiles.KEY_NEL,
+            SlovoProfiles.UUID_LEGACY_MAIN to SlovoProfiles.KEY_LEGACY_MAIN,
+        )
         for (p in profileRepository.getAll()) {
             val key = fixed[p.profileUuid] ?: continue
             if (p.jellyfinUserId == key) continue

@@ -36,4 +36,6 @@ object SlovoProfiles {
     const val KEY_TEST = "slovo-test"
     /** Legacy single-profil UUID (appka 1.0.0–1.0.8) — pro rozpoznání migrace. */
     const val UUID_LEGACY_MAIN = "slovo-main"
+    /** Serverový klíč legacy Honzy (N52, 19. 12.): vlastní záznam Slova, ne záznam Filmů `3bfabcbd…`. */
+    const val KEY_LEGACY_MAIN = "slovo-main"
 }
