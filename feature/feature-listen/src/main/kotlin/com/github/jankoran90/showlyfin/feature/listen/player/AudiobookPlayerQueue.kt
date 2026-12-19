@@ -43,6 +43,9 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                     )
                 }?.takeIf { it.url.isNotBlank() },
                 bookPart = o.optBoolean("bookPart", false),
+                bookId = if (o.isNull("bookId")) null else o.optString("bookId").takeIf { it.isNotBlank() },
+                bookChapter = o.optInt("bookChapter", 0),
+                bookChapters = o.optInt("bookChapters", 0),
             )
         }
     }.getOrElse { emptyList() }
@@ -74,6 +77,9 @@ internal fun AudiobookPlayerConnection.queueOrRefresh(episode: QueuedEpisode) {
         direct = if (old.direct?.url?.startsWith("http") == true && episode.direct?.url?.startsWith("http") != true) old.direct
         else episode.direct ?: old.direct,
         bookPart = episode.bookPart || old.bookPart,
+        bookId = episode.bookId ?: old.bookId,
+        bookChapter = if (episode.bookChapter > 0) episode.bookChapter else old.bookChapter,
+        bookChapters = if (episode.bookChapter > 0) episode.bookChapters else old.bookChapters,
     )
     if (merged != old) setQueue(q.toMutableList().also { it[idx] = merged })
 }
@@ -94,6 +100,9 @@ internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: Lis
                 .put("description", q.description ?: JSONObject.NULL)
                 .put("podcastTitle", q.podcastTitle ?: JSONObject.NULL)
                 .put("bookPart", q.bookPart)
+                .put("bookId", q.bookId ?: JSONObject.NULL)
+                .put("bookChapter", q.bookChapter)
+                .put("bookChapters", q.bookChapters)
                 .put(
                     "direct",
                     q.direct?.let {

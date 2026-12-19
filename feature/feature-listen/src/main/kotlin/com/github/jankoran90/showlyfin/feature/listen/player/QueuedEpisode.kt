@@ -17,7 +17,16 @@ data class QueuedEpisode(
     val direct: DirectAudio? = null,
     /** Díl knihy z dílů (série přehraná jako kniha) — pořadí je dané, ve frontě nejde přeřadit (user 19. 12. 08:36). */
     val bookPart: Boolean = false,
-)
+    /** N54: identita knihy (klíč první kapitoly) — dvě knihy téhož pořadu za sebou se nespojí v jednu. */
+    val bookId: String? = null,
+    /** N54: pořadí kapitoly v knize (1…) a počet kapitol; 0 = neznámé (stará fronta). */
+    val bookChapter: Int = 0,
+    val bookChapters: Int = 0,
+) {
+    /** Název ve frontě: díl knihy s číslem kapitoly (díly NaVýbornou mají stejný název, user 19. 12.). */
+    val queueTitle: String
+        get() = if (bookChapter > 0) "Kap. $bookChapter/$bookChapters · $title" else title
+}
 
 /** Přímý audio zdroj (RSS enclosure nebo náš YouTube proxy) pro frontu/přehrávač bez ABS. */
 data class DirectAudio(

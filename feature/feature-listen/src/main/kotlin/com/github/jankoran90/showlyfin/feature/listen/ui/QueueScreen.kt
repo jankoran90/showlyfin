@@ -262,7 +262,7 @@ fun QueueScreen(
     queueAction?.let { q ->
         val idx = queue.indexOfFirst { it.episodeId == q.episodeId }
         ListenEpisodeActionSheet(
-            title = q.title,
+            title = q.queueTitle,
             infoLine = q.podcastTitle,
             actions = listOfNotNull(
                 ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát teď") { viewModel.playQueued(q) },

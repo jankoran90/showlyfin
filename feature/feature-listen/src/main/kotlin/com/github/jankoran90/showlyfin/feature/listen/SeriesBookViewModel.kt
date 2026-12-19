@@ -111,14 +111,18 @@ class SeriesBookViewModel @Inject constructor(
         val ch = chapters.getOrNull(index) ?: return
         // Zbytek knihy za kapitolu i když už je načtená (spuštěná třeba z Domů) — jinak by po ní fronta nenavázala.
         val bookKeys = chapters.mapTo(HashSet()) { it.key }
-        val tail = chapters.drop(index).map { it.queued.copy(bookPart = true) }
+        val bookId = chapters.first().key
+        val parts = chapters.mapIndexed { i, c ->
+            c.queued.copy(bookPart = true, bookId = bookId, bookChapter = i + 1, bookChapters = chapters.size)
+        }
+        val tail = parts.drop(index)
         connection.setQueue(tail + connection.queue.value.filterNot { it.episodeId in bookKeys })
         val st = playerState.value
         if (st.isActive && st.currentEpisodeId == ch.key) {
             if (!st.isPlaying) connection.play()
             return
         }
-        connection.playDirectEpisode(ch.queued.copy(bookPart = true))
+        connection.playDirectEpisode(parts[index])
     }
 
     /** „Od začátku": smaž pozice všech kapitol a hraj první. */

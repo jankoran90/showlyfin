@@ -1,0 +1,260 @@
+package com.github.jankoran90.showlyfin.feature.listen.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.github.jankoran90.showlyfin.data.abs.model.Chapter
+import com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel
+import com.github.jankoran90.showlyfin.feature.listen.ListenSourceTarget
+import com.github.jankoran90.showlyfin.feature.listen.bookmarks.Bookmark
+import com.github.jankoran90.showlyfin.feature.listen.player.PlayerState
+import com.github.jankoran90.showlyfin.feature.listen.player.QueuedEpisode
+
+/*
+ * Části přehrávače (obal, název, posuvník + ovládání, seznam pod ním) — skládá je AudiobookPlayerScreen
+ * pod sebe (na výšku) nebo do dvou sloupců (na šířku, N55 user 19. 12.).
+ */
+
+/** YouTube / ČT náhled = širší 16:9 rám s ořezem (zapečené černé pruhy), jinak čtverec. */
+internal fun PlayerState.wideCover(): Boolean =
+    currentEpisodeId?.let { it.startsWith("yt:") || it.startsWith("ctv:") } == true
+
+/** Obal; ťuk = karta pořadu / knihy (PERCH SHW-69). Velikost dává [modifier]. */
+@Composable
+internal fun PlayerCover(state: PlayerState, onOpen: () -> Unit, modifier: Modifier) {
+    val wide = state.wideCover()
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (state.coverUrl != null) {
+            AsyncImage(
+                model = state.coverUrl,
+                contentDescription = state.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (wide) ContentScale.Crop else ContentScale.Fit,
+            )
+        }
+        if (state.isBuffering) CircularProgressIndicator()
+    }
+}
+
+/** Host, název se srdíčkem, autoři, kapitola a přepínač na video. */
+@Composable
+internal fun PlayerInfo(
+    state: PlayerState,
+    viewModel: AudiobookPlayerViewModel,
+    audioOnly: Boolean,
+    onOpenSource: (ListenSourceTarget) -> Unit,
+    onOpenPerson: ((String, String) -> Unit)?,
+    onOpenVersions: ((title: String, author: String?, itemId: String, cover: String?) -> Unit)?,
+    onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Host jako poutač nad titulkem i v now-playing (když je rozpoznán a zapnuto).
+        state.guest?.takeIf { it.isNotBlank() && viewModel.episodeDisplay.highlightGuest }?.let { g ->
+            Text(
+                g,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+        // Název = proklik na kartu pořadu / knihy (jako obal); srdíčko vpravo = Oblíbené díly (user 2026-12-14 19:25–19:27).
+        val favs by viewModel.favorites.collectAsStateWithLifecycle()
+        val isEpisode = state.isPodcastEpisode && state.currentEpisodeId != null
+        val isFav = isEpisode && favs.any { it.episodeId == state.currentEpisodeId }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (isEpisode) Spacer(Modifier.size(48.dp))
+            Text(
+                state.title.ifBlank { "Načítám…" },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).clickable { viewModel.currentSourceTarget()?.let(onOpenSource) },
+            )
+            if (isEpisode) IconButton(onClick = { viewModel.toggleFavoriteCurrent() }) {
+                Icon(
+                    if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isFav) "Odebrat z oblíbených" else "Přidat do oblíbených",
+                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        PlayerBookCredits(
+            state, onOpenPerson,
+            onOpenVersions = onOpenVersions?.let { open ->
+                (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)
+                    ?.let { t -> { open(state.title, state.author, t.itemId, state.coverUrl) } }
+            },
+        )
+        state.currentChapterTitle?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        // ADAPT (2026-09-04): přepínač na video verzi PRÁVĚ HRANÉ epizody — jen YouTube/ČT
+        // (RSS video jde přes jfItemId, ten fronta nenese), jen dospělý profil.
+        if (!audioOnly && viewModel.hasVideoOption()) {
+            OutlinedButton(
+                onClick = { viewModel.switchToVideo()?.let { url -> onPlayVideo(url, state.title, state.coverUrl) } },
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Přepnout na video", Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
+
+/** Posuvník s časy, hlavní ovládání a řada doplňků (Zesílit, Ticho pryč, záložka). */
+@Composable
+internal fun PlayerSeekAndControls(
+    state: PlayerState,
+    chapters: List<Chapter>,
+    queue: List<QueuedEpisode>,
+    viewModel: AudiobookPlayerViewModel,
+    audioOnly: Boolean,
+    itemBookmarks: List<Bookmark>,
+) {
+    var scrubbing by remember { mutableStateOf(false) }
+    var scrubMs by remember { mutableStateOf(0f) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val dur = state.durationMs.coerceAtLeast(1L)
+        val sliderValue = if (scrubbing) scrubMs else state.positionMs.toFloat()
+        if (!audioOnly && viewModel.playerPrefs.bookmarkMarks) BookmarkMarks(itemBookmarks, state.durationMs)
+        Slider(
+            value = sliderValue.coerceIn(0f, dur.toFloat()),
+            onValueChange = { scrubbing = true; scrubMs = it },
+            onValueChangeFinished = { viewModel.seekTo(scrubMs.toLong()); scrubbing = false },
+            valueRange = 0f..dur.toFloat(),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(fmt(sliderValue.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val rightLabel = if (state.showRemainingTime) {
+                "-" + fmt((state.durationMs - sliderValue.toLong()).coerceAtLeast(0L))
+            } else fmt(state.durationMs)
+            Text(rightLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(6.dp))
+        PlayerTransportRow(state, chapters, queue, viewModel, canBookmark = !audioOnly)
+        // AMPHORA F4 / PR1: Zesílit hlas · tento pořad, Ticho pryč, nabídka po spánku.
+        PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly)
+    }
+}
+
+/**
+ * Subtilní seznam pod ovládáním: fronta (podcast) nebo kapitoly (audiokniha), hrající zvýrazněno.
+ * AMPHORA F5: má-li položka záložky, přepínač Kapitoly / Fronta ↔ Záložky (bez jiného seznamu rovnou záložky).
+ * Zabere zbytek výšky sloupce.
+ */
+@Composable
+internal fun ColumnScope.PlayerBottomList(
+    state: PlayerState,
+    chapters: List<Chapter>,
+    queue: List<QueuedEpisode>,
+    viewModel: AudiobookPlayerViewModel,
+    audioOnly: Boolean,
+    itemBookmarks: List<Bookmark>,
+    showBookmarks: Boolean,
+    onShowBookmarks: (Boolean) -> Unit,
+    onOpenSource: (ListenSourceTarget) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    val otherList = when {
+        state.isPodcastEpisode && queue.isNotEmpty() -> "Fronta"
+        !state.isPodcastEpisode && chapters.isNotEmpty() -> "Kapitoly"
+        else -> null
+    }
+    val bookmarksShown = !audioOnly && itemBookmarks.isNotEmpty() && (showBookmarks || otherList == null)
+    if (!audioOnly && itemBookmarks.isNotEmpty()) {
+        PlayerListToggle(otherList, itemBookmarks.size, bookmarksShown, onShowBookmarks)
+    }
+    if (bookmarksShown) {
+        PlayerBookmarkList(
+            bookmarks = itemBookmarks,
+            onSeek = viewModel::seekToBookmark,
+            onSaveNote = { b, note -> viewModel.updateBookmarkNote(b.id, note) },
+            onDelete = { viewModel.deleteBookmark(it.id) },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+    } else if (state.isPodcastEpisode && queue.isNotEmpty()) {
+        InlineQueueList(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            queue = queue,
+            currentEpisodeId = state.currentEpisodeId,
+            display = viewModel.episodeDisplay,
+            swipeLeft = state.queueSwipeLeft,
+            swipeRight = state.queueSwipeRight,
+            // Právě hrající řádek = proklik na kartu pořadu (user 2026-12-14 19:26).
+            onPlay = { q ->
+                if (q.episodeId == state.currentEpisodeId) viewModel.currentSourceTarget()?.let(onOpenSource)
+                else viewModel.playQueued(q)
+            },
+            onSwipe = { ep, action -> viewModel.onQueueSwipe(ep, action) },
+            onMove = { from, to -> viewModel.moveQueueItem(from, to) },
+            // Prohlídka 2026-12-19: zastaví přehrávání a smaže celou frontu — jen po potvrzení.
+            onClear = onClearAll,
+            // Tester 2.0.7: s přepínačem „Fronta | Záložky“ nad seznamem by nadpis „Fronta“ byl dvakrát.
+            showHeader = itemBookmarks.isEmpty() || audioOnly,
+            clearAtEnd = true,
+        )
+    } else if (chapters.isNotEmpty()) {
+        InlineChapterList(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            chapters = chapters,
+            currentIndex = state.currentChapterIndex,
+            onSeek = { viewModel.seekToChapter(it) },
+        )
+    }
+}

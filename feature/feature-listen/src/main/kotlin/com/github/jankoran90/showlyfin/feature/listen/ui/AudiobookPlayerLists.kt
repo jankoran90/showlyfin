@@ -225,7 +225,7 @@ internal fun InlineQueueList(
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             GuestBanner(q.guest, display)
                             Text(
-                                q.title,
+                                q.queueTitle,
                                 style = episodeTitleStyle(display),
                                 // Právě hrající: akcent jako v detailu pořadu (user 19:28 „tady je to přehlednější“) + tučně;
                                 // čitelnost řeší kratší záře přehrávače.
@@ -335,11 +335,15 @@ internal fun bookRunEnd(queue: List<QueuedEpisode>, idx: Int, dir: Int): Int {
     var j = idx
     while (true) {
         val next = queue.getOrNull(j + dir) ?: break
-        if (!next.bookPart || next.podcastTitle != start.podcastTitle) break
+        if (!next.bookPart || !sameBook(start, next)) break
         j += dir
     }
     return j
 }
+
+/** Táž kniha: podle [QueuedEpisode.bookId] (N54), u staré fronty bez něj podle pořadu. */
+private fun sameBook(a: QueuedEpisode, b: QueuedEpisode): Boolean =
+    if (a.bookId != null && b.bookId != null) a.bookId == b.bookId else a.podcastTitle == b.podcastTitle
 
 /** Pozadí swipe gesta: akce podle Nastavení, „odebrat" červeně, ostatní v barvě akcentu. */
 @OptIn(ExperimentalMaterial3Api::class)

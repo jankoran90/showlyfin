@@ -67,7 +67,8 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
             BookmarkNoteDialog(
                 initial = b.note, time = formatBookmarkTime(b.posMs),
                 onSave = { viewModel.updateBookmarkNote(b.id, it); noteFor = null },
-                onDismiss = { noteFor = null },
+                // N56 (user 19. 12.): Zrušit u čerstvé záložky = žádná záložka (ne uložená bez poznámky).
+                onDismiss = { viewModel.deleteBookmark(b.id); noteFor = null },
             )
         }
         state.wakeOffer?.let { mark ->
