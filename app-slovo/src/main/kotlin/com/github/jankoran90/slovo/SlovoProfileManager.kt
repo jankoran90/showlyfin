@@ -101,7 +101,8 @@ class SlovoProfileManager @Inject constructor(
     /**
      * Prohlídka 19. 12. (P1): přihlášení k Jellyfinu (≤ 2.0.4) přepsalo `jellyfinUserId` profilu ID uživatele
      * Jellyfinu — tím se profil Slova přesunul na serverový záznam Filmů téhož účtu. Vrať pevný klíč Slova
-     * (`slovo-adult` / `slovo-nel`); údaje Jellyfinu v configu zůstanou, cast funguje dál.
+     * (`slovo-adult` / `slovo-nel`); údaje Jellyfinu v configu zůstanou, cast funguje dál. Sloupce URL a tokenu
+     * se vyprázdní (revize: config by z nich jinak sestavil údaje s `userId = slovo-adult`).
      */
     private suspend fun repairServerKeys() {
         val fixed = mapOf(SlovoProfiles.UUID_ADULT to SlovoProfiles.KEY_ADULT, SlovoProfiles.UUID_NEL to SlovoProfiles.KEY_NEL)
@@ -109,7 +110,7 @@ class SlovoProfileManager @Inject constructor(
             val key = fixed[p.profileUuid] ?: continue
             if (p.jellyfinUserId == key) continue
             Timber.w("[SLOVO] oprava klíče profilu '${p.name}': '${p.jellyfinUserId}' → '$key'")
-            profileRepository.upsert(p.copy(jellyfinUserId = key))
+            profileRepository.upsert(p.copy(jellyfinUserId = key, serverUrl = "", jellyfinToken = ""))
         }
     }
 

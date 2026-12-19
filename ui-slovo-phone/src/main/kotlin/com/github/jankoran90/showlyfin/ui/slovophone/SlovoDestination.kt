@@ -71,6 +71,7 @@ object SlovoShellPrefs {
     private const val KEY_HERO_BACKDROP = "hero_backdrop"
     private const val KEY_HERO_TINT = "hero_tint"
     private const val KEY_LAST_KIDS = "last_profile_kids"
+    private const val KEY_PINS_VERIFIED = "pins_verified_once"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -78,6 +79,12 @@ object SlovoShellPrefs {
     fun lastKids(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LAST_KIDS, false)
     fun setLastKids(ctx: Context, kids: Boolean) {
         if (lastKids(ctx) != kids) prefs(ctx).edit().putBoolean(KEY_LAST_KIDS, kids).apply()
+    }
+
+    /** Server už aspoň jednou poslal seznam PINů (Pro rodiče offline bez PINu pak smí otevřít, revize 19. 12.). */
+    fun pinsVerifiedOnce(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_PINS_VERIFIED, false)
+    fun setPinsVerifiedOnce(ctx: Context) {
+        if (!pinsVerifiedOnce(ctx)) prefs(ctx).edit().putBoolean(KEY_PINS_VERIFIED, true).apply()
     }
 
     /** Výchozí sekce při otevření appky — Domů (user 2026-08-15: „home obrazovka, co se vždy otevře"). */

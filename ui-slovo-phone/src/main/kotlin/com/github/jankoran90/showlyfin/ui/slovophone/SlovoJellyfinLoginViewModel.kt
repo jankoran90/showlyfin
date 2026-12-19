@@ -99,6 +99,14 @@ class SlovoJellyfinLoginViewModel @Inject constructor(
         viewModelScope.launch {
             val active = profileRepository.activeProfile.value ?: return@launch
             profileRepository.updateConfig(active.id) { cfg -> cfg.copy(credentials = cfg.credentials.copy(jellyfin = null)) }
+            // Revize 19. 12.: přihlášení ≤ 2.0.4 psalo URL a token i do sloupců profilu — z nich by config údaje znovu
+            // sestavil (effectiveConfigFor) a odpojení by neproběhlo.
+            profileRepository.getAll().firstOrNull { it.id == active.id }
+                ?.takeIf { it.serverUrl.isNotBlank() || it.jellyfinToken.isNotBlank() }
+                ?.let {
+                    profileRepository.upsert(it.copy(serverUrl = "", jellyfinToken = ""))
+                    profileRepository.setActive(active.id)
+                }
             _state.update { it.copy(connectedServer = null, error = null) }
         }
     }

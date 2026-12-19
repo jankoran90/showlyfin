@@ -43,12 +43,14 @@ data class SlovoParentUiState(
 @HiltViewModel
 class SlovoParentViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     /** Revize F7 P1: dokud PINy nejsou stažené a profily načtené, nevíme, jestli PIN chybí → zavřeno. */
     private val pinsPulled = MutableStateFlow(false)
     /** Prohlídka 19. 12. (P1): seznam PINů ze serveru opravdu přišel (výpadek ≠ „PIN nikde není“). */
-    private val pinsVerified = MutableStateFlow(false)
+    // Revize: potvrzení ze serveru si appka pamatuje — dospělý bez PINu pak Pro rodiče otevře i offline.
+    private val pinsVerified = MutableStateFlow(SlovoShellPrefs.pinsVerifiedOnce(appContext))
 
     init { pullPins() }
 
@@ -58,7 +60,10 @@ class SlovoParentViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val ok = withTimeoutOrNull(PIN_PULL_TIMEOUT_MS) { profileRepository.pullLoginPins() } == true
-                if (ok) pinsVerified.value = true
+                if (ok) {
+                    SlovoShellPrefs.setPinsVerifiedOnce(appContext)
+                    pinsVerified.value = true
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
             } finally {
