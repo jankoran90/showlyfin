@@ -53,9 +53,10 @@ class AudiobookOwnershipRepository @Inject constructor(
     suspend fun refresh() {
         val url = baseUrl
         if (url.isBlank()) return // bez uploaderu drž poslední známou mapu (ne „všechno legacy")
-        shared.run(url) {
+        shared.run(url) { current ->
             runCatching { service.getAudiobookOwnership("${url.trimEnd('/')}/api/audiobook/ownership", cookie) }
                 .onSuccess { map ->
+                    if (!current()) return@onSuccess // mezitím jiný server (revize 2.0.11)
                     val m = map.mapNotNull { (id, e) -> e.addedBy?.let { id to it } }.toMap()
                     _ownership.value = m
                     saveCache(m)

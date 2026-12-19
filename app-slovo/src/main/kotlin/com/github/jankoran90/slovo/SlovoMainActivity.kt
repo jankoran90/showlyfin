@@ -92,10 +92,11 @@ class SlovoMainActivity : ComponentActivity() {
             }
         })
         lifecycleScope.launch {
-            // Domů do 3 s (2026-12-20): skořápka čeká na profil — zveřejni poslední hned z DB, kontroly níž dobíhají.
-            runCatching { profileRepository.publishLastActiveFast() }
             // Single-user: naseeduj 1 pevný profil (idempotentně).
             slovoProfileManager.ensureSeeded()
+            // Domů do 3 s (2026-12-20): skořápka čeká na profil — zveřejni poslední hned z DB, přihlášení a applier
+            // dobíhají níž. Až po seedu (revize 2.0.11): opravy klíčů a whitelistu Dětí musí být v DB před zveřejněním.
+            runCatching { profileRepository.publishLastActiveFast() }
             // Backend uploader login z build env PŘED aktivací profilu — nastaví `uploader_base_url`,
             // aby zdroje poslechu (podcasty/ČT/YouTube) naskočily. Idempotentní (isAvailable() guard).
             profileRepository.ensureUploaderLogin()

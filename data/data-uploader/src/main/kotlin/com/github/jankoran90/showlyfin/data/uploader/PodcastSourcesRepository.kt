@@ -95,9 +95,11 @@ class PodcastSourcesRepository @Inject constructor(
         if (baseUrl.isBlank()) { synchronized(this) { sourcesTouched = true; _sources.value = emptyList() }; return }
         // Domů do 3 s (2026-12-20): start volal /api/sources 5–6× (Domů, Poslech, Auto, Děti…) → jeden dotaz.
         val url = baseUrl
-        sourcesRefresh.run(url) {
+        sourcesRefresh.run(url) { current ->
             runCatching { remote.listSources(url, cookie) }
                 .onSuccess {
+                    // Revize 2.0.11: mezitím přidaný/odebraný zdroj nebo jiný server — starší odpověď nepřepisuje.
+                    if (!current()) return@onSuccess
                     setSources(it.normalized())
                     Timber.i("[PRESET] zdrojů načteno: %d", it.size)
                 }
@@ -115,7 +117,7 @@ class PodcastSourcesRepository @Inject constructor(
     suspend fun add(type: String, ref: String, title: String, thumbnail: String?, addedBy: String? = null): Boolean {
         if (!isConfigured) return false
         return runCatching { remote.addSource(baseUrl, cookie, type, ref, title, thumbnail, addedBy) }
-            .onSuccess { setSources(it.normalized()) }
+            .onSuccess { sourcesRefresh.invalidate(); setSources(it.normalized()) }
             .onFailure { Timber.w(it, "[PRESET] přidání zdroje selhalo") }
             .isSuccess
     }
@@ -124,7 +126,7 @@ class PodcastSourcesRepository @Inject constructor(
     suspend fun remove(id: String): Boolean {
         if (!isConfigured) return false
         return runCatching { remote.removeSource(baseUrl, cookie, id) }
-            .onSuccess { setSources(it.normalized()) }
+            .onSuccess { sourcesRefresh.invalidate(); setSources(it.normalized()) }
             .onFailure { Timber.w(it, "[PRESET] odebrání zdroje selhalo") }
             .isSuccess
     }
@@ -239,7 +241,10 @@ class PodcastSourcesRepository @Inject constructor(
     }
 
     /** Epizody RSS podcastu (přímé audio enclosure URL). */
-    suspend fun loadRss(feedUrl: String, limit: Int = 50): RssFeed = try {
+    suspend fun loadRss(feedUrl: String, limit: Int = 50): RssFeed = loadRssInner(feedUrl, limit) {}
+
+    /** [onOffline] = vrací se poslední uložený feed místo odpovědi serveru (revize 2.0.11: ten se nesdílí). */
+    private suspend fun loadRssInner(feedUrl: String, limit: Int, onOffline: () -> Unit): RssFeed = try {
         remote.getRssFeed(baseUrl, cookie, feedUrl, limit).let { feed ->
             feed.copy(
                 image = feed.image.httpsUrl(),
@@ -250,7 +255,7 @@ class PodcastSourcesRepository @Inject constructor(
         throw e
     } catch (e: Exception) {
         // Offline / výpadek: poslední načtený feed (stažené díly pak jdou přehrát), jinak původní chyba.
-        offlineCache.readRss(feedUrl)?.also { Timber.w(e, "[OFFLINE] feed z paměti: %s", feedUrl) } ?: throw e
+        offlineCache.readRss(feedUrl)?.also { onOffline(); Timber.w(e, "[OFFLINE] feed z paměti: %s", feedUrl) } ?: throw e
     }
 
     /**
@@ -261,11 +266,13 @@ class PodcastSourcesRepository @Inject constructor(
     suspend fun loadEpisodes(source: PodcastSource, limit: Int = 50): List<SourceEpisode> {
         if (baseUrl.isBlank()) return emptyList()
         // Domů do 3 s (2026-12-20): Nové díly a Pokračovat chtějí na startu tytéž feedy → jeden dotaz (viz [EpisodesMemo]).
-        return episodesMemo.get("$baseUrl|${source.type}:${source.ref}", limit) { fetchEpisodes(source, it) }
+        // Název a obal zdroje se zapékají do dílů → patří do klíče (revize 2.0.11).
+        val key = "$baseUrl|${source.type}:${source.ref}|${source.title}|${source.thumbnail}"
+        return episodesMemo.get(key, limit) { lim, onOffline -> fetchEpisodes(source, lim, onOffline) }
     }
     private val episodesMemo = EpisodesMemo(cacheScope)
 
-    private suspend fun fetchEpisodes(source: PodcastSource, limit: Int): List<SourceEpisode> {
+    private suspend fun fetchEpisodes(source: PodcastSource, limit: Int, onOffline: () -> Unit): List<SourceEpisode> {
         // WEFT (SHW-75/W4): gate jen na baseUrl, NE na cookie. Na cold startu je cookie prázdná
         // (ProfileConfigApplier ji při aplikaci profilu čistí) → `!isConfigured` dřív tiše vracel []
         // → Timeline „Nepodařilo se načíst nové epizody" dokud user nepřepnul záložku. Request
@@ -301,7 +308,7 @@ class PodcastSourcesRepository @Inject constructor(
                         seriesTitle = ep.seasonTitle?.takeIf { it.isNotBlank() },
                     )
                 }
-                else -> loadRss(source.ref, limit).let { feed ->
+                else -> loadRssInner(source.ref, limit, onOffline).let { feed ->
                     feed.episodes.map { ep ->
                         SourceEpisode(
                             id = ep.id,
@@ -324,7 +331,7 @@ class PodcastSourcesRepository @Inject constructor(
         }.onSuccess { eps -> if (source.type != "rss") cacheScope.launch { offlineCache.writeEpisodes(source.key, eps) } }
             .onFailure { Timber.w(it, "[CRUISE] načtení epizod zdroje '%s' selhalo", source.title) }
             // RSS má paměť už v [loadRss]; YouTube/ČT tady (offline Domů / Poslech dětí).
-            .getOrElse { if (source.type != "rss") offlineCache.readEpisodes(source.key).orEmpty() else emptyList() }
+            .getOrElse { onOffline(); if (source.type != "rss") offlineCache.readEpisodes(source.key).orEmpty() else emptyList() }
     }
 
     /**
