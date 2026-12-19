@@ -58,17 +58,20 @@ internal class OfflineBookProgress(
      * `onPlaybackEnded`). No-op, pokud kniha není (už) stažená — nepřidává nový záznam.
      */
     fun updateLocalProgress(itemId: String, positionSec: Double, isFinished: Boolean) {
-        val user = absPrefs.username
-        val server = absPrefs.baseUrl
-        // Slot jiného účtu se odloží, nepřepíše (prohlídka 19. 12., P0).
-        index.computeIfPresent(itemId) { _, dl ->
-            dl.forAccount(user, server).copy(
-                localPositionSec = positionSec,
-                localUpdatedAt = System.currentTimeMillis(),
-                localIsFinished = isFinished,
-                localUser = user.takeIf { it.isNotBlank() },
-                localServer = server.takeIf { it.isNotBlank() },
-            )
+        // Slot jiného účtu se odloží, nepřepíše (prohlídka 19. 12., P0). Pod stejným zámkem jako aktivace a s účtem
+        // čteným uvnitř: zápis se starým účtem nesmí doběhnout až po aktivaci nového (revize ověření P1).
+        synchronized(this) {
+            val user = absPrefs.username
+            val server = absPrefs.baseUrl
+            index.computeIfPresent(itemId) { _, dl ->
+                dl.forAccount(user, server).copy(
+                    localPositionSec = positionSec,
+                    localUpdatedAt = System.currentTimeMillis(),
+                    localIsFinished = isFinished,
+                    localUser = user.takeIf { it.isNotBlank() },
+                    localServer = server.takeIf { it.isNotBlank() },
+                )
+            }
         } ?: return
         onChanged()
         // Síť se mohla vrátit uprostřed offline poslechu (lokální session nemá serverový sync) →

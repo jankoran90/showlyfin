@@ -20,6 +20,8 @@ internal class AbsAuthInterceptor(
 
     private val loginClient by lazy { OkHttpClient() }
     private val lock = Any()
+    /** Poslední obnova tokenu reloginem (starý → nový, vždy tentýž účet) — souběžné 401 se starým tokenem ho použijí. */
+    @Volatile private var lastRefresh: Pair<String, String>? = null
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
@@ -39,9 +41,20 @@ internal class AbsAuthInterceptor(
         // mezitím obnovil souběžný požadavek. Relogin by ho zopakoval pod cizím účtem → nechat 401 (revize ověření);
         // periodické zápisy pozice se zopakují samy.
         val sentToken = original.header("Authorization")?.removePrefix("Bearer ")
-        if (prefs.accountKey() != account || (sentToken != null && sentToken != prefs.token)) {
-            Timber.w("[AbsAuth] 401 s tokenem jiného účtu nebo po přepnutí → bez reloginu")
+        if (prefs.accountKey() != account) {
+            Timber.w("[AbsAuth] 401 po přepnutí účtu → bez reloginu")
             return response
+        }
+        if (sentToken != null && sentToken != prefs.token) {
+            // Výjimka: token obnovil souběžný požadavek TÉHOŽ účtu (zaznamenaná dvojice starý → nový) → zopakovat
+            // s ním; jinak token patří jinému účtu → nechat 401 (revize ověření).
+            val current = prefs.token
+            if (lastRefresh != (sentToken to current)) {
+                Timber.w("[AbsAuth] 401 s tokenem jiného účtu → bez reloginu")
+                return response
+            }
+            response.close()
+            return chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $current").build())
         }
         val pass = prefs.password.takeIf { it.isNotBlank() } ?: run {
             Timber.w("[AbsAuth] 401 a chybí uložené heslo → nelze auto-relogin")
@@ -49,7 +62,10 @@ internal class AbsAuthInterceptor(
         }
 
         val newToken = synchronized(lock) {
-            relogin(base, user, pass)?.takeIf { prefs.accountKey() == account }?.also { prefs.token = it }
+            relogin(base, user, pass)?.takeIf { prefs.accountKey() == account }?.also { fresh ->
+                prefs.token = fresh
+                if (sentToken != null) lastRefresh = sentToken to fresh
+            }
         } ?: run {
             Timber.w("[AbsAuth] auto-relogin selhal (nebo se mezitím přepnul účet)")
             return response
