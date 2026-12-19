@@ -111,7 +111,9 @@ class KnihaSerieViewModel @Inject constructor(
             val old = _state.value.serie?.takeIf { it.id != target.id }
             val oldN = _state.value.n
             val full = repo.detail(target.id) ?: return@launch say("Sérii se nepodařilo načíst")
-            val rest = full.dily.filterNot { dilMatches(it, full.nazev, title, author) }
+            // Přesun v téže sérii: knihu najít i podle čísla dílu (název nemusí sedět), jinak by byla dvakrát.
+            val sameN = _state.value.n.takeIf { _state.value.serie?.id == target.id }
+            val rest = withoutBook(full, title, author, sameN) ?: full.dily
             val at = (position - 1).coerceIn(0, rest.size)
             val dily = rest.take(at) + SerieDil(0, title, author) + rest.drop(at)
             val saved = repo.saveEdit(full.id, null, dily) ?: return@launch say("Sérii se nepodařilo uložit")
@@ -156,8 +158,9 @@ class KnihaSerieViewModel @Inject constructor(
     private fun withoutBook(src: Serie, title: String, author: String?, n: Int?): List<SerieDil>? {
         val byName = src.dily.filterNot { dilMatches(it, src.nazev, title, author) }
         if (byName.size < src.dily.size) return byName
-        val idx = n?.minus(1)?.takeIf { it in src.dily.indices } ?: return null
-        return src.dily.filterIndexed { i, _ -> i != idx }
+        // `n` je číslo dílu (u sérií z Databáze knih i s mezerami 1, 2, 4…), ne index (revize ověření P1).
+        if (n == null || src.dily.none { it.n == n }) return null
+        return src.dily.filterNot { it.n == n }
     }
 
     /** Vyřadí knihu ze série [serieId]; true = vyřazena (nebo tam už není), false = výpadek. */

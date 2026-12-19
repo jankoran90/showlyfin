@@ -88,6 +88,7 @@ class ForumAutoSave @Inject constructor(
         if (prefs.getString(STATE + rid, null) != SAVED || rid in running) return
         // Prohlídka 19. 12. (P2): dítě nezrcadlí svou pozici do knihovní knihy dospělého (jako flush neukládá).
         if (profiles.activeProfile.value?.isAdmin == false) return
+        val profileUuid = profiles.activeProfile.value?.profileUuid
         // Odchod z nahrávky (now) zruší čekající zápis z pauzy a zapíše hned: značka z posledního tiku je čerstvá
         // a opožděný zápis by mohl přepsat novější pozici knihovní knihy, která mezitím začala hrát (revize P2).
         mirrorJobs[rid]?.let { if (!now && it.isActive) return else it.cancel() }
@@ -104,6 +105,8 @@ class ForumAutoSave @Inject constructor(
                     ?: runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()?.episodes
                         ?.map { durationSec(it.duration) }?.also { rememberDurations(rid, it) }
                     ?: return@launch
+                // Profil se mohl přepnout během prodlevy / načítání → pozici jen pod profilem, který poslouchal.
+                if (profiles.activeProfile.value?.profileUuid != profileUuid) return@launch
                 takeOverPosition(rid, itemId, durations, tries = 1)
             } catch (e: CancellationException) {
                 throw e
@@ -160,12 +163,10 @@ class ForumAutoSave @Inject constructor(
         // ať se nahrávka nepřidá podruhé (hotovo = jen zapamatovat; běží = jen počkat).
         val before = forum.status(rid, start = false)
         val savedItem = before?.libraryItemId
-        if (before?.libraryState == "hotovo" && savedItem != null) {
-            prefs.edit().putString(STATE + rid, SAVED).putString(ITEM + rid, savedItem).apply()
-            return
-        }
+        // Hotovo už na serveru → projít stejným dokončením (pozice, stažení) bez nového přidání (revize ověření).
+        val alreadyDone = before?.libraryState == "hotovo" && savedItem != null
         val beforeState = before?.libraryState
-        val alreadyRunning = beforeState != null && beforeState != "chyba"
+        val alreadyRunning = alreadyDone || (beforeState != null && beforeState != "chyba")
         if (!alreadyRunning) {
             if (!forum.addToLibrary(rid, lib.id, profileUuid)) {
                 Timber.w("[ZD3] %s: server odmítl nebo není signál", rid); return
@@ -174,9 +175,9 @@ class ForumAutoSave @Inject constructor(
             prefs.edit().putInt(ATTEMPTS + rid, prefs.getInt(ATTEMPTS + rid, 0) + 1).apply()
             toast("Přidávám „$name“ do knihovny ${lib.name}")
         }
-        var itemId: String? = null
-        var done = false
-        for (i in 0 until POLL_ROUNDS) {
+        var itemId: String? = savedItem.takeIf { alreadyDone }
+        var done = alreadyDone
+        for (i in 0 until (if (alreadyDone) 0 else POLL_ROUNDS)) {
             delay(POLL_MS)
             val st = forum.status(rid, start = false) ?: continue
             when (st.libraryState) {

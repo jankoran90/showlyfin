@@ -91,6 +91,7 @@ class AudiotekaImporter @Inject constructor(
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
+    @Volatile private var downloadDir: File? = null
 
     init {
         // Rozběhnutý dovoz si drží svou podsložku (mazání čekajících souborů v Nastavení ji vynechá).
@@ -99,7 +100,7 @@ class AudiotekaImporter @Inject constructor(
                 when (s) {
                     is State.Ready -> AudiotekaPrefs.activeImportDir = s.file.parentFile
                     is State.Importing -> AudiotekaPrefs.activeImportDir = s.ready.file.parentFile
-                    is State.Downloading -> Unit   // nastaveno při startu stahování
+                    is State.Downloading -> AudiotekaPrefs.activeImportDir = downloadDir   // i po opožděném Failed/Done
                     else -> AudiotekaPrefs.activeImportDir = null
                 }
             }
@@ -137,6 +138,7 @@ class AudiotekaImporter @Inject constructor(
         val gen = generation.incrementAndGet()
         // Každé stahování ve vlastní podsložce: zrušené a nové se stejným jménem souboru si nesmažou data.
         val target = File(AudiotekaPrefs.importDir(context), "d$gen-${System.currentTimeMillis()}").apply { mkdirs() }.let { File(it, name) }
+        downloadDir = target.parentFile
         AudiotekaPrefs.activeImportDir = target.parentFile
         val startedAt = System.currentTimeMillis()
         _state.value = State.Downloading(name, null, 0, startedAt)

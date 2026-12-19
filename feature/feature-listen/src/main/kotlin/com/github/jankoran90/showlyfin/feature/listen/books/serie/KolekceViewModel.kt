@@ -45,7 +45,11 @@ class KolekceViewModel @Inject constructor(
     }
 
     fun remove(k: Kolekce, kniha: KolekceKniha) {
-        viewModelScope.launch { if (repo.setMember(k.id, kniha, false) == null) _message.value = "Nepodařilo se odebrat" }
+        // Čekající přesun nesmí knihu vrátit: odebrat ji i z lokálního pořadí a zapsat až po něm (revize ověření).
+        localOrder[k.id]?.let { localOrder[k.id] = it.filterNot { x -> x == kniha } }
+        viewModelScope.launch {
+            if (writeLock.withLock { repo.setMember(k.id, kniha, false) } == null) _message.value = "Nepodařilo se odebrat"
+        }
     }
 
     /** Pořadí odeslané, ale ještě nepotvrzené obnovou ze serveru — další přesun staví na něm (prohlídka 19. 12.). */
@@ -68,7 +72,8 @@ class KolekceViewModel @Inject constructor(
         viewModelScope.launch {
             val ok = writeLock.withLock { repo.saveKolekce(k.id, null, knihy) != null }
             if (!ok) _message.value = "Pořadí se nepodařilo uložit"
-            if (!ok || localOrder[k.id] === knihy) localOrder.remove(k.id)
+            // Jen pořadí tohoto požadavku — novější čekající přesun zůstane (revize ověření).
+            if (localOrder[k.id] === knihy) localOrder.remove(k.id)
         }
     }
 
