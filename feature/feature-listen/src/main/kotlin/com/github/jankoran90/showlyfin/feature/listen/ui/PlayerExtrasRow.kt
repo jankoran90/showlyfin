@@ -85,7 +85,9 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
             Modifier.fillMaxWidth().alpha(if (saved != null) 0f else 1f).padding(vertical = Spacing.xs),
             horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally),
         ) {
-            if (canBookmark) {
+            // User 19. 12.: pilulky jen zapnuté v Nastavení › Záložky a přehrávač (výchozí vypnuté).
+            val pp = viewModel.playerPrefs
+            if (canBookmark && pp.chipBookmark) {
                 FilterChip(
                     selected = false,
                     onClick = {
@@ -96,13 +98,13 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
                 )
             }
             val boosted = (state.showBoost ?: 0) > 0
-            FilterChip(
+            if (pp.chipBoost || boosted) FilterChip(
                 selected = boosted,
                 onClick = { if (tapOk() && saved == null) viewModel.setShowBoost(if (boosted) null else BOOST_LEVEL) },
                 label = { Text(if (state.isPodcastEpisode) "Zesílit hlas · tento pořad" else "Zesílit hlas · tato kniha") },
                 leadingIcon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
             )
-            FilterChip(
+            if (pp.chipSilence || skipSilence) FilterChip(
                 selected = skipSilence,
                 onClick = { if (tapOk() && saved == null) { skipSilence = !skipSilence; viewModel.setSkipSilence(skipSilence) } },
                 label = { Text("Ticho pryč") },

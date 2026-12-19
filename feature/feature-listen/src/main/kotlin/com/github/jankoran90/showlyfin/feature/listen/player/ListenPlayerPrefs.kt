@@ -71,6 +71,17 @@ class ListenPlayerPrefs @Inject constructor(
         get() = prefs.getInt("slovo_headset_double_tap", HEADSET_BOOKMARK)
         set(v) = prefs.edit { putInt("slovo_headset_double_tap", v) }
 
+    // User 19. 12. 08:31 („3 chip pryč, nepoužívám je“): pilulky pod ovládáním přehrávače jen na přání.
+    var chipBookmark: Boolean
+        get() = prefs.getBoolean("slovo_chip_bookmark", false)
+        set(v) = prefs.edit { putBoolean("slovo_chip_bookmark", v) }
+    var chipBoost: Boolean
+        get() = prefs.getBoolean("slovo_chip_boost", false)
+        set(v) = prefs.edit { putBoolean("slovo_chip_boost", v) }
+    var chipSilence: Boolean
+        get() = prefs.getBoolean("slovo_chip_silence", false)
+        set(v) = prefs.edit { putBoolean("slovo_chip_silence", v) }
+
     /** Po záložce z přehrávače se hned zeptat na poznámku (jinak jen potvrzení s tlačítkem Poznámka). */
     var bookmarkAskNote: Boolean
         get() = prefs.getBoolean("slovo_bookmark_ask_note", false)

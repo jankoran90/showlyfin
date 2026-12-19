@@ -44,6 +44,9 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
     var askNote by remember { mutableStateOf(lp.bookmarkAskNote) }
     var beep by remember { mutableStateOf(lp.bookmarkBeep) }
     var marks by remember { mutableStateOf(lp.bookmarkMarks) }
+    var chipB by remember { mutableStateOf(lp.chipBookmark) }
+    var chipV by remember { mutableStateOf(lp.chipBoost) }
+    var chipS by remember { mutableStateOf(lp.chipSilence) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         SettingChips(
             label = "Dvojklik na sluchátkách",
@@ -61,6 +64,21 @@ internal fun SlovoBookmarkSettingsSection(vm: SlovoBookmarkAutoPrefsViewModel = 
             title = "Hned se zeptat na poznámku",
             subtitle = "Po ťuknutí na Záložka v přehrávači. Vypnuto = jen potvrzení s tlačítkem Poznámka",
             checked = askNote, onCheckedChange = { lp.bookmarkAskNote = it; askNote = it },
+        )
+        SettingSwitchRow(
+            title = "Tlačítko Záložka pod přehrávačem",
+            subtitle = "Záložku uložíš i dvojklikem na sluchátkách",
+            checked = chipB, onCheckedChange = { lp.chipBookmark = it; chipB = it },
+        )
+        SettingSwitchRow(
+            title = "Tlačítko Zesílit hlas pod přehrávačem",
+            subtitle = "Zapnuté zesílení u pořadu nebo knihy se ukáže vždy, ať jde vypnout",
+            checked = chipV, onCheckedChange = { lp.chipBoost = it; chipV = it },
+        )
+        SettingSwitchRow(
+            title = "Tlačítko Ticho pryč pod přehrávačem",
+            subtitle = "Zapnuté přeskakování ticha se ukáže vždy, ať jde vypnout",
+            checked = chipS, onCheckedChange = { lp.chipSilence = it; chipS = it },
         )
         SettingSwitchRow(
             title = "Značky záložek na časové ose",
