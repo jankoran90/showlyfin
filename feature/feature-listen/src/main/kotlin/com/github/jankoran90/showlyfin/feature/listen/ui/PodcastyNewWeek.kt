@@ -18,6 +18,8 @@ import com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel
 fun PodcastyNewWeek(
     onShowAll: () -> Unit,
     onOpenSourceEpisode: (String, String, String, String) -> Unit,
+    /** Typ zdroje z filtru Podcastů („all“ = vše) — blok se filtruje stejně jako mřížka sledovaných. */
+    sourceType: String = "all",
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val timelineVm: PodcastTimelineViewModel = hiltViewModel()
@@ -27,9 +29,12 @@ fun PodcastyNewWeek(
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     val rows = remember { PodcastyPrefs.rows(ctx) }
     val days = remember { PodcastyPrefs.days(ctx) }
-    val items = remember(tl.buckets, marks, days) {
+    val items = remember(tl.buckets, marks, days, sourceType) {
         val from = System.currentTimeMillis() - days * DAY_MS
-        newEpisodesRow(tl.buckets.flatMap { it.items }.filter { it.timestampMs >= from }, marks)
+        newEpisodesRow(
+            tl.buckets.flatMap { it.items }.filter { it.timestampMs >= from && (sourceType == "all" || it.sourceType == sourceType) },
+            marks,
+        )
     }
     // Revize 2.0.2 P2: bez nových dílů za období zůstane aspoň odkaz na celý přehled novinek.
     if (items.isEmpty()) {

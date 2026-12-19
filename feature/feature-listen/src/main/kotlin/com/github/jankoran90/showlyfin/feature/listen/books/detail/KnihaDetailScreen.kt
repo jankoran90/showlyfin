@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.jankoran90.showlyfin.core.ui.ShareLinks
 import com.github.jankoran90.showlyfin.core.ui.rememberKioskActive
+import com.github.jankoran90.showlyfin.feature.listen.ui.rememberShareAllowed
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.abs.model.DownloadState
@@ -204,7 +205,7 @@ fun KnihaDetailScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") }
                     },
                     actions = {
-                        if (bookId != null && !rememberKioskActive()) IconButton(onClick = {
+                        if (bookId != null && rememberShareAllowed()) IconButton(onClick = {
                             ShareLinks.share(ctx, st.title.ifBlank { "Audiokniha" }, ShareLinks.audiobook(bookId))
                         }) { Icon(Icons.Rounded.Share, contentDescription = "Sdílet") }
                         if (bookId != null && onEditBook != null && st.title.isNotBlank()) IconButton(onClick = { onEditBook(bookId, st.title, st.author) }) {

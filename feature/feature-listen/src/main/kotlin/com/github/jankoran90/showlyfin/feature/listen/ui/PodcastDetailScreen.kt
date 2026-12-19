@@ -119,7 +119,7 @@ fun PodcastDetailScreen(
                     },
                     actions = {
                         val pTitle = state.detail?.podcast?.title ?: "Podcast"
-                        if (!rememberKioskActive()) IconButton(onClick = {
+                        if (rememberShareAllowed()) IconButton(onClick = {
                             ShareLinks.share(context, pTitle, ShareLinks.podcast(itemId))
                         }) {
                             Icon(Icons.Rounded.Share, contentDescription = "Sdílet")

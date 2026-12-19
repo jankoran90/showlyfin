@@ -188,10 +188,11 @@ internal fun SlovoSectionContent(
                     downloadCount = podcastDownloads.size,
                     sourceType = "all",
                     withToolbar = true,
-                    topContent = {
+                    topContent = { type ->
                         com.github.jankoran90.showlyfin.feature.listen.ui.PodcastyNewWeek(
                             onShowAll = { allNew = true },
                             onOpenSourceEpisode = onOpenSourceEpisode,
+                            sourceType = type,
                         )
                     },
                 )

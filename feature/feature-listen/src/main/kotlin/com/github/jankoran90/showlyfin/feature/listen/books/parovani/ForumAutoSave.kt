@@ -71,8 +71,12 @@ class ForumAutoSave @Inject constructor(
         watch(rid, title, libraryName)
     }
 
+    /** Jedno hlídání na nahrávku (revize 2.0.5: obnovené po startu + nové ruční uložení = dvojí toast). */
+    private val watchJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
     private fun watch(rid: String, title: String, libraryName: String) {
-        scope.launch {
+        lateinit var job: kotlinx.coroutines.Job
+        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 repeat(POLL_ROUNDS) {
                     delay(POLL_MS)
@@ -91,9 +95,12 @@ class ForumAutoSave @Inject constructor(
                     }
                 }
             } finally {
-                prefs.edit().remove(WATCH + rid).apply()
+                // Zrušené starší hlídání nesmaže záznam novějšího.
+                if (watchJobs.remove(rid, job)) prefs.edit().remove(WATCH + rid).apply()
             }
         }
+        watchJobs.put(rid, job)?.cancel()
+        job.start()
     }
 
     init {

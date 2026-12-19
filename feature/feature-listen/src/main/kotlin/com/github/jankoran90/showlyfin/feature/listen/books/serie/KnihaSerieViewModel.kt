@@ -159,7 +159,8 @@ class KnihaSerieViewModel @Inject constructor(
         val byName = src.dily.filterNot { dilMatches(it, src.nazev, title, author) }
         if (byName.size < src.dily.size) return byName
         // `n` je číslo dílu (u sérií z Databáze knih i s mezerami 1, 2, 4…), ne index (revize ověření P1).
-        if (n == null || src.dily.none { it.n == n }) return null
+        // Dva díly se stejným číslem (dvě vydání, jazyky) = nejednoznačné → radši nic, než vyřadit oba nebo cizí (revize 2.0.5).
+        if (n == null || src.dily.count { it.n == n } != 1) return null
         return src.dily.filterNot { it.n == n }
     }
 

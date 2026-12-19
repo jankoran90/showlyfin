@@ -135,7 +135,7 @@ internal fun EpisodeActionSheet(
                 ActionRow(Icons.Rounded.Download, "Stáhnout pro offline", onDownload)
         }
         // Kiosek (dětský telefon): sdílení otevírá jiné appky → skryté.
-        if (!rememberKioskActive()) ActionRow(Icons.Rounded.Share, "Sdílet epizodu", onShare)
+        if (rememberShareAllowed()) ActionRow(Icons.Rounded.Share, "Sdílet epizodu", onShare)
         Box(Modifier.height(12.dp))
     }
 }

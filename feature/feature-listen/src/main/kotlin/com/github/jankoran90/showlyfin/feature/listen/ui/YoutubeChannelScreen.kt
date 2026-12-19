@@ -318,7 +318,7 @@ fun YoutubeChannelScreen(
                         }
                     }
                     // Kiosek (dětský telefon): sdílení otevírá jiné appky → skryté.
-                    if (!rememberKioskActive()) IconButton(onClick = {
+                    if (rememberShareAllowed()) IconButton(onClick = {
                         ShareLinks.share(context, chTitle, ShareLinks.youtube(channel, chTitle))
                     }) {
                         Icon(Icons.Rounded.Share, contentDescription = "Sdílet kanál")
@@ -481,7 +481,7 @@ fun YoutubeChannelScreen(
 
     // LEVER (SHW-61) L2: sjednocené akční menu epizody (Do fronty / Sdílet) jako u ABS/RSS.
     actionEpisode?.let { ep ->
-        val kiosk = rememberKioskActive()
+        val kiosk = !rememberShareAllowed() // kiosk nebo dítě = bez systémového sdílení
         ListenEpisodeActionSheet(
             title = ep.title,
             // WEFT (SHW-75/W1): jednotné menu jako NaVýbornou/RSS — Přehrát · Video · Na TV · fronta×2 · …

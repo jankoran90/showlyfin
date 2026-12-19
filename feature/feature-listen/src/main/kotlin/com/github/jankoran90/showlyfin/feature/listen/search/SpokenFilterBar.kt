@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,7 +99,8 @@ internal fun FacetSheet(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
         )
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xl)) {
+        // Tester 2.0.5: „Použít“ v Období zůstalo pod klávesnicí → seznam končí nad ní.
+        LazyColumn(Modifier.fillMaxWidth().imePadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xl)) {
             if (allowAll) item(key = "all") { FacetRow("Vše", null, chosen.isEmpty()) { onSelect(null); onDismiss() } }
             // Zvolené hodnoty, které s ostatními filtry už nic nemají, zůstanou vidět (ať jdou zrušit).
             val missing = if (allowAll) chosen.filter { c -> facets.none { it.title == c } } else emptyList()

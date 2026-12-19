@@ -64,7 +64,8 @@ fun FollowingContent(
     /** User 2026-11-23: „proč pořady nemají lištu filtrů a řazení nebo tlačítka pohledu jako knihy“ — Domů › Pořady. */
     withToolbar: Boolean = false,
     /** F6 / PO1: blok nad sledovanými (Nové za týden), roluje s mřížkou; s ním i nadpis „Sledované“. */
-    topContent: (@Composable () -> Unit)? = null,
+    /** Dostane aktivní typ zdroje z filtru (tester 2.0.5: filtr ČT/YouTube měnil jen mřížku). */
+    topContent: (@Composable (sourceType: String) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var showFilter by remember { mutableStateOf(LibraryPrefs.showFilter(ctx)) }
@@ -204,7 +205,7 @@ fun FollowingContent(
                         },
                         onActions = { actionCard = it },
                         // Tester 2.0.2: v seznamu stejný levý okraj novinek a nadpisu jako v mřížce (její contentPadding).
-                        header = topContent?.let { { FollowingHeader(it, libraryCards.size, Modifier.padding(horizontal = GRID_PADDING)) } },
+                        header = topContent?.let { top -> { FollowingHeader({ top(effType) }, libraryCards.size, Modifier.padding(horizontal = GRID_PADDING)) } },
                     )
                 } else {
                     LazyVerticalGrid(
@@ -215,7 +216,7 @@ fun FollowingContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (topContent != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-                            FollowingHeader(topContent, libraryCards.size)
+                            FollowingHeader({ topContent(effType) }, libraryCards.size)
                         }
                         // WEFT (SHW-75/W3): jeden abecedně řazený grid (sloučené + samostatné + ABS).
                         items(libraryCards, key = { it.itemKey }) { card ->

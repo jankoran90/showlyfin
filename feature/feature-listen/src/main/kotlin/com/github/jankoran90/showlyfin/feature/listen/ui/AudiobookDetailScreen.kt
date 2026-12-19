@@ -115,7 +115,7 @@ fun AudiobookDetailScreen(
                     actions = {
                         val ctx = LocalContext.current
                         val bTitle = state.detail?.book?.title ?: "Audiokniha"
-                        if (!rememberKioskActive()) IconButton(onClick = {
+                        if (rememberShareAllowed()) IconButton(onClick = {
                             ShareLinks.share(ctx, bTitle, ShareLinks.audiobook(itemId))
                         }) {
                             Icon(Icons.Rounded.Share, contentDescription = "Sdílet")
