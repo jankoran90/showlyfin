@@ -134,8 +134,9 @@ fun YoutubeChannelScreen(
     val sourceKey = "youtube:$channel"
     // Slovo 2026-10-13 — ruční knihy (pravidla) mají přednost před automatickou sérií z názvu.
     val seriesRules by bookViewModel.seriesRules.collectAsStateWithLifecycle()
-    val seriesTitleOf: (String) -> String? = remember(seriesRules) {
-        { t -> bookViewModel.ruleTitle(sourceKey, t) ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(t) }
+    val approvedRules by bookViewModel.approvedRules.collectAsStateWithLifecycle()
+    val seriesTitleOf: (String) -> String? = remember(seriesRules, approvedRules) {
+        { t -> bookViewModel.ruleTitle(sourceKey, t) ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(t) ?: bookViewModel.approvedTitle(sourceKey, t) }
     }
     val ruleDraft = remember { mutableStateOf<SeriesRuleDraft?>(null) }
     val openBookSlug = rememberSaveable { mutableStateOf<String?>(null) }

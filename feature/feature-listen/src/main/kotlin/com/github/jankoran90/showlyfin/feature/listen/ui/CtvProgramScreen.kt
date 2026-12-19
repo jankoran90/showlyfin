@@ -130,9 +130,10 @@ fun CtvProgramScreen(
     val showTitle = state.showTitle ?: title
     // Slovo 2026-10-13: série ČT = řada ze serveru / číslované díly „N/M" / prefix před dvojtečkou.
     val seriesRules by bookViewModel.seriesRules.collectAsStateWithLifecycle()
-    val seriesTitleOf: (CtvEpisode) -> String? = remember(state.episodes, showTitle, seriesRules) {
+    val approvedRules by bookViewModel.approvedRules.collectAsStateWithLifecycle()
+    val seriesTitleOf: (CtvEpisode) -> String? = remember(state.episodes, showTitle, seriesRules, approvedRules) {
         val auto = PodcastEpisodeSeriesGrouping.ctvSeriesTitleOf(state.episodes, showTitle)
-        val combined: (CtvEpisode) -> String? = { ep -> bookViewModel.ruleTitle(sourceKey, ep.title) ?: auto(ep) }
+        val combined: (CtvEpisode) -> String? = { ep -> bookViewModel.ruleTitle(sourceKey, ep.title) ?: auto(ep) ?: bookViewModel.approvedTitle(sourceKey, ep.title) }
         combined
     }
     val ruleDraft = remember { mutableStateOf<SeriesRuleDraft?>(null) }

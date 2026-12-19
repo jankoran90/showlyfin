@@ -116,6 +116,11 @@ class SlovoProfileManager @Inject constructor(
         for (p in profileRepository.getAll()) {
             val key = fixed[p.profileUuid] ?: continue
             if (p.jellyfinUserId == key) continue
+            // Revize 2.0.7 (P2): legacy profil jen pod Honzovým záznamem (JF účet yellman) — config na serveru je
+            // Honzův i s přihlášením; jiný starý telefon (jiný účet Jellyfinu) by ho jinak převzal.
+            if (p.profileUuid == SlovoProfiles.UUID_LEGACY_MAIN &&
+                p.jellyfinUserId.replace("-", "").lowercase() != SlovoProfiles.JF_HONZA
+            ) continue
             Timber.w("[SLOVO] oprava klíče profilu '${p.name}': '${p.jellyfinUserId}' → '$key'")
             // Přihlášení jen ve sloupcích (bez údajů v configu) nejdřív převést do configu s původním ID uživatele
             // Jellyfinu, ať oprava nikoho neodhlásí (revize Codex).

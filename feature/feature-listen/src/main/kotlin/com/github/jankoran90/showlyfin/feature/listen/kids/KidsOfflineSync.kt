@@ -378,7 +378,8 @@ class KidsOfflineSync @Inject constructor(
         if (episodes[sourceKey].orEmpty().any { it.episodeId == epId }) return true
         val slugs = series[sourceKey] ?: return false
         // Shoda podle názvu (jako offline Poslech dětí i jako stahování) stačí; jinak podle načtených dílů série.
-        val slug = (ruleStore.titleFor(sourceKey, title) ?: seriesTitle ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(title))
+        val slug = (ruleStore.titleFor(sourceKey, title) ?: seriesTitle ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(title)
+            ?: ruleStore.approvedTitleFor(sourceKey, title))
             ?.let(PodcastEpisodeSeriesGrouping::seriesSlug)
         if (slug != null && slug in slugs) return true
         if (SeriesResolver.seriesSlug(ruleStore, sourceKey, sourceTitles[sourceKey], title, seriesTitle) in slugs) return true

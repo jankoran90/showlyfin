@@ -98,7 +98,8 @@ class DownloadsViewModel @Inject constructor(
         if (KidsSourceAccess.isWholeSourceApproved(kidsKeys, sourceKey)) return true
         // Rodičovská správa (2026-11-19): jednotlivě schválený díl.
         if (KidsSourceAccess.isEpisodeApproved(kidsKeys, sourceKey, KidsSourceAccess.episodeIdOfResumeKey(key))) return true
-        val series = ruleStore.titleFor(sourceKey, title) ?: seriesTitle ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(title) ?: return false
+        val series = ruleStore.titleFor(sourceKey, title) ?: seriesTitle ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(title)
+            ?: ruleStore.approvedTitleFor(sourceKey, title) ?: return false
         return KidsSourceAccess.isSeriesApproved(kidsKeys, sourceKey, PodcastEpisodeSeriesGrouping.seriesSlug(series))
     }
 

@@ -38,4 +38,6 @@ object SlovoProfiles {
     const val UUID_LEGACY_MAIN = "slovo-main"
     /** Serverový klíč legacy Honzy (N52, 19. 12.): vlastní záznam Slova, ne záznam Filmů `3bfabcbd…`. */
     const val KEY_LEGACY_MAIN = "slovo-main"
+    /** ID Honzova účtu Jellyfinu (`yellman`) = serverový záznam Filmů, pod kterým legacy Honza psal do 2.0.6. */
+    const val JF_HONZA = "3bfabcbd1c2b4246bc3979dcd9d9ccb7"
 }

@@ -65,6 +65,10 @@ class SeriesBookViewModel @Inject constructor(
 
     fun ruleTitle(sourceKey: String, episodeTitle: String): String? = ruleStore.titleFor(sourceKey, episodeTitle)
 
+    /** Schválená série dítěte jako poslední možnost zařazení (po pravidle i automatice), viz [SeriesRuleStore.approvedTitleFor]. */
+    fun approvedTitle(sourceKey: String, episodeTitle: String): String? = ruleStore.approvedTitleFor(sourceKey, episodeTitle)
+    val approvedRules = ruleStore.approvedRules
+
     fun ruleFor(sourceKey: String, title: String): SeriesRule? =
         seriesRules.value[sourceKey]?.firstOrNull { it.title.equals(title, ignoreCase = true) }
 

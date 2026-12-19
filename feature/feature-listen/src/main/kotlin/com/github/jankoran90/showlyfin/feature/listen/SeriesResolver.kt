@@ -21,6 +21,7 @@ object SeriesResolver {
             ?: seriesTitle?.takeIf { it.isNotBlank() }
             ?: PodcastEpisodeSeriesGrouping.numberedPart(episodeTitle)?.takeIf { sourceKey.startsWith("ctv:") }?.let { sourceTitle }
             ?: PodcastEpisodeSeriesGrouping.detectSeriesTitle(episodeTitle)
+            ?: rules?.approvedTitleFor(sourceKey, episodeTitle)   // tester 2.0.6: schválená série jako poslední
 
     fun seriesSlug(
         rules: SeriesRuleStore?,

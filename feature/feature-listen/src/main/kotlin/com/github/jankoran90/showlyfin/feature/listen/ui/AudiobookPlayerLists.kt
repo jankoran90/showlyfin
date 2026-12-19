@@ -9,7 +9,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -274,7 +273,11 @@ internal fun InlineQueueList(
                                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                         handleDown.value = true
                                         try {
-                                            waitForUpOrCancellation(PointerEventPass.Initial)
+                                            // Revize 2.0.7: až do zvednutí prstu, i když sklouzne z úchytu (waitForUp
+                                            // by skončilo při opuštění úchytu a dlouhý stisk řádku by nabídku otevřel).
+                                            do {
+                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                            } while (ev.changes.any { it.pressed })
                                         } finally {
                                             handleDown.value = false
                                         }

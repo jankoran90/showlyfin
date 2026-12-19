@@ -127,15 +127,14 @@ class PodcastTimelineViewModel @Inject constructor(
     /** Veřejné: znovu načti timeline (pull-to-refresh / vstup do tabu). */
     fun refresh() = load()
 
-    // Tester/revize 2.0.6 (P3): filtr lišty Podcastů (ČT / YouTube…) má přednost před filtrem z Nastavení —
-    // dřív se protínaly (YouTube v Nastavení × ČT v liště = prázdné „Nové za týden“) a „Všechny nové díly ›“
-    // lištu ignorovaly. Sdílená instance VM (aktivita) → platí pro blok i celý přehled.
+    // Tester/revize 2.0.6 (P3): filtr lišty Podcastů (i „Vše“) má přednost před filtrem z Nastavení — dřív se
+    // protínaly (YouTube v Nastavení × ČT v liště = prázdné „Nové za týden“) a „Všechny nové díly ›“ lištu
+    // ignorovaly. Jen ve vlastní instanci VM přehledu Podcastů ([PODCASTY_KEY]); ostatní časové osy beze změny.
     private var typeOverride: String? = null
 
     fun setTypeOverride(type: String) {
-        val v = type.takeIf { it != "all" }
-        if (v == typeOverride) return
-        typeOverride = v
+        if (type == typeOverride) return
+        typeOverride = type
         load()
     }
 
@@ -417,6 +416,8 @@ class PodcastTimelineViewModel @Inject constructor(
     }
 
     companion object {
+        /** Klíč instance VM přehledu Podcastů (Nové za týden + Všechny nové díly) s filtrem lišty. */
+        const val PODCASTY_KEY = "podcasty-timeline"
         private const val DAY_MS = 24L * 60 * 60 * 1000
         private const val WEEK_MS = 7L * DAY_MS
         // Strop epizod na zdroj v Timeline. Vyšší = širší rozsah (6 m / 1–2 roky / Vše) reálně

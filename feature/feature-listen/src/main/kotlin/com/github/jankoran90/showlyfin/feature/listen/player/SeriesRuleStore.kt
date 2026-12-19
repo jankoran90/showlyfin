@@ -2,6 +2,8 @@ package com.github.jankoran90.showlyfin.feature.listen.player
 
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
+import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
+import kotlinx.coroutines.launch
 import com.github.jankoran90.showlyfin.feature.listen.ui.PodcastEpisodeSeriesGrouping
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,27 +37,41 @@ class SeriesRuleStore @Inject constructor(
     fun titleFor(sourceKey: String, episodeTitle: String): String? {
         val hay = fold(episodeTitle)
         return _rules.value[sourceKey]?.firstOrNull { it.match.isNotBlank() && hay.contains(fold(it.match)) }?.title
-            ?: approvedRules(sourceKey).firstOrNull { hay.contains(fold(it.match)) }?.title
     }
 
     /**
      * Tester 2.0.6 (P2): ruční kniha žije jen v telefonu, kde vznikla — dítě na svém telefonu (i emulátor) pak
      * u schválené série neuvidělo žádný díl (Na Výbornou › „Audiokniha Nedokončená dobrodružství“ bez dvojtečky,
-     * automatika sérii nepozná). Schválená série aktivního profilu proto slouží i jako pravidlo: díl, jehož název
-     * obsahuje její název, do ní patří. Jen když název dá stejný slug jako schválení.
+     * automatika sérii nepozná). Schválená série (z configu KTERÉHOKOLI profilu v telefonu — rodič i dítě vidí
+     * stejné zařazení) proto slouží jako POSLEDNÍ možnost: jen díl, který jinak do žádné série nepatří (revize:
+     * díl jiné série se nesmí přesunout do schválené), a jen když název dá stejný slug jako schválení.
      */
-    private fun approvedRules(sourceKey: String): List<SeriesRule> {
-        val keys = runCatching { profiles.get().activeConfig.value.visibleForKidsSourceKeys }.getOrNull().orEmpty()
-        val cache = approvedCache.takeIf { it.first === keys }?.second
-            ?: keys.mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
-                .filter { it.title.length >= 3 && PodcastEpisodeSeriesGrouping.seriesSlug(it.title) == it.slug }
-                .groupBy({ it.sourceKey }, { SeriesRule(it.title, it.title) })
-                .mapValues { (_, v) -> v.distinctBy { it.title } }
-                .also { approvedCache = keys to it }
-        return cache[sourceKey].orEmpty()
+    fun approvedTitleFor(sourceKey: String, episodeTitle: String): String? {
+        ensureApprovedWatch()
+        val list = _approved.value[sourceKey] ?: return null
+        val hay = fold(episodeTitle)
+        return list.firstOrNull { hay.contains(fold(it.match)) }?.title
     }
 
-    @Volatile private var approvedCache: Pair<Set<String>, Map<String, List<SeriesRule>>> = emptySet<String>() to emptyMap()
+    private val _approved = MutableStateFlow<Map<String, List<SeriesRule>>>(emptyMap())
+    /** Schválené série dětí jako pravidla (zdroj → pravidla) — klíč pro přepočet zařazení v obrazovkách. */
+    val approvedRules: StateFlow<Map<String, List<SeriesRule>>> = _approved.asStateFlow()
+    private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
+    private fun ensureApprovedWatch() {
+        if (!watching.compareAndSet(false, true)) return
+        scope.launch {
+            profiles.get().observeAll().collect { list ->
+                _approved.value = list.asSequence()
+                    .flatMap { ProfileConfig.fromJson(it.configJson).visibleForKidsSourceKeys.asSequence() }
+                    .mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
+                    .filter { it.title.length >= 3 && PodcastEpisodeSeriesGrouping.seriesSlug(it.title) == it.slug }
+                    .groupBy({ it.sourceKey }, { SeriesRule(it.title, it.title) })
+                    .mapValues { (_, v) -> v.distinctBy { it.title } }
+            }
+        }
+    }
 
     /** Přidá nebo přepíše (stejný název) pravidlo knihy. */
     fun put(sourceKey: String, rule: SeriesRule) = update(sourceKey) { list ->

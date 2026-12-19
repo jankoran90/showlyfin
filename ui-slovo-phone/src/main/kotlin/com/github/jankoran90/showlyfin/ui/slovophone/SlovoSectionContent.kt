@@ -176,6 +176,7 @@ internal fun SlovoSectionContent(
                         onOpenSourceEpisode = onOpenSourceEpisode,
                         onGoToObjevit = { onSelectSection(SlovoSection.OBJEVIT) },
                         modifier = Modifier.fillMaxSize(),
+                        timelineKey = com.github.jankoran90.showlyfin.feature.listen.PodcastTimelineViewModel.PODCASTY_KEY,
                     )
                 }
             } else SlovoSectionScaffold(section.label, onMenu) {

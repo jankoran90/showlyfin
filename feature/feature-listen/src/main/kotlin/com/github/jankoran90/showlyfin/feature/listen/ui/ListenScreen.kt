@@ -155,11 +155,14 @@ fun TimelinePage(
     onOpenSourceEpisode: (sourceType: String, ref: String, title: String, episodeKey: String) -> Unit,
     onGoToObjevit: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Klíč instance VM časové osy (přehled Podcastů s filtrem lišty = [PodcastTimelineViewModel.PODCASTY_KEY]). */
+    timelineKey: String? = null,
 ) {
     if (state.isOffline) {
         OfflineDownloadedPodcasts(podcastDownloads, viewModel)
     } else {
         PodcastTimelineSection(
+            viewModel = androidx.hilt.navigation.compose.hiltViewModel(key = timelineKey),
             onOpenDiscover = onGoToObjevit,
             onOpenSource = { item -> onOpenSourceEpisode(item.sourceType, item.sourceRef, item.sourceTitle, item.key) },
             modifier = modifier.fillMaxSize(),
