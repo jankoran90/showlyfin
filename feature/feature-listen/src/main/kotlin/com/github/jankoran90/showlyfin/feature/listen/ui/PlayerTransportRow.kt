@@ -2,7 +2,6 @@ package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,9 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import com.github.jankoran90.showlyfin.feature.listen.bookmarks.Bookmark
-import com.github.jankoran90.showlyfin.feature.listen.bookmarks.formatBookmarkTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -53,7 +49,6 @@ internal fun PlayerTransportRow(
     chapters: List<Chapter>,
     queue: List<QueuedEpisode>,
     viewModel: AudiobookPlayerViewModel,
-    canBookmark: Boolean = true,
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
@@ -138,67 +133,26 @@ internal fun PlayerTransportRow(
         }
 
         val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
-        // User 19. 12.: místo měsíčku Záložka (Nastavení › Záložky); běžící časovač se ukáže dál, ať jde vypnout.
-        // Revize 2.0.7: časovač zůstává dostupný podržením Záložky; Záložka drží nastavení „Zeptat se na poznámku“.
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val showBookmark = canBookmark && viewModel.playerPrefs.transportBookmark && !sleepActive
-        var noteFor by remember { mutableStateOf<Bookmark?>(null) }
-        noteFor?.let { b ->
-            BookmarkNoteDialog(
-                initial = b.note, time = formatBookmarkTime(b.posMs),
-                onSave = { viewModel.updateBookmarkNote(b.id, it); noteFor = null },
-                // N56 (user 19. 12.): Zrušit u čerstvé záložky = žádná záložka (ne uložená bez poznámky).
-                onDismiss = { viewModel.deleteBookmark(b.id); noteFor = null },
-            )
-        }
-        if (showBookmark || state.showSleepButton || sleepActive) {
+        // User 19. 12. 22:00: Záložka se přestěhovala vlevo k názvu (PlayerBookmarkButton), sem se vrátil měsíček.
+        if (state.showSleepButton || sleepActive) {
             Box {
-                if (showBookmark) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .combinedClickable(
-                                onClickLabel = "Uložit záložku",
-                                onLongClickLabel = "Časovač spánku",
-                                onClick = {
-                                    val b = viewModel.addBookmark()
-                                    if (b != null && viewModel.playerPrefs.bookmarkAskNote) noteFor = b
-                                    else android.widget.Toast.makeText(
-                                        ctx,
-                                        if (b != null) "Záložka uložena v ${formatBookmarkTime(b.posMs)}" else "Tady záložku uložit nejde",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                },
-                                onLongClick = { sleepMenu = true },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Záložka (podržením časovač spánku)",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                } else {
-                    // Tester 2.0.7: zbývající minuty VEDLE měsíčku (přes ikonu ve stejné barvě splývaly — „15“ jako „5“).
-                    Row(
-                        Modifier
-                            .height(40.dp)
-                            .widthIn(min = 40.dp)
-                            .clickable(onClickLabel = "Časovač spánku") { sleepMenu = true },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Bedtime,
-                            contentDescription = "Časovač spánku",
-                            tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        state.sleepMinutesLeft?.let {
-                            Text("$it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
-                        }
+                // Tester 2.0.7: zbývající minuty VEDLE měsíčku (přes ikonu ve stejné barvě splývaly — „15“ jako „5“).
+                Row(
+                    Modifier
+                        .height(40.dp)
+                        .widthIn(min = 40.dp)
+                        .clickable(onClickLabel = "Časovač spánku") { sleepMenu = true },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Bedtime,
+                        contentDescription = "Časovač spánku",
+                        tint = if (sleepActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    state.sleepMinutesLeft?.let {
+                        Text("$it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
                     }
                 }
                 DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {

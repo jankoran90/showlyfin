@@ -107,8 +107,10 @@ internal fun PlayerInfo(
         val favs by viewModel.favorites.collectAsStateWithLifecycle()
         val isEpisode = state.isPodcastEpisode && state.currentEpisodeId != null
         val isFav = isEpisode && favs.any { it.episodeId == state.currentEpisodeId }
+        // User 19. 12. 22:00: Záložka vlevo jako zrcadlo srdíčka vpravo (Nastavení › Záložky); prázdné místo drží název uprostřed.
+        val showBookmark = !audioOnly && viewModel.playerPrefs.transportBookmark
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (isEpisode) Spacer(Modifier.size(48.dp))
+            if (showBookmark) PlayerBookmarkButton(viewModel) else if (isEpisode) Spacer(Modifier.size(48.dp))
             Text(
                 state.title.ifBlank { "Načítám…" },
                 style = MaterialTheme.typography.titleMedium,
@@ -124,7 +126,7 @@ internal fun PlayerInfo(
                     contentDescription = if (isFav) "Odebrat z oblíbených" else "Přidat do oblíbených",
                     tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
+            } else if (showBookmark) Spacer(Modifier.size(48.dp))
         }
         PlayerBookCredits(
             state, onOpenPerson,
@@ -187,7 +189,7 @@ internal fun PlayerSeekAndControls(
             Text(rightLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(6.dp))
-        PlayerTransportRow(state, chapters, queue, viewModel, canBookmark = !audioOnly)
+        PlayerTransportRow(state, chapters, queue, viewModel)
         // AMPHORA F4 / PR1: Zesílit hlas · tento pořad, Ticho pryč, nabídka po spánku.
         PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly)
     }

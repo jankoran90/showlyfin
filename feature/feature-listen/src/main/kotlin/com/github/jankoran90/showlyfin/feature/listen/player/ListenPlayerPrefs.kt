@@ -71,7 +71,7 @@ class ListenPlayerPrefs @Inject constructor(
         get() = prefs.getInt("slovo_headset_double_tap", HEADSET_BOOKMARK)
         set(v) = prefs.edit { putInt("slovo_headset_double_tap", v) }
 
-    /** User 19. 12. 08:32 („místo měsíčku dej záložku“): pravé tlačítko řady ovládání = Záložka (jinak časovač spánku). */
+    /** Tlačítko Záložka vlevo od názvu v přehrávači (user 19. 12. 22:00; ráno 08:32 bylo místo měsíčku). Klíč beze změny. */
     var transportBookmark: Boolean
         get() = prefs.getBoolean("slovo_transport_bookmark", true)
         set(v) = prefs.edit { putBoolean("slovo_transport_bookmark", v) }
