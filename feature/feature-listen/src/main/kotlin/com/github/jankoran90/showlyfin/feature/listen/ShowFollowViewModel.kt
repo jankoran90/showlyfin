@@ -71,7 +71,14 @@ class ShowFollowViewModel @Inject constructor(
         if (!canFollow() || source.premium || _busy.value) return
         viewModelScope.launch {
             _busy.value = true
-            val ok = sourcesRepo.remove(source.id)
+            // Prohlídka P2: pořad, který mi sdílel jiný dospělý, se jen přestane sdílet MNĚ — dřív se smazal celé
+            // rodině i majiteli. Vlastní a starý společný (bez majitele) se maže jako dřív (dialog to říká).
+            val me = profiles.activeProfile.value
+            val sharedToMe = !source.addedBy.isNullOrBlank() && source.addedBy != me?.profileUuid
+            val ok = if (sharedToMe && me != null) runCatching {
+                profiles.updateConfig(me.id) { cfg -> cfg.copy(sharedSourceKeys = cfg.sharedSourceKeys - source.key) }
+                true
+            }.getOrDefault(false) else sourcesRepo.remove(source.id)
             _busy.value = false
             onDone(ok)
         }

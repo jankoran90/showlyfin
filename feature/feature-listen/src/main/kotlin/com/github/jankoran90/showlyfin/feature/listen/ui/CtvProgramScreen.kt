@@ -89,7 +89,8 @@ fun CtvProgramScreen(
     ctvId: String,
     title: String,
     onBack: () -> Unit,
-    onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
+    // Revize prohlídky (Codex P1): klíč dílu `ctv:<id>` → pozice videa se uloží a průběh dílu sedí.
+    onPlayVideo: (url: String, title: String, posterUrl: String?, resumeKey: String?) -> Unit,
     onOpenAudioPlayer: () -> Unit,
     // SLOVO-KIDS-EPISODE (2026-08-15) — dětský profil: vždy jen audio, video volby úplně skryté.
     audioOnly: Boolean = false,
@@ -163,6 +164,17 @@ fun CtvProgramScreen(
             text = { e -> e.title + " " + e.description.orEmpty() },
         )
     }
+    // Prohlídka P1: kniha ze série bere díly BEZ filtru dílů (Nepřehrané, hledaný text, řazení — jeden stav pro
+    // všechny pořady a v knize lišta není vidět); dřív „Pustit“ otevřelo knihu jen z části kapitol, nebo obráceně.
+    val bookEpisodes = remember(episodesByDate, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf) {
+        val inSeries = if (seriesFilter == null) episodesByDate
+        else episodesByDate.filter { seriesTitleOf(it)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter }
+        if (!onlyDownloaded) inSeries else inSeries.filter { e: CtvEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == com.github.jankoran90.showlyfin.data.offline.OfflineStatus.DOWNLOADED }
+    }
+    val bookShelfItems = remember(bookEpisodes, seriesFilter, seriesTitleOf) {
+        if (seriesFilter != null) null
+        else PodcastEpisodeSeriesGrouping.group(bookEpisodes, titleOf = { it.title }, seriesTitleOf = seriesTitleOf)
+    }
     val shelfItems = remember(filteredEpisodes, seriesFilter, seriesTitleOf) {
         if (seriesFilter != null) null
         else PodcastEpisodeSeriesGrouping.group(filteredEpisodes, titleOf = { it.title }, seriesTitleOf = seriesTitleOf)
@@ -211,7 +223,7 @@ fun CtvProgramScreen(
         key = viewModel.episodeKey(ep), title = ep.title, durationSec = ep.duration ?: 0.0, date = ep.date,
         image = ep.image, description = ep.description, queued = viewModel.toQueued(ep),
         download = viewModel.offlineRequest(ep),
-        onVideo = if (audioOnly) null else ({ onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image) }),
+        onVideo = if (audioOnly) null else ({ onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image, viewModel.episodeKey(ep)) }),
     )
     SeriesRuleDialog(
         draft = ruleDraft,
@@ -222,14 +234,14 @@ fun CtvProgramScreen(
         onDelete = { t -> bookViewModel.removeRule(sourceKey, t); openBookSlug.value = null },
     )
     if (!showSearch && SeriesBookGate(
-            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null || asBook) filteredEpisodes else null,
+            layout = layout, shelfItems = bookShelfItems, seriesFiltered = if (seriesFilter != null || asBook) bookEpisodes else null,
             wholeAsBook = asBook, autoPlay = autoPlay,
             showTitle = showTitle, seriesTitleOf = seriesTitleOf, keyOf = viewModel::episodeKey,
             chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.date }).map(::chapterOf) },
             openSlug = openBookSlug, highlightKey = highlightEpisodeKey, wideCover = true,
             onBack = onBack, onOpenAudioPlayer = onOpenAudioPlayer, modifier = modifier,
             onEditBook = if (isAdmin) ({ t -> ruleDraft.value = bookRuleDraft(bookViewModel.ruleFor(sourceKey, t), t) }) else null,
-            kidsVisible = if (isAdmin) ({ t -> PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t) in kidsVisibleSeriesKeys }) else null,
+            kidsVisible = if (isAdmin) ({ t -> PodcastEpisodeSeriesGrouping.hasSeries(kidsVisibleSeriesKeys, PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t)) }) else null,
             onToggleKids = { t, v -> onSetSeriesVisibleForKids(PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t), v) },
         )
     ) return
@@ -241,7 +253,7 @@ fun CtvProgramScreen(
             scopeSource = PodcastSource(id = sourceKey, type = "ctv", ref = ctvId, title = chTitle),
             scopeLabel = chTitle,
             audioOnly = audioOnly,
-            onPlayVideo = onPlayVideo,
+            onPlayVideo = { u, t, p -> onPlayVideo(u, t, p, null) },
             initialQuery = showBar.query,
             modifier = modifier.fillMaxSize(),
         )
@@ -309,7 +321,7 @@ fun CtvProgramScreen(
                 highlighted = isHighlighted,
                 hasVideo = !audioOnly,
                 isFinished = isFinished,
-                onVideo = { onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image) },
+                onVideo = { onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image, viewModel.episodeKey(ep)) },
                 onAudio = {
                     if (isCurrent) viewModel.resumeCurrent() else viewModel.playAudio(ep)
                     onOpenAudioPlayer()
@@ -407,7 +419,7 @@ fun CtvProgramScreen(
     // WATCHDOG — admin dlouhý stisk na kartě AUTO-detekované série → Zobrazit/Skrýt dětem.
     seriesForAction?.let { group ->
         val seriesKey = PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, group.title)
-        val visibleToKids = seriesKey in kidsVisibleSeriesKeys
+        val visibleToKids = PodcastEpisodeSeriesGrouping.hasSeries(kidsVisibleSeriesKeys, seriesKey)
         ListenEpisodeActionSheet(
             title = group.title,
             actions = listOf(
@@ -433,7 +445,7 @@ fun CtvProgramScreen(
                 },
                 if (!audioOnly) {
                     ListenEpisodeAction(Icons.Rounded.OndemandVideo, "Přehrát video") {
-                        onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image)
+                        onPlayVideo(viewModel.videoUrl(ep), ep.title, ep.image, viewModel.episodeKey(ep))
                     }
                 } else null,
                 if (!audioOnly) {

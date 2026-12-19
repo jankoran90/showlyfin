@@ -299,7 +299,8 @@ fun FollowingContent(
                 } else null,
                 // SLOVO-KIDS-EPISODE — totéž pro vlastní zdroje (Plain/Merged), whitelist místo blacklistu.
                 if ((card is LibraryCard.Plain || card is LibraryCard.Merged) && activeProfile?.isAdmin == true) {
-                    val visibleToKids = card.hideKeys.any { it in kidsVisibleSources }
+                    // Prohlídka P2: schválená série / díl zdroje = dítě něco vidí → nabídka „Skrýt dětem“ (skryje vše).
+                    val visibleToKids = card.hideKeys.any { k -> kidsVisibleSources.any { it == k || it.startsWith("$k#") } }
                     ListenEpisodeAction(
                         if (visibleToKids) Icons.Rounded.ChildCare else Icons.Rounded.Visibility,
                         if (visibleToKids) "Skrýt dětem" else "Zobrazit dětem",

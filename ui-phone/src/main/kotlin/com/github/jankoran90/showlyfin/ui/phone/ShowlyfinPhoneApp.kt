@@ -988,7 +988,7 @@ fun ShowlyfinApp(isTv: Boolean = false) {
                     title = dest.title,
                     highlightEpisodeKey = dest.highlightEpisodeKey,
                     onBack = { currentDestination = dest.parent },
-                    onPlayVideo = { url, title, poster ->
+                    onPlayVideo = { url, title, poster, _ ->
                         currentDestination = Destination.Player(
                             itemId = null, externalUrl = url, title = title, parent = dest, posterUrl = poster,
                         )

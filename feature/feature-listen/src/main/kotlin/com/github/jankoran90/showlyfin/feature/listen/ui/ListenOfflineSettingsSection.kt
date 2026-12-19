@@ -74,9 +74,15 @@ fun ListenOfflineSettingsSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = { viewModel.deleteAll() }) {
+            var confirmAll by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            OutlinedButton(onClick = { confirmAll = true }) {
                 Text("Smazat všechny stažené epizody")
             }
+            if (confirmAll) ConfirmDestructive(
+                title = "Smazat stažené epizody?",
+                text = "Z telefonu zmizí všech ${downloads.size} stažených epizod.",
+                confirmLabel = "Smazat", onConfirm = { viewModel.deleteAll() }, onDismiss = { confirmAll = false },
+            )
         }
     }
 }

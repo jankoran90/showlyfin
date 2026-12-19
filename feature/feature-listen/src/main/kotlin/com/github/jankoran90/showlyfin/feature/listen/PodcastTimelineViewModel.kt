@@ -196,8 +196,10 @@ class PodcastTimelineViewModel @Inject constructor(
 
             // WEFT (SHW-75/W5): odfiltruj pořady skryté na časové ose pro tento profil (klíč `type:ref`).
             val hidden = profileRepository.activeConfig.value.hiddenTimelineSourceKeys
-            val visible = if (hidden.isEmpty()) deduped
-                else deduped.filter { "${it.sourceType}:${it.sourceRef}" !in hidden }
+            // Prohlídka P0: týž díl ze dvou zdrojů (kanál + jeho playlist, dva feedy) jen jednou — seznam má
+            // klíč podle dílu a duplicita by časovou osu (i Nové za týden) shodila. Až po skrytí, ať zůstane viditelný.
+            val visible = (if (hidden.isEmpty()) deduped
+                else deduped.filter { "${it.sourceType}:${it.sourceRef}" !in hidden }).distinctBy { it.key }
 
             // Sestupně dle data; sentinel (Long.MIN_VALUE) přirozeně skončí úplně dole → bucket na konci.
             val sorted = visible.sortedByDescending { it.timestampMs }

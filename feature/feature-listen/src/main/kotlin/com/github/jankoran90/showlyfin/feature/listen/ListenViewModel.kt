@@ -113,8 +113,19 @@ class ListenViewModel @Inject constructor(
         viewModelScope.launch {
             val kids = profileRepository.getAll().firstOrNull { !it.isAdmin } ?: return@launch
             profileRepository.updateConfig(kids.id) { cfg ->
+                // Prohlídka P1: série se páruje podle zdroje + zkratky — „Skrýt dětem“ odebere i klíč s jiným
+                // názvem (dřív zůstal a série byla dál vidět), „Zobrazit“ nenechá dva klíče téže série.
+                val ids = keys.mapNotNull(com.github.jankoran90.showlyfin.feature.listen.ui.PodcastEpisodeSeriesGrouping::seriesIdentity).toSet()
                 val s = cfg.visibleForKidsSourceKeys.toMutableSet()
-                    .also { if (visible) it.addAll(keys) else it.removeAll(keys) }
+                    .also { set ->
+                        if (ids.isNotEmpty()) set.removeAll { k -> com.github.jankoran90.showlyfin.feature.listen.ui.PodcastEpisodeSeriesGrouping.seriesIdentity(k) in ids }
+                        if (visible) set.addAll(keys) else {
+                            set.removeAll(keys)
+                            // Prohlídka P2: skrytí celého zdroje bere i jeho schválené série a díly (`typ:ref#…`).
+                            val whole = keys.filter { '#' !in it }
+                            set.removeAll { k -> whole.any { w -> k.startsWith("$w#") } }
+                        }
+                    }
                 cfg.copy(visibleForKidsSourceKeys = s)
             }
         }

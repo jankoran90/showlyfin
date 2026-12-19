@@ -178,6 +178,17 @@ fun RssPodcastScreen(
             text = { e -> e.title + " " + e.description.orEmpty() },
         )
     }
+    // Prohlídka P1: kniha ze série bere díly BEZ filtru dílů (Nepřehrané, hledaný text, řazení — jeden stav pro
+    // všechny pořady a v knize lišta není vidět); dřív „Pustit“ otevřelo knihu jen z části kapitol, nebo obráceně.
+    val bookEpisodes = remember(state.episodes, seriesFilter, onlyDownloaded, offlineStates, seriesTitleOf) {
+        val inSeries = if (seriesFilter == null) state.episodes
+        else state.episodes.filter { seriesTitleOf(it.title)?.let { t -> PodcastEpisodeSeriesGrouping.seriesSlug(t) } == seriesFilter }
+        if (!onlyDownloaded) inSeries else inSeries.filter { e: RssEpisode -> offlineStates[viewModel.episodeKey(e)]?.status == OfflineStatus.DOWNLOADED }
+    }
+    val bookShelfItems = remember(bookEpisodes, seriesFilter, seriesTitleOf) {
+        if (seriesFilter != null) null
+        else PodcastEpisodeSeriesGrouping.group(bookEpisodes, titleOf = { it.title }, seriesTitleOf = { seriesTitleOf(it.title) })
+    }
     val shelfItems = remember(filteredEpisodes, seriesFilter, seriesTitleOf) {
         if (seriesFilter != null) null
         else PodcastEpisodeSeriesGrouping.group(filteredEpisodes, titleOf = { it.title }, seriesTitleOf = { seriesTitleOf(it.title) })
@@ -302,7 +313,7 @@ fun RssPodcastScreen(
         onDelete = { t -> bookViewModel.removeRule(sourceKey, t); openBookSlug.value = null },
     )
     if (!showSearch && SeriesBookGate(
-            layout = layout, shelfItems = shelfItems, seriesFiltered = if (seriesFilter != null || asBook) filteredEpisodes else null,
+            layout = layout, shelfItems = bookShelfItems, seriesFiltered = if (seriesFilter != null || asBook) bookEpisodes else null,
             wholeAsBook = asBook, autoPlay = autoPlay,
             showTitle = fallbackTitle, seriesTitleOf = { seriesTitleOf(it.title) },
             keyOf = viewModel::episodeKey,
@@ -310,7 +321,7 @@ fun RssPodcastScreen(
             openSlug = openBookSlug, highlightKey = highlightEpisodeKey, wideCover = false,
             onBack = onBack, onOpenAudioPlayer = onOpenAudioPlayer, modifier = modifier,
             onEditBook = if (isAdmin) ({ t -> ruleDraft.value = bookRuleDraft(bookViewModel.ruleFor(sourceKey, t), t) }) else null,
-            kidsVisible = if (isAdmin) ({ t -> PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t) in kidsVisibleSeriesKeys }) else null,
+            kidsVisible = if (isAdmin) ({ t -> PodcastEpisodeSeriesGrouping.hasSeries(kidsVisibleSeriesKeys, PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t)) }) else null,
             onToggleKids = { t, v -> onSetSeriesVisibleForKids(PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, t), v) },
         )
     ) return
@@ -508,7 +519,7 @@ fun RssPodcastScreen(
     // SLOVO-KIDS-EPISODE — admin dlouhý stisk na kartě AUTO-detekované série → Zobrazit/Skrýt dětem.
     seriesForAction?.let { group ->
         val seriesKey = PodcastEpisodeSeriesGrouping.buildSeriesKey(sourceKey, group.title)
-        val visibleToKids = seriesKey in kidsVisibleSeriesKeys
+        val visibleToKids = PodcastEpisodeSeriesGrouping.hasSeries(kidsVisibleSeriesKeys, seriesKey)
         ListenEpisodeActionSheet(
             title = group.title,
             actions = listOf(

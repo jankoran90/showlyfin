@@ -162,6 +162,8 @@ fun KidsListenContent(
             val seriesItems = remember(visibleKeys, byKey, wholeSourceApproved) {
                 visibleKeys.mapNotNull { key -> PodcastEpisodeSeriesGrouping.parseSeriesKey(key) }
                     .filter { it.sourceKey !in wholeSourceApproved }
+                    // Prohlídka P0: táž série pod dvěma klíči (jiný „|Název“) = jedna karta (duplicitní klíč = pád).
+                    .distinctBy { it.sourceKey to it.slug }
                     .mapNotNull { parsed -> byKey[parsed.sourceKey]?.let { src -> Triple(src, parsed.slug, parsed.title) } }
             }
 

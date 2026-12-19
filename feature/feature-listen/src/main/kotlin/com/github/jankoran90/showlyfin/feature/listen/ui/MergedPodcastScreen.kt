@@ -138,7 +138,7 @@ fun MergedPodcastScreen(
         }
     }
 
-    LaunchedEffect(groupId) { viewModel.load(groupId) }
+    LaunchedEffect(groupId, audioOnly) { viewModel.load(groupId) }
 
     Scaffold(
         modifier = modifier,
@@ -151,7 +151,8 @@ fun MergedPodcastScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { menuOpen = true }) {
+                    // Prohlídka P1: dítě nerozpojí rodině pořad (nabídka má jen tuhle akci).
+                    if (!audioOnly) IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce")
                     }
                     androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

@@ -167,7 +167,13 @@ private fun FollowChip(ref: ShowSourceRef, title: String, cover: String?) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Přestat sledovat?") },
-            text = { Text("„$title“ zmizí ze sledovaných pořadů.") },
+            // Prohlídka P2: starý společný pořad (bez majitele) zmizí celé rodině — dialog to musí říct.
+            text = {
+                Text(
+                    if (source.addedBy.isNullOrBlank()) "„$title“ je společný pořad celé rodiny — zmizí ze sledovaných všem."
+                    else "„$title“ zmizí ze sledovaných pořadů.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false

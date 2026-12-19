@@ -149,6 +149,16 @@ internal object PodcastEpisodeSeriesGrouping {
 
     data class ParsedSeriesKey(val sourceKey: String, val slug: String, val title: String)
 
+    /** Totožnost série = zdroj + zkratka (název za „|“ se může lišit, dítě má přístup podle zkratky). */
+    fun seriesIdentity(key: String): Pair<String, String>? = parseSeriesKey(key)?.let { it.sourceKey to it.slug }
+
+    /** Prohlídka P1: je série [key] schválená — i pod klíčem s jiným názvem (dřív rodič viděl „Zobrazit dětem“). */
+    fun hasSeries(keys: Set<String>, key: String): Boolean {
+        if (key in keys) return true
+        val id = seriesIdentity(key) ?: return false
+        return keys.any { seriesIdentity(it) == id }
+    }
+
     /** null = [key] není klíč série (je to klíč celého zdroje, nebo nevalidní formát). */
     fun parseSeriesKey(key: String): ParsedSeriesKey? {
         val marker = "#series:"

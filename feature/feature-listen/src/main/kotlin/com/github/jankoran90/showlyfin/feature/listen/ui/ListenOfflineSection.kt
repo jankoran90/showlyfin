@@ -118,7 +118,13 @@ internal fun DownloadsSheet(
                 modifier = Modifier.weight(1f),
             )
             if (total > 0) {
-                TextButton(onClick = onDeleteAll) { Text("Smazat vše") }
+                var confirmAll by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                TextButton(onClick = { confirmAll = true }) { Text("Smazat vše") }
+                if (confirmAll) ConfirmDestructive(
+                    title = "Smazat všechno stažené?",
+                    text = "Z telefonu zmizí všechny stažené knihy a díly ($total). Bez připojení je pak nepustíš.",
+                    confirmLabel = "Smazat vše", onConfirm = onDeleteAll, onDismiss = { confirmAll = false },
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))

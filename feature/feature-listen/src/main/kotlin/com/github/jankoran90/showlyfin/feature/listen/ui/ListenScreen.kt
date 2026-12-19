@@ -354,9 +354,11 @@ private fun PodcastsContent(
         val pagerState = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
         val pagerScope = rememberCoroutineScope()
         LaunchedEffect(tab) {
-            if (tabs[pagerState.currentPage] != tab) pagerScope.launch { pagerState.animateScrollToPage(tabs.indexOf(tab)) }
+            if (tabs[pagerState.settledPage] != tab) pagerScope.launch { pagerState.animateScrollToPage(tabs.indexOf(tab)) }
         }
-        LaunchedEffect(pagerState.currentPage) { tab = tabs[pagerState.currentPage] }
+        // Revize prohlídky (Codex P1): záložku přepíná až USAZENÁ stránka — průchod prostřední stránkou během
+        // animace (1. → 3. záložka) dřív přepsal cíl a cesta se zastavila uprostřed.
+        LaunchedEffect(pagerState.settledPage) { tab = tabs[pagerState.settledPage] }
 
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (tabs[page]) {

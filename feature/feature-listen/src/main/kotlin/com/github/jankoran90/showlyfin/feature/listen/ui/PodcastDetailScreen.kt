@@ -103,6 +103,7 @@ fun PodcastDetailScreen(
 
     var actionEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
     var showQueue by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
 
     ListenExpressiveTheme {
         Scaffold(
@@ -194,9 +195,14 @@ fun PodcastDetailScreen(
             onDismiss = { showQueue = false },
             onPlay = { viewModel.playQueued(it); showQueue = false },
             onRemove = { viewModel.removeFromQueue(it) },
-            onClear = { viewModel.clearAll(); showQueue = false },
+            onClear = { confirmClear = true },
         )
     }
+    if (confirmClear) ConfirmDestructive(
+        title = "Vymazat celou frontu?",
+        text = "Zastaví se přehrávání a z fronty zmizí všechny díly, i z jiných pořadů.",
+        confirmLabel = "Vymazat", onConfirm = { viewModel.clearAll(); showQueue = false }, onDismiss = { confirmClear = false },
+    )
 
     // „Prohledat epizody" — dostupné RSS epizody k stažení na ABS server
     if (findState.visible) {

@@ -48,6 +48,7 @@ class MergedPodcastViewModel @Inject constructor(
     private val resumeStore: DirectResumeStore,
     private val videoResumeStore: com.github.jankoran90.showlyfin.core.domain.resume.VideoResumeStore,
     @javax.inject.Named("traktPreferences") private val prefs: SharedPreferences,
+    private val profileRepository: com.github.jankoran90.showlyfin.core.data.ProfileRepository,
 ) : ViewModel() {
 
     /** Stav stahování epizod (badge / akce). Klíč = [PodcastPairing.MergedEpisode.key]. */
@@ -82,22 +83,31 @@ class MergedPodcastViewModel @Inject constructor(
     val state = _state.asStateFlow()
 
     private var loadedFor: String? = null
+    private var loadedProfile: String? = null
 
     /** WEFT (SHW-75/W2-FIX): členské zdroje skupiny → odvození REF pro `itemId` fronty (cover skok). */
     private var members: List<PodcastSource> = emptyList()
 
     /** Načti sloučený pohled propojené skupiny [groupId]. */
     fun load(groupId: String) {
-        if (loadedFor == groupId && _state.value.episodes.isNotEmpty()) return
-        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly jiné skupiny neukazovat, pozdní odpověď zahodit.
-        if (loadedFor != groupId) _state.update { it.copy(episodes = emptyList()) }
+        val profile = profileRepository.activeProfile.value
+        val profileKey = profile?.profileUuid
+        if (loadedFor == groupId && loadedProfile == profileKey && _state.value.episodes.isNotEmpty()) return
+        // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly jiné skupiny (i jiného profilu) neukazovat, pozdní odpověď zahodit.
+        if (loadedFor != groupId || loadedProfile != profileKey) _state.update { it.copy(episodes = emptyList()) }
         loadedFor = groupId
+        loadedProfile = profileKey
+        fun stale() = loadedFor != groupId || loadedProfile != profileKey
         val group = linkStore.links.value.firstOrNull { it.id == groupId }
         if (group == null) {
             _state.update { it.copy(isLoading = false, error = "Propojení už neexistuje.") }
             return
         }
+        // Prohlídka P1: dítě (i neověřený profil) vidí jen díly zdrojů, které rodič schválil celé — dřív stačil
+        // jeden schválený zdroj a dítě pustilo i díly neschváleného kanálu propojeného s ním.
+        val kidsKeys = profileRepository.activeConfig.value.visibleForKidsSourceKeys
         members = group.members.mapNotNull { mk -> repo.sources.value.firstOrNull { linkStore.key(it) == mk } }
+            .filter { profile?.isAdmin == true || linkStore.key(it) in kidsKeys }
         val title = group.title ?: members.firstOrNull()?.title.orEmpty()
         val image = group.thumbnail ?: members.firstNotNullOfOrNull { it.thumbnail }
         _state.update { it.copy(isLoading = true, error = null, title = title, image = image) }
@@ -107,12 +117,12 @@ class MergedPodcastViewModel @Inject constructor(
                     members.map { src -> async { src to repo.loadEpisodes(src, limit = EPISODES_PER_SOURCE) } }.awaitAll()
                 }
             }.getOrElse {
-                if (loadedFor != groupId) return@launch
+                if (stale()) return@launch
                 Timber.w(it, "[TWINE] načtení epizod propojeného pořadu selhalo")
                 _state.update { s -> s.copy(isLoading = false, error = "Nepodařilo se načíst epizody.") }
                 return@launch
             }
-            if (loadedFor != groupId) return@launch
+            if (stale()) return@launch
             val audio = episodesBySource.flatMap { it.second }.filter { it.resumeKey?.startsWith("rss:") == true }
             val video = episodesBySource.flatMap { it.second }.filter { it.resumeKey?.startsWith("yt:") == true }
             val merged = PodcastPairing.pairEpisodes(audio, video)

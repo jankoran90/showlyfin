@@ -47,6 +47,7 @@ object KidsSourceAccess {
     fun approvedSeries(kidsKeys: Set<String>, sourceKey: String): List<Series> =
         kidsKeys.mapNotNull { PodcastEpisodeSeriesGrouping.parseSeriesKey(it) }
             .filter { it.sourceKey == sourceKey }
+            .distinctBy { it.slug }
             .map { Series(it.slug, it.title) }
 
     fun isSeriesApproved(kidsKeys: Set<String>, sourceKey: String, slug: String): Boolean =

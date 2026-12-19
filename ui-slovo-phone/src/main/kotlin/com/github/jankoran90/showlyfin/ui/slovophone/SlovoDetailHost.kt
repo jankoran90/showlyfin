@@ -258,8 +258,8 @@ internal fun SlovoDetail(
             kidsVisibleSeriesKeys = kidsVisibleSourceKeys,
             onSetSeriesVisibleForKids = { key, visible -> listenVm.setSourceVisibleForKids(setOf(key), visible) },
             onBack = onPop,
-            onPlayVideo = { url, title, poster ->
-                onPush(SlovoDetailEntry.VideoPlayer(externalUrl = url, title = title, posterUrl = poster))
+            onPlayVideo = { url, title, poster, resumeKey ->
+                onPush(SlovoDetailEntry.VideoPlayer(externalUrl = url, title = title, posterUrl = poster, resumeKey = resumeKey))
             },
             onOpenAudioPlayer = { onPush(SlovoDetailEntry.AudiobookPlayer(itemId = null, fromStart = false)) },
             asBook = entry.asBook,
