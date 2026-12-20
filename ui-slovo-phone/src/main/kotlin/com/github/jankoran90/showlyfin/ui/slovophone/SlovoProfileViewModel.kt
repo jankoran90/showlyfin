@@ -28,6 +28,8 @@ data class SlovoProfileUiState(
     val podcastsLoading: Boolean = false,
     /** null = žádná chyba (buď se ještě nenačítalo, nebo úspěch — i s prázdným seznamem). */
     val podcastsError: String? = null,
+    /** Profil bez připojeného ABS (např. Test, 20. 12.): seznam se nenačítá — dřív CLEARTEXT chyba na localhost. */
+    val absMissing: Boolean = false,
 )
 
 /**
@@ -52,6 +54,7 @@ class SlovoProfileViewModel @Inject constructor(
     private val _podcastsLoading = MutableStateFlow(false)
     private val _podcastsError = MutableStateFlow<String?>(null)
     private val _kidsVisible = MutableStateFlow<Set<String>>(emptySet())
+    private val _absMissing = MutableStateFlow(false)
 
     val uiState: StateFlow<SlovoProfileUiState> =
         combine(
@@ -63,6 +66,7 @@ class SlovoProfileViewModel @Inject constructor(
         ) { profiles, active, podcasts, visible, loading ->
             SlovoProfileUiState(profiles, active?.id, podcasts, visible, loading)
         }.combine(_podcastsError) { state, err -> state.copy(podcastsError = err) }
+            .combine(_absMissing) { state, missing -> state.copy(absMissing = missing) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, SlovoProfileUiState())
 
     fun switchProfile(profileId: Long) {
@@ -117,6 +121,12 @@ class SlovoProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _podcastsLoading.value = true
             _podcastsError.value = null
+            _absMissing.value = !absRepo.isConfigured
+            if (_absMissing.value) {
+                _podcasts.value = emptyList()
+                _podcastsLoading.value = false
+                return@launch
+            }
             runCatching {
                 val libs = absRepo.getPodcastLibraries()
                 libs.flatMap { absRepo.getPodcasts(it.id) }

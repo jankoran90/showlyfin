@@ -131,7 +131,13 @@ fun SlovoProfileScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (ui.podcastsLoading && ui.podcasts.isEmpty()) {
+                if (ui.absMissing) {
+                    Text(
+                        "Tento profil nemá připojený server audioknih, seznam podcastů se tu nenačte.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (ui.podcastsLoading && ui.podcasts.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }

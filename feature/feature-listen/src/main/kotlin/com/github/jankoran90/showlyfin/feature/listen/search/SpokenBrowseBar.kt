@@ -39,7 +39,12 @@ private val YEARS = Regex("""^(\d{4})(?:–(\d{4}))?$""")
 
 private fun yearsValue(from: Int?, to: Int?): String? = when {
     from == null && to == null -> null
-    from != null && to != null -> if (from == to) "$from" else "$from–$to"
+    from != null && to != null -> when {
+        from == to -> "$from"
+        // Tester 2.0.6: vlastní 1960–1969 = dekáda 1960–69 → zaškrtne se řádek dekády (tvar jako server `_dekada`).
+        from % 10 == 0 && to == from + 9 -> "$from–${from / 10 % 10}9"
+        else -> "$from–$to"
+    }
     // Prohlídka P2: jen „Do 1960“ = vše do roku 1960, ne jen rok 1960 (rozsah od nejstaršího možného roku).
     from == null -> "$OLDEST_YEAR–$to"
     else -> "$from"

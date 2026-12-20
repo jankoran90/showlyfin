@@ -1,6 +1,12 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,7 +103,8 @@ internal fun FacetSheet(
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+            // Tester 2.0.6: nadpis nalepený na první řádek → větší odstup dole.
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.m),
         )
         // Tester 2.0.5: „Použít“ v Období zůstalo pod klávesnicí → seznam končí nad ní.
         LazyColumn(Modifier.fillMaxWidth().imePadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xl)) {
@@ -158,6 +165,12 @@ internal fun yearsLabel(from: Int?, to: Int?): String? = when {
 internal fun YearRange(from: Int?, to: Int?, onApply: (Int?, Int?) -> Unit) {
     var od by remember { mutableStateOf(from?.toString().orEmpty()) }
     var dO by remember { mutableStateOf(to?.toString().orEmpty()) }
+    // Tester 2.0.6: „Použít“ se samo neposunulo nad klávesnici → po zaměření pole (a vyjetí klávesnice) ho přisuň.
+    val bring = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val showButtons = Modifier.onFocusEvent { f ->
+        if (f.isFocused) scope.launch { delay(350); bring.bringIntoView() }
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
         Text(
             "Konkrétní rok nebo rozsah",
@@ -167,16 +180,19 @@ internal fun YearRange(from: Int?, to: Int?, onApply: (Int?, Int?) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = od, onValueChange = { v -> od = v.filter(Char::isDigit).take(4) },
-                label = { Text("Od") }, singleLine = true, modifier = Modifier.weight(1f),
+                label = { Text("Od") }, singleLine = true, modifier = Modifier.weight(1f).then(showButtons),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             OutlinedTextField(
                 value = dO, onValueChange = { v -> dO = v.filter(Char::isDigit).take(4) },
-                label = { Text("Do") }, singleLine = true, modifier = Modifier.weight(1f),
+                label = { Text("Do") }, singleLine = true, modifier = Modifier.weight(1f).then(showButtons),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(top = Spacing.s), horizontalArrangement = Arrangement.End) {
+        Row(
+            Modifier.fillMaxWidth().bringIntoViewRequester(bring).padding(top = Spacing.s),
+            horizontalArrangement = Arrangement.End,
+        ) {
             if (from != null || to != null) TextButton(onClick = { onApply(null, null) }) { Text("Zrušit") }
             Button(onClick = {
                 val f = od.toIntOrNull()?.takeIf { it in 1900..2100 }
