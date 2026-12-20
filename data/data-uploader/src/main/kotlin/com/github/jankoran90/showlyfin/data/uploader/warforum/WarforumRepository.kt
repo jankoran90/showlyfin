@@ -13,6 +13,7 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -58,6 +59,36 @@ class WarforumRepository @Inject constructor(
 
     private val itemCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, WfRecording>>()
     private companion object { const val ITEM_TTL_MS = 10 * 60_000L }
+
+    /**
+     * P209 / N62: novinky uložených autorů a čtenářů — díla Procházet a nahrávky z fóra, které server poprvé viděl
+     * po [people] `cid → since` (ms, kdy user naposled otevřel kartu). null = dotaz selhal.
+     */
+    suspend fun peopleNews(people: Map<String, Long>): List<PersonNews>? {
+        val arr = JSONArray()
+        people.forEach { (cid, since) -> arr.put(JSONObject().put("cid", cid).put("since", since)) }
+        return call("/api/prochazet/novinky", JSONObject().put("people", arr))?.let { o ->
+            val items = o.optJSONArray("items") ?: JSONArray()
+            (0 until items.length()).mapNotNull { i ->
+                val it = items.optJSONObject(i) ?: return@mapNotNull null
+                val work = it.optJSONObject("work")?.let { w ->
+                    runCatching { gson.fromJson(w.toString(), SourceSearchResult::class.java) }.getOrNull()
+                        ?.let { r -> r.copy(thumbnail = r.thumbnail?.replace("http://", "https://")) }
+                }
+                val forum = it.optJSONObject("forum")?.let(::parseRecording)
+                if (work == null && forum == null) return@mapNotNull null
+                PersonNews(
+                    cid = it.str("cid") ?: return@mapNotNull null,
+                    name = it.str("name").orEmpty(),
+                    at = it.optLong("at"),
+                    work = work,
+                    forum = forum,
+                )
+            }
+        }
+    }
+
+    private val gson by lazy { com.google.gson.Gson() }
 
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
     suspend fun status(id: String, start: Boolean): WfStatus? =
@@ -155,3 +186,15 @@ data class WfStatus(
     /** Položka v ABS po uložení (FOLIANT ZD3: převzetí pozice). */
     val libraryItemId: String? = null,
 )
+
+/** Novinka uloženého autora / čtenáře ([cid]): dílo z Procházet ([work]) nebo nahrávka z fóra ([forum]). */
+data class PersonNews(
+    val cid: String,
+    val name: String,
+    /** Kdy ji server poprvé viděl (ms). */
+    val at: Long,
+    val work: SourceSearchResult? = null,
+    val forum: WfRecording? = null,
+) {
+    val key: String get() = cid + "|" + (work?.ref ?: forum?.id)
+}

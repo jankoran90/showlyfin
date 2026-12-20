@@ -103,6 +103,13 @@ internal fun SlovoSectionContent(
         onPush(SlovoDetailEntry.VideoPlayer(itemId = jfItemId, title = title, resumeKey = resumeKey))
     }
 
+    // N58: uložený autor → jeho karta, čtenář / herec → jeho stránka v Procházet (Knihovna i novinky na Domů)
+    val openSavedPerson: (String, String) -> Unit = { cid, name ->
+        val author = com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX
+        if (cid.startsWith(author)) onPush(SlovoDetailEntry.Autor(cid.removePrefix(author)))
+        else onPush(SlovoDetailEntry.Browse(cid, name))
+    }
+
     when (section) {
         // Dítě: Domů beze změny. Dospělý (user 2026-11-23 „vše v jednom… přejmenuj knihovnu na domov“): Domů =
         // záložky Přehled · Knihy · Pořady · Nové díly · Stažené, pořadí a skrytí per profil (Nastavení › Knihovna).
@@ -121,6 +128,12 @@ internal fun SlovoSectionContent(
                 modifier = Modifier.fillMaxSize(),
                 showRows = true,
                 // Celý seznam řady: díly → Podcasty, knihy → Knihy.
+                // P209 / N62: novinky autorů a čtenářů → karta díla / knihy z fóra / člověka
+                peopleNav = com.github.jankoran90.showlyfin.feature.listen.ui.PeopleNewsNav(
+                    openWork = { onPush(workEntry(it, kids = false)) },
+                    openKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
+                    openPerson = openSavedPerson,
+                ),
                 onShowAllRow = { row ->
                     if (row == HomeRow.MATY) com.github.jankoran90.showlyfin.feature.listen.books.KnihyOpenRequest.maty = true
                     onSelectSection(if (row == HomeRow.NEW_EPISODES || row == HomeRow.SHORT) SlovoSection.PORADY else SlovoSection.KNIHOVNA)
@@ -139,13 +152,7 @@ internal fun SlovoSectionContent(
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
                 onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },
                 // N58: uložený autor → jeho karta, čtenář / herec → jeho stránka v Procházet (dětem ne)
-                onOpenPerson = { cid: String, name: String ->
-                    if (cid.startsWith(com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX)) {
-                        onPush(SlovoDetailEntry.Autor(cid.removePrefix(com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX)))
-                    } else {
-                        onPush(SlovoDetailEntry.Browse(cid, name))
-                    }
-                }.takeIf { !isKidsProfile },
+                onOpenPerson = openSavedPerson.takeIf { !isKidsProfile },
                 onOpenCollections = { onPush(SlovoDetailEntry.Kolekce) }.takeIf { !isKidsProfile },
                 modifier = Modifier.fillMaxSize(),
             )

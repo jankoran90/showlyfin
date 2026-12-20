@@ -55,6 +55,8 @@ enum class HomeRow(val label: String) {
      * podcasty; pozice profilu Děti ze serveru) podle posledního poslechu, pak nově přidané ([matyRow]).
      */
     MATY("Pokračovat děti"),
+    /** P209 / N62: co přibylo u autorů a čtenářů uložených v Knihovně ([HomePeopleNewsRow.kt]). */
+    PEOPLE_NEWS("Novinky autorů a čtenářů"),
 }
 
 object HomeRowsPrefs {
@@ -101,6 +103,10 @@ sealed interface HomeRowItem {
     /** Katalog #20 KO1 (dozor 21:21): Matyho rozposlouchaný díl (jen police Pokračovat děti, jeho průběh). */
     data class KidEpisode(val ep: com.github.jankoran90.showlyfin.feature.listen.books.KidEpisodeProgress.KidEpisode) : HomeRowItem {
         override val key get() = "kep:" + ep.key
+    }
+    /** P209 / N62: nové dílo / nahrávka uloženého autora či čtenáře. */
+    data class PersonNew(val news: com.github.jankoran90.showlyfin.data.uploader.warforum.PersonNews) : HomeRowItem {
+        override val key get() = "pn:" + news.key
     }
 }
 
@@ -198,6 +204,7 @@ fun HomeRowStrip(
                 is HomeRowItem.Book -> item.book.title
                 is HomeRowItem.Favorite -> item.episode.title
                 is HomeRowItem.KidEpisode -> item.ep.episode.title
+                is HomeRowItem.PersonNew -> peopleNewsModel(item.news).title
             },
             actions = actionsFor(item),
             onDismiss = { actionItem = null },
@@ -208,6 +215,7 @@ fun HomeRowStrip(
 private fun rowModel(item: HomeRowItem, playing: Boolean): SlovoMediaModel = when (item) {
     is HomeRowItem.Book -> bookModel(item.book, playing = playing)
     is HomeRowItem.KidEpisode -> kidEpisodeModel(item.ep)
+    is HomeRowItem.PersonNew -> peopleNewsModel(item.news)
     is HomeRowItem.Favorite -> {
         val ep = item.episode
         val durMs = ((ep.direct?.durationSec ?: 0.0) * 1000).toLong()
@@ -265,6 +273,8 @@ class HomeRowsState(
     val listCount: Int = 4,
     /** Klíče knih, které Maty právě poslouchá na svém telefonu (jen pro polici MATY). */
     val liveKeys: Set<String> = emptySet(),
+    /** P209: kam vedou novinky autorů a čtenářů (karta díla / knihy / člověka). */
+    private val peopleNav: PeopleNewsNav? = null,
 ) {
     /** Neprázdné řady kromě Pokračovat. */
     val extra: List<HomeRow> get() = order.filter { it != HomeRow.CONTINUE && data[it].orEmpty().isNotEmpty() }
@@ -287,6 +297,8 @@ class HomeRowsState(
             is HomeRowItem.Favorite -> playerVm.playQueued(item.episode)
             // Dozor 21:21: Matyho díl se odsud NEPOUŠTÍ — přehrávač dílů by průběh zapsal dospělému, ne Matymu.
             is HomeRowItem.KidEpisode -> Unit
+            // Novinka se nepouští naslepo (verzí bývá víc) → karta díla / knihy.
+            is HomeRowItem.PersonNew -> openPersonNews(item.news, peopleNav)
         }
     }
 
@@ -305,6 +317,7 @@ class HomeRowsState(
                 ?: play(item)
             // Katalog #20 KO1: Matyho díl → karta pořadu / díla se zvýrazněným dílem (bez zdroje se do police nedostane).
             is HomeRowItem.KidEpisode -> item.ep.let { e -> onOpenSourceEpisode(e.sourceType, e.sourceRef, e.sourceTitle, e.key) }
+            is HomeRowItem.PersonNew -> openPersonNews(item.news, peopleNav)
         }
     }
 
@@ -330,6 +343,7 @@ class HomeRowsState(
             ListenEpisodeAction(Icons.Rounded.HeartBroken, "Odebrat z oblíbených", onClick = { playerVm.removeFavorite(item.episode.episodeId) }),
         )
         is HomeRowItem.KidEpisode -> kidEpisodeActions(onOpenShow = { open(item, onOpenBook, onOpenSourceEpisode) })
+        is HomeRowItem.PersonNew -> peopleNewsActions(item.news, peopleNav)
     }
 }
 
@@ -337,6 +351,7 @@ class HomeRowsState(
 fun rememberHomeRowsState(
     enabled: Boolean,
     playerVm: com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel,
+    peopleNav: PeopleNewsNav? = null,
 ): HomeRowsState {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Pořadí a délka se čtou při vstupu na Domů (po návratu z Nastavení se projeví).
@@ -377,10 +392,18 @@ fun rememberHomeRowsState(
         listenVm?.reloadBooksQuietly()
         onPauseOrDispose { }
     }
+    val newsVm: com.github.jankoran90.showlyfin.feature.listen.search.PeopleNewsViewModel? =
+        if (HomeRow.PEOPLE_NEWS in order) androidx.hilt.navigation.compose.hiltViewModel() else null
+    val peopleNews = newsVm?.news?.let { it.collectAsStateWithLifecycle().value }.orEmpty()
+    // Novinky při návratu na Domů (server se ptá nejvýš jednou za 5 min, otevřená karta je schová hned).
+    androidx.lifecycle.compose.LifecycleResumeEffect(newsVm) {
+        newsVm?.refresh()
+        onPauseOrDispose { }
+    }
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
     val favorites by playerVm.favorites.collectAsStateWithLifecycle()
     val timeline = remember(tl?.buckets) { tl?.buckets?.flatMap { it.items }.orEmpty() }
-    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks, matyEpisodes) {
+    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks, matyEpisodes, peopleNews) {
         order.associateWith { row ->
             when (row) {
                 HomeRow.CONTINUE -> emptyList()
@@ -390,12 +413,13 @@ fun rememberHomeRowsState(
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
                 HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }
                 HomeRow.MATY -> matyRow(matyBooks, matyEpisodes)
+                HomeRow.PEOPLE_NEWS -> peopleNews.take(ROW_LIMIT).map { HomeRowItem.PersonNew(it) }
             }
         }
     }
     val newAsList = remember(enabled) { HomeRowsPrefs.newAsList(ctx) }
     val listCount = remember(enabled) { HomeRowsPrefs.listCount(ctx) }
-    return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount, liveKeys)
+    return HomeRowsState(order, data, shortMin, timelineVm, playerVm, newAsList, listCount, liveKeys, peopleNav)
 }
 
 private const val MATY_REFRESH_MS = 30_000L

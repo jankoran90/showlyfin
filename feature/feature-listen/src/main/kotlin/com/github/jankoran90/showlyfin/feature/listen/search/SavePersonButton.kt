@@ -22,6 +22,8 @@ fun SavePersonButton(cid: String, name: String, photo: String?) {
     val saved = people.any { it.cid == cid }
     val ctx = LocalContext.current
     LaunchedEffect(saved, photo) { if (saved) vm.updatePhoto(cid, photo) }
+    // P209 / N62: otevřená karta uloženého člověka = jeho novinky na Domů jsou viděné (i na ostatních zařízeních).
+    LaunchedEffect(saved, cid) { if (saved) vm.markSeen(cid) }
     IconButton(onClick = {
         when (vm.toggle(SavedPerson(cid, name, photo))) {
             true -> Toast.makeText(ctx, "$name je v Knihovně", Toast.LENGTH_SHORT).show()

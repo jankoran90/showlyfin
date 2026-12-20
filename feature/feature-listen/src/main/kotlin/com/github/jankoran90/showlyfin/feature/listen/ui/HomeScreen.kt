@@ -61,6 +61,8 @@ fun HomeScreen(
     /** AMPHORA F2 / DO1: řady Nové díly, Další v sérii, Krátké, Nově v knihovně (dítě ne). */
     showRows: Boolean = false,
     onShowAllRow: (HomeRow) -> Unit = {},
+    /** P209 / N62: řada Novinky autorů a čtenářů — karta díla / knihy z fóra / člověka. */
+    peopleNav: PeopleNewsNav? = null,
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val items by vm.items.collectAsStateWithLifecycle()
@@ -90,7 +92,7 @@ fun HomeScreen(
             else -> expandedGroups + key
         }
     }
-    val rows = rememberHomeRowsState(showRows, playerVm)
+    val rows = rememberHomeRowsState(showRows, playerVm, peopleNav)
 
     Box(modifier.fillMaxSize()) {
         when {
@@ -232,7 +234,7 @@ fun HomeScreen(
                             playingKey = rows.playingKey(playerState),
                             liveKeys = if (row == HomeRow.MATY) rows.liveKeys else emptySet(),
                             // Oblíbené díly nemají vlastní seznam (celé jsou ve Frontě) → bez „celý seznam“.
-                            onShowAll = if (row == HomeRow.FAVORITES) null else ({ onShowAllRow(row) }),
+                            onShowAll = if (row == HomeRow.FAVORITES || row == HomeRow.PEOPLE_NEWS) null else ({ onShowAllRow(row) }),
                             onPlay = { rows.open(it, if (row == HomeRow.MATY) onOpenKidBook else onOpenBook, onOpenSourceEpisode) },
                             actionsFor = { rows.actionsFor(it, if (row == HomeRow.MATY) onOpenKidBook else onOpenBook, onOpenSourceEpisode, row) },
                             asList = row == HomeRow.NEW_EPISODES && rows.newAsList,
