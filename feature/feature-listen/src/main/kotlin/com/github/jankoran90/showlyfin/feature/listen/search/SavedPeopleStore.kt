@@ -88,14 +88,14 @@ class SavedPeopleStore @Inject constructor(
         val key = activeKey() ?: return null
         if (key != publishedKey) return null
         val exists = isSaved(person.cid)
-        // Viděno / přidáno = čas serveru (porovnává se s jeho „poprvé viděno“); updatedAt = hodiny telefonu, jen
-        // rostoucí — podle něj server řeší konflikty a posun serveru se během běhu mění (revize kolo 3).
+        // Viděno / přidáno / updatedAt = čas serveru (společný základ pro konflikty mezi telefony); updatedAt jen
+        // rostoucí, protože posun serveru se během běhu upřesňuje (revize kola 3 a 4).
         val now = clock.serverNowMs()
         _people.value = if (exists) _people.value.filterNot { it.cid == person.cid }
         else listOf(person.copy(addedAt = now, seenAt = now)) + _people.value
         mutate(key) { rows ->
             val i = rows.indexOfFirst { it.p.cid == person.cid }
-            val ts = maxOf(System.currentTimeMillis(), (rows.getOrNull(i)?.p?.updatedAt ?: 0L) + 1)
+            val ts = maxOf(clock.serverNowMs(), (rows.getOrNull(i)?.p?.updatedAt ?: 0L) + 1)
             val next = if (exists) {
                 rows.getOrNull(i)?.let { it.copy(p = it.p.copy(updatedAt = ts), dirty = true, deleted = true) }
             } else {
@@ -214,7 +214,7 @@ class SavedPeopleStore @Inject constructor(
         _people.value = if (key == null) emptyList() else {
             val local = seen(key)
             load(key).filter { !it.deleted }.map { r ->
-                r.p.copy(seenAt = maxOf(r.p.seenAt, local[r.p.cid] ?: 0L), photo = r.p.photo ?: photos(key)[r.p.cid])
+                r.p.copy(seenAt = maxOf(r.p.seenAt, local[r.p.cid] ?: 0L), photo = photos(key)[r.p.cid] ?: r.p.photo)
             }
                 .sortedByDescending { it.addedAt }
         }
