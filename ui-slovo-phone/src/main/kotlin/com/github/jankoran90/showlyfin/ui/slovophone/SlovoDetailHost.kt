@@ -201,9 +201,7 @@ internal fun SlovoDetail(
             onPlayVideo = playYoutubeVideo,
             onOpenPerson = openBrowse,
             // „Verze ›“ → karta knihy s Jinými verzemi (jako ze série); dětský profil kartu knihy nemá.
-            onOpenVersions = { t: String, a: String?, id: String, cover: String? ->
-                onPush(SlovoDetailEntry.Kniha(KnihaSeed(t, a, bookId = id, cover = cover)))
-            }.takeIf { !audioOnly },
+            onOpenVersions = { seed: KnihaSeed -> onPush(SlovoDetailEntry.Kniha(seed)) }.takeIf { !audioOnly },
             modifier = Modifier.fillMaxSize(),
         )
         is SlovoDetailEntry.YoutubeChannel -> YoutubeChannelScreen(
@@ -226,7 +224,12 @@ internal fun SlovoDetail(
             autoPlay = entry.autoPlay,
             modifier = Modifier.fillMaxSize(),
         )
-        is SlovoDetailEntry.RssPodcast -> RssPodcastScreen(
+        // Kniha z fóra: autor › a karta knihy z hlavičky kapitol (user 20. 12.); dětský profil bez prokliku.
+        is SlovoDetailEntry.RssPodcast -> androidx.compose.runtime.CompositionLocalProvider(
+            com.github.jankoran90.showlyfin.feature.listen.kit.LocalOpenPerson provides openBrowse.takeIf { !audioOnly },
+            com.github.jankoran90.showlyfin.feature.listen.kit.LocalOpenBook provides
+                { seed: KnihaSeed -> onPush(SlovoDetailEntry.Kniha(seed)) }.takeIf { !audioOnly },
+        ) { RssPodcastScreen(
             feedUrl = entry.feedUrl,
             title = entry.title,
             highlightEpisodeKey = entry.highlightEpisodeKey,
@@ -246,7 +249,7 @@ internal fun SlovoDetail(
             asBook = entry.asBook || entry.feedUrl.startsWith("wf:"),
             autoPlay = entry.autoPlay,
             modifier = Modifier.fillMaxSize(),
-        )
+        ) }
         is SlovoDetailEntry.CtvProgram -> CtvProgramScreen(
             ctvId = entry.ctvId,
             title = entry.title,

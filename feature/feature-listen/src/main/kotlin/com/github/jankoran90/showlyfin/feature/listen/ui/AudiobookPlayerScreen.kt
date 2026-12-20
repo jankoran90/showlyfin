@@ -93,7 +93,7 @@ fun AudiobookPlayerScreen(
     /** FOLIANT C1: klik na autora knihy → stránka člověka (cid `autor:…`, jméno). */
     onOpenPerson: ((String, String) -> Unit)? = null,
     /** „Verze ›“ u knihy z knihovny → karta knihy s Jinými verzemi (název, autor, ABS itemId, obal); null = štítek bez prokliku. */
-    onOpenVersions: ((title: String, author: String?, itemId: String, cover: String?) -> Unit)? = null,
+    onOpenVersions: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)? = null,
     viewModel: AudiobookPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()

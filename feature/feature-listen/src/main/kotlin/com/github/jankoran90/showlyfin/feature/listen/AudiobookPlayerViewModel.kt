@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -62,7 +64,20 @@ class AudiobookPlayerViewModel @Inject constructor(
     private val directResume: com.github.jankoran90.showlyfin.feature.listen.player.DirectResumeStore,
     private val bookmarkStore: com.github.jankoran90.showlyfin.feature.listen.bookmarks.BookmarkStore,
     private val favoriteEpisodes: com.github.jankoran90.showlyfin.feature.listen.player.FavoriteEpisodesStore,
+    private val warforum: com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository,
 ) : ViewModel() {
+
+    /**
+     * User 20. 12. („Pláň Tortilla … v now play nevidím proklik na Steinbecka, vše musí být s vazbou, jako album pod
+     * umělcem“): kniha z fóra hraje jako díly feedu `wf:` bez autora → autor, čtenář a kniha ze serveru podle nahrávky.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val forumBook: kotlinx.coroutines.flow.StateFlow<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?> =
+        connection.state
+            .map { com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave.recordingOf(it.currentEpisodeId) }
+            .distinctUntilChanged()
+            .mapLatest { id -> id?.let { warforum.item(it) } }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), null)
 
     // Tester 2026-11-19: odebraný díl Dětí z fronty / mini-přehrávače (hlídač je singleton, start jen jednou).
     init { kidsQueueGuard.start() }

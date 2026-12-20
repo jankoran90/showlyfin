@@ -86,7 +86,7 @@ internal fun PlayerInfo(
     audioOnly: Boolean,
     onOpenSource: (ListenSourceTarget) -> Unit,
     onOpenPerson: ((String, String) -> Unit)?,
-    onOpenVersions: ((title: String, author: String?, itemId: String, cover: String?) -> Unit)?,
+    onOpenVersions: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)?,
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -128,11 +128,15 @@ internal fun PlayerInfo(
                 )
             } else if (showBookmark) Spacer(Modifier.size(48.dp))
         }
+        // Kniha z fóra (user 20. 12. „vše musí být s vazbou“): autor, čtenář a karta knihy ze serveru.
+        val forum by viewModel.forumBook.collectAsStateWithLifecycle()
         PlayerBookCredits(
-            state, onOpenPerson,
+            state, onOpenPerson, forum = forum,
             onOpenVersions = onOpenVersions?.let { open ->
-                (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)
-                    ?.let { t -> { open(state.title, state.author, t.itemId, state.coverUrl) } }
+                forum?.let { r -> { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(r)) } }
+                    ?: (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)?.let { t ->
+                        { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(state.title, state.author, bookId = t.itemId, cover = state.coverUrl)) }
+                    }
             },
         )
         state.currentChapterTitle?.let {

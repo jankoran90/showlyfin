@@ -45,6 +45,17 @@ class WarforumRepository @Inject constructor(
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseRecording) }
         }
 
+    /**
+     * Jedna nahrávka podle `wf:…` (user 20. 12. „vše musí být s vazbou, jako album pod umělcem“): autor, čtenář
+     * a kniha pro přehrávač. Výsledek drží paměť procesu (nahrávka se nemění), chyba se nekešuje.
+     */
+    suspend fun item(id: String): WfRecording? {
+        itemCache[id]?.let { return it }
+        return call("/api/warforum/item?id=${enc(id)}", null)?.let(::parseRecording)?.also { itemCache[id] = it }
+    }
+
+    private val itemCache = java.util.concurrent.ConcurrentHashMap<String, WfRecording>()
+
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
     suspend fun status(id: String, start: Boolean): WfStatus? =
         call("/api/warforum/status?id=${enc(id)}&start=${if (start) 1 else 0}", null)?.let { o ->

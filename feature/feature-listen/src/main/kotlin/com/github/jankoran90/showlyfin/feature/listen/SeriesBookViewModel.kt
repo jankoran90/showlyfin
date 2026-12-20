@@ -58,7 +58,12 @@ class SeriesBookViewModel @Inject constructor(
     private val uploaderDs: UploaderRemoteDataSource,
     @param:Named("traktPreferences") private val prefs: SharedPreferences,
     private val ruleStore: SeriesRuleStore,
+    private val warforum: com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository,
 ) : ViewModel() {
+
+    /** Kniha z fóra (kapitoly `rss:wf:…`) → autor, čtenář a kniha ze serveru (user 20. 12. „vše s vazbou“). */
+    suspend fun forumItem(chapterKey: String?): com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording? =
+        com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave.recordingOf(chapterKey)?.let { warforum.item(it) }
 
     /** Ruční knihy (pravidla „díly obsahující text") — změna = přeskupení pořadu. */
     val seriesRules = ruleStore.rules

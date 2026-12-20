@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,18 +26,20 @@ internal fun PlayerBookCredits(
     onOpenPerson: ((String, String) -> Unit)?,
     /** Ťuk na štítek = karta knihy s Jinými verzemi (jiný čtenář / nahrávka téže knihy). */
     onOpenVersions: (() -> Unit)? = null,
+    /** Kniha z fóra hraje jako díly feedu (isPodcastEpisode) — autor a čtenář pak ze serveru (user 20. 12.). */
+    forum: WfRecording? = null,
 ) {
-    if (state.isPodcastEpisode) return
+    if (state.isPodcastEpisode && forum == null) return
     CreditsLine(
-        CreditRole.AUTHOR, splitPeople(state.author), onOpenPerson,
+        CreditRole.AUTHOR, splitPeople(forum?.author ?: state.author), onOpenPerson,
         modifier = Modifier.fillMaxWidth(), showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
     )
     CreditsLine(
-        CreditRole.READS, splitPeople(state.narrator), onOpenPerson,
+        CreditRole.READS, splitPeople(forum?.interpret ?: state.narrator), onOpenPerson,
         modifier = Modifier.fillMaxWidth(), showLabel = true, textAlign = TextAlign.Center, maxLines = 1,
         style = MaterialTheme.typography.bodySmall,
     )
-    val tag = playerSourceTag(state)
+    val tag = if (forum != null) "Z fóra" else playerSourceTag(state)
     if (tag.isNotBlank()) Text(
         if (onOpenVersions != null) "$tag · Verze ›" else tag,
         style = MaterialTheme.typography.labelSmall,

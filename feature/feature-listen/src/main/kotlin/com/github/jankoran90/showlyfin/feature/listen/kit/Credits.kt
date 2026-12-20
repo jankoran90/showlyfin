@@ -25,6 +25,13 @@ enum class CreditRole(val label: String, val prefix: String) {
     DIRECTOR("Režie", SpokenBrowseViewModel.ACTOR_PREFIX),
 }
 
+/**
+ * User 20. 12. („vše musí být s vazbou, jako album pod umělcem“): proklik na stránku člověka a na kartu knihy
+ * i z obrazovek, kam se navigace nepředává parametrem (kniha z dílů). null = bez prokliku (dětský profil).
+ */
+val LocalOpenPerson = androidx.compose.runtime.staticCompositionLocalOf<((cid: String, name: String) -> Unit)?> { null }
+val LocalOpenBook = androidx.compose.runtime.staticCompositionLocalOf<((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)?> { null }
+
 /** Rejstřík lidí, kteří čtou a hrají (Hledat, Procházet). */
 const val PEOPLE_INDEX_LABEL = "Čtou a hrají"
 

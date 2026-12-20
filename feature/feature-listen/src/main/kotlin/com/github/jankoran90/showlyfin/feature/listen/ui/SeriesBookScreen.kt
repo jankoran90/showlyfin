@@ -95,6 +95,11 @@ fun SeriesBookScreen(
 ) {
     BackHandler(onBack = onBack)
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    // Kniha z fóra: autor › a čtenář › jako u alba pod umělcem (user 20. 12.).
+    val firstKey = chapters.firstOrNull()?.key
+    val forum by androidx.compose.runtime.produceState<com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording?>(null, firstKey) {
+        value = viewModel.forumItem(firstKey)
+    }
     // Pozice/stažení čte VM synchronně (progressOf) — sběr flowů tu jen vynutí překreslení při změně.
     val resumeMarks by viewModel.resumeMarks.collectAsStateWithLifecycle()
     val videoMarks by viewModel.videoResumeMarks.collectAsStateWithLifecycle()
@@ -167,9 +172,10 @@ fun SeriesBookScreen(
             ) {
                 item(key = "header") {
                     // AMPHORA F8 (DS2): obal jako hrdina (16:9 u YouTube/ČT série).
-                    val meta = listOfNotNull(author, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, if (asAlbum) albumTrackCount(chapters.size) else "${chapters.size} kap.", completeness?.takeIf { it.isNotBlank() })
+                    val meta = listOfNotNull(author.takeIf { forum == null }, yearLabel, DownloadFormat.duration(totalSec).takeIf { totalSec > 0 }, if (asAlbum) albumTrackCount(chapters.size) else "${chapters.size} kap.", completeness?.takeIf { it.isNotBlank() })
                         .joinToString(" · ")
-                    SourceHero(coverUrl = cover, title = title, subtitle = meta, wide = wideCover) {
+                    SourceHero(coverUrl = cover, title = forum?.let { it.bookTitle ?: it.title } ?: title, subtitle = meta, wide = wideCover) {
+                        forum?.let { r -> SeriesBookForumCredits(r) }
                         SeriesBookDownloadRow(
                             chapters = chapters,
                             states = offlineStates,
