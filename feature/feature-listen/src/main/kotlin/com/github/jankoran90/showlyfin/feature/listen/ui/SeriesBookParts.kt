@@ -113,7 +113,7 @@ internal fun SeriesBookDownloadRow(
 /** Název dílu, který začíná vlastním číslem „N/M“ („1/12 Odjedeme?“) — pořadí appky se nepřidává. */
 private val OWN_NUMBER = Regex("^\\s*\\d+\\s*/\\s*\\d+")
 
-/** Kapitola = díl: číslo, název, délka / zbývá, progres poslechu, stav stažení, ⋮ menu (i dlouhý stisk). */
+/** Kapitola = díl: ▶ (pustí), číslo, název, délka / zbývá, progres poslechu, stav stažení, ⋮ menu; ťuk = karta kapitoly. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SeriesBookChapterRow(
@@ -125,6 +125,7 @@ internal fun SeriesBookChapterRow(
     isPlaying: Boolean,
     highlighted: Boolean,
     onClick: () -> Unit,
+    onPlay: () -> Unit,
     onMore: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -138,17 +139,20 @@ internal fun SeriesBookChapterRow(
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            when {
-                isCurrent && isPlaying -> Icons.Rounded.GraphicEq
-                finished -> Icons.Rounded.CheckCircle
-                else -> Icons.Rounded.PlayArrow
-            },
-            contentDescription = when { isCurrent && isPlaying -> "Hraje"; finished -> "Poslechnuto"; else -> null },
-            tint = accent,
-            modifier = Modifier.size(18.dp),
-        )
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+        // Dozor 2026-12-20 (za usera): ťuk na řádek otevře kartu kapitoly, pouští jen ▶ vlevo — ťuk mimo by přepsal rozposlouchanou knihu.
+        IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
+            Icon(
+                when {
+                    isCurrent && isPlaying -> Icons.Rounded.GraphicEq
+                    finished -> Icons.Rounded.CheckCircle
+                    else -> Icons.Rounded.PlayArrow
+                },
+                contentDescription = when { isCurrent && isPlaying -> "Hraje, otevřít přehrávač"; finished -> "Poslechnuto, přehrát znovu"; else -> "Přehrát" },
+                tint = accent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(
                 // Tester 2.0.3: ČT díl „1/12 Odjedeme?“ už číslo nese — bez druhého čísla („01  1/12 …“)
                 if (OWN_NUMBER.containsMatchIn(chapter.title)) chapter.title else "%02d  %s".format(number, chapter.title),

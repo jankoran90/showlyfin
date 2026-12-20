@@ -249,7 +249,12 @@ fun SeriesBookScreen(
                         isCurrent = playerState.isActive && playerState.currentEpisodeId == ch.key,
                         isPlaying = playerState.isPlaying,
                         highlighted = ch.key == highlightKey,
-                        onClick = { viewModel.playFrom(chapters, idx); onOpenAudioPlayer() },
+                        onClick = { menuChapter = ch },
+                        onPlay = {
+                            val current = playerState.isActive && playerState.currentEpisodeId == ch.key
+                            if (current && playerState.isPlaying) onOpenAudioPlayer()
+                            else { viewModel.playFrom(chapters, idx); onOpenAudioPlayer() }
+                        },
                         onMore = { menuChapter = ch },
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -265,6 +270,8 @@ fun SeriesBookScreen(
         val dl = offlineStates[ch.key]?.status
         ListenEpisodeActionSheet(
             title = ch.title,
+            // Karta kapitoly (ťuk na řádek): popis dílu nad akcemi, pokud ho zdroj má.
+            infoLine = homeDescription(ch.description)?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.length > 400) it.take(400).trimEnd() + "…" else it },
             actions = listOfNotNull(
                 ListenEpisodeAction(Icons.Rounded.PlayArrow, "Přehrát od této kapitoly") {
                     viewModel.playFrom(chapters, idx); onOpenAudioPlayer()
