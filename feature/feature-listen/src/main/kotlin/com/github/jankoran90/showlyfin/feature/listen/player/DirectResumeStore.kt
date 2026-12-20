@@ -136,7 +136,7 @@ class DirectResumeStore @Inject constructor(
         // 2026-09-29: sdílená pozice s videem — zapamatuj, že naposled hrálo AUDIO (viz [LastPlaybackMode]).
         // Až ZA kontrolou změny: stojící (pozastavené) audio nesmí přebít režim, když mezitím hraje video.
         LastPlaybackMode.mark(appPrefs, mediaId, LastPlaybackMode.AUDIO)
-        val mark = Mark(effectivePos, durMs, System.currentTimeMillis())
+        val mark = Mark(effectivePos, durMs, com.github.jankoran90.showlyfin.core.db.sync.SyncClock.now())
         _marks.update { it + (mediaId to mark) }
         return mark
     }
@@ -152,7 +152,7 @@ class DirectResumeStore @Inject constructor(
         // tiše přeskočilo a „Ukončit poslech“ se neprojevil. Smaž v Room vždy (neexistující řádek = nic).
         _marks.update { it - mediaId }
         val key = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = com.github.jankoran90.showlyfin.core.db.sync.SyncClock.now()
         write { dao.markDeleted(key, mediaId, now) }
     }
 
@@ -166,7 +166,7 @@ class DirectResumeStore @Inject constructor(
         if (mediaId.isBlank()) return
         val cur = _marks.value[mediaId]
         val durMs = cur?.durMs?.takeIf { it > 0 } ?: durMsHint.takeIf { it > 0 } ?: DEFAULT_FINISH_DUR_MS
-        val now = System.currentTimeMillis()
+        val now = com.github.jankoran90.showlyfin.core.db.sync.SyncClock.now()
         _marks.update { it + (mediaId to Mark(durMs, durMs, now)) }
         val key = activeKey() ?: return
         write {

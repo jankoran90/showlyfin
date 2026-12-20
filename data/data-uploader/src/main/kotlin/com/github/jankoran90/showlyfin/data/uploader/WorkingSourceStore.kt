@@ -117,6 +117,10 @@ class WorkingSourceStore @Inject constructor(
     }
 
     // ── per-profil server sync (stejný vzor + bezpečnost jako FavoritesStore) ──
+    // 🔒 Klíč = účet Jellyfinu ZÁMĚRNĚ i ve Slovu (rozbor 2026-12-20): cast telefon→TV ([castToTvWithId]) řadí
+    // příkaz pod tenhle klíč a Filmy na TV si frontu vyzvedávají pod svým účtem Jellyfinu — klíč profilu Slova
+    // (`slovo-main`/`slovo-adult`) by cast ze Slova rozbil. Slovo do zdrojů Filmů nezapisuje (push jen z UI Filmů,
+    // a i ten přes GET + sjednocení).
     private fun profileKey(): String = appPrefs.getString("jellyfin_user_id", "").orEmpty()
     private fun serverBase(): String = appPrefs.getString("uploader_base_url", "").orEmpty()
     private fun serverCookie(): String = appPrefs.getString("uploader_session_cookie", "").orEmpty()

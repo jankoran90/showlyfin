@@ -99,7 +99,7 @@ class FavoriteSourcesStore @Inject constructor(
             if (exists) _favorites.value.filterNot { key(it.type, it.ref) == k }
             else listOf(card) + _favorites.value
         val profileKey = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = com.github.jankoran90.showlyfin.core.db.sync.SyncClock.now()
         // Prohlídka Slova 19. 12.: dvojí ťuk (přidat → odebrat) dřív běžel ve dvou volných korutinách a Room je
         // mohl prohodit. Zápisy startují v pořadí volání na jednom vlákně, férový [writeMutex] to pořadí drží.
         scope.launch(writer) {

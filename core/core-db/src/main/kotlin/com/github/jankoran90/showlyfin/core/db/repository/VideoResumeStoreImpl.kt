@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.core.db.repository
 
+import com.github.jankoran90.showlyfin.core.db.sync.SyncClock
 import com.github.jankoran90.showlyfin.core.domain.resume.LastPlaybackMode
 import android.content.Context
 import android.content.SharedPreferences
@@ -115,7 +116,7 @@ class VideoResumeStoreImpl @Inject constructor(
         if (cur != null && cur.posMs == posMs && cur.durMs == durMs) return
         // 2026-09-29: sdílená pozice s audiem — zapamatuj, že naposled hrálo VIDEO (viz [LastPlaybackMode]).
         LastPlaybackMode.mark(appPrefs, key, LastPlaybackMode.VIDEO)
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         _marks.update { it + (key to VideoResumeStore.Mark(posMs, durMs, now)) }
         val profileKey = activeKey() ?: return
         write {
@@ -132,7 +133,7 @@ class VideoResumeStoreImpl @Inject constructor(
         if (key.isBlank() || !_marks.value.containsKey(key)) return
         _marks.update { it - key }
         val profileKey = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         write { dao.markDeleted(profileKey, key, now) }
     }
 
@@ -166,7 +167,7 @@ class VideoResumeStoreImpl @Inject constructor(
             runCatching {
                 val obj = JSONObject(json)
                 val existing = dao.getAll(profileKey).map { it.mediaKey }.toSet()
-                val now = System.currentTimeMillis()
+                val now = SyncClock.now()
                 val seed = buildList {
                     obj.keys().forEach { id ->
                         if (id !in existing) {

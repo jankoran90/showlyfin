@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.core.db.repository
 
+import com.github.jankoran90.showlyfin.core.db.sync.SyncClock
 import android.content.Context
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
@@ -127,7 +128,7 @@ class FavoritesRepository @Inject constructor(
     fun add(item: FavoriteItem) {
         if (item.id <= 0L) return
         val key = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         scope.launch(writer) {
             writeMutex.withLock {
                 dao.upsert(
@@ -153,7 +154,7 @@ class FavoritesRepository @Inject constructor(
     /** Odebere (tombstone) z oblíbených AKTIVNÍHO profilu → Flow hned → background push. */
     fun remove(kind: FavoriteKind, id: Long) {
         val key = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         scope.launch(writer) {
             writeMutex.withLock { dao.markDeleted(key, kind.name, id, now) }
             Timber.i("[SUBSTRATE] -oblíbené %s #%d", kind, id)

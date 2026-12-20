@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.core.db.repository
 
+import com.github.jankoran90.showlyfin.core.db.sync.SyncClock
 import android.content.Context
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
@@ -106,7 +107,7 @@ class CtvWatchedStoreImpl @Inject constructor(
         if (fresh.isEmpty()) return
         _watched.update { it + fresh }
         val profileKey = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         scope.launch(writer) {
             // JEDEN dávkový zápis → Room vydá JEDNU emisi → řada „Další díly" se přestaví jednou.
             writeMutex.withLock {
@@ -130,7 +131,7 @@ class CtvWatchedStoreImpl @Inject constructor(
         if (known.isEmpty()) return
         _watched.update { it - known.toSet() }
         val profileKey = activeKey() ?: return
-        val now = System.currentTimeMillis()
+        val now = SyncClock.now()
         scope.launch(writer) {
             writeMutex.withLock { known.forEach { dao.markDeleted(profileKey, it, now) } }
             syncNow(profileKey)
@@ -162,7 +163,7 @@ class CtvWatchedStoreImpl @Inject constructor(
         val legacy = legacyPrefs.getStringSet(LEGACY_KEY, emptySet()).orEmpty()
         if (legacy.isNotEmpty()) {
             val existing = dao.getAll(profileKey).map { it.mediaKey }.toSet()
-            val now = System.currentTimeMillis()
+            val now = SyncClock.now()
             val seed = legacy.filter { it.isNotBlank() && it !in existing }.map { key ->
                 CtvWatchedEntity(
                     profileKey = profileKey, mediaKey = key, watchedAt = now,
