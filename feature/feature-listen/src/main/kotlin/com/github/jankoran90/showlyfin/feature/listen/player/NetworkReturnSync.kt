@@ -30,6 +30,7 @@ class NetworkReturnSync @Inject constructor(
     private val resumeStore: DirectResumeStore,
     private val audiobookDownloads: AudiobookDownloadManager,
     private val listenStats: ListenStatsStore,
+    private val savedPeople: com.github.jankoran90.showlyfin.feature.listen.search.SavedPeopleStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
@@ -68,6 +69,7 @@ class NetworkReturnSync @Inject constructor(
             Timber.i("[SIGNAL] internet zpět → posílám stav poslechu")
             resumeStore.syncNow()
             listenStats.syncNow()
+            savedPeople.syncNow()
             runCatching { withTimeoutOrNull(PUSH_TIMEOUT_MS) { audiobookDownloads.pushOfflineProgress() } }
                 .onFailure { Timber.w(it, "[SIGNAL] offline poslech knih se neodeslal") }
         }

@@ -58,6 +58,7 @@ class SavedPeopleStore @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val gson: Gson,
     @param:Named("traktPreferences") private val appPrefs: SharedPreferences,
+    private val clock: com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository,
 ) {
     private data class Row(val p: SavedPerson, val dirty: Boolean = false, val deleted: Boolean = false, val version: Long = 0L)
 
@@ -68,17 +69,26 @@ class SavedPeopleStore @Inject constructor(
     private val cache = HashMap<String, MutableList<Row>>()
     private val rowsType = object : TypeToken<List<Row>>() {}.type
     private val legacyType = object : TypeToken<List<SavedPerson>>() {}.type
+    private val seenType = object : TypeToken<Map<String, Long>>() {}.type
+    /** Profil, jehož seznam je právě v [people] (toggle během přepnutí profilu nesmí číst cizí seznam). */
+    @Volatile private var publishedKey: String? = null
+    /**
+     * Kdy user na TOMHLE telefonu naposled otevřel kartu (čas serveru) — jen místně, neposílá se: odeslaný řádek
+     * by LWW přebil smazání z jiného telefonu (revize P209 P2). Novinky = max(tohle, `seenAt` z uložení).
+     */
+    private val seenCache = HashMap<String, MutableMap<String, Long>>()
 
     private val _people = MutableStateFlow<List<SavedPerson>>(emptyList())
     val people: StateFlow<List<SavedPerson>> = _people.asStateFlow()
 
     fun isSaved(cid: String): Boolean = _people.value.any { it.cid == cid }
 
-    /** Přidá / odebere; true = teď je v Knihovně, null = bez profilu. */
+    /** Přidá / odebere; true = teď je v Knihovně, null = bez profilu (nebo se právě přepíná). */
     fun toggle(person: SavedPerson): Boolean? {
         val key = activeKey() ?: return null
+        if (key != publishedKey) return null
         val exists = isSaved(person.cid)
-        val now = System.currentTimeMillis()
+        val now = clock.serverNowMs()
         // Hned v UI (tlačítko a toast podle nového stavu), na disk a server frontou.
         _people.value = if (exists) _people.value.filterNot { it.cid == person.cid }
         else listOf(person.copy(addedAt = now, seenAt = now, updatedAt = now)) + _people.value
@@ -95,25 +105,35 @@ class SavedPeopleStore @Inject constructor(
         return !exists
     }
 
-    /** Karta autora načetla portrét později než uložení → doplnit ho do Knihovny. */
+    /**
+     * Karta autora načetla portrét později než uložení → doplnit ho do Knihovny. Jen chybějící portrét: každý
+     * odeslaný řádek může LWW přebít smazání z jiného telefonu, tak co nejméně zápisů.
+     */
     fun updatePhoto(cid: String, photo: String?) {
-        if (photo.isNullOrBlank() || _people.value.none { it.cid == cid && it.photo != photo }) return
-        edit(cid) { it.copy(photo = photo) }
-    }
-
-    /** User otevřel kartu uloženého člověka → jeho novinky jsou viděné (na všech zařízeních). */
-    fun markSeen(cid: String) {
-        val now = System.currentTimeMillis()
-        if (_people.value.none { it.cid == cid && now - it.seenAt > SEEN_GRACE_MS }) return
-        edit(cid) { it.copy(seenAt = now) }
-    }
-
-    private fun edit(cid: String, change: (SavedPerson) -> SavedPerson) {
+        if (photo.isNullOrBlank() || _people.value.none { it.cid == cid && it.photo.isNullOrBlank() }) return
         val key = activeKey() ?: return
         mutate(key) { rows ->
             val i = rows.indexOfFirst { it.p.cid == cid && !it.deleted }
-            if (i >= 0) rows[i] = rows[i].copy(p = change(rows[i].p).copy(updatedAt = System.currentTimeMillis()), dirty = true)
+            if (i >= 0) rows[i] = rows[i].copy(p = rows[i].p.copy(photo = photo, updatedAt = clock.serverNowMs()), dirty = true)
         }
+    }
+
+    /** User otevřel kartu uloženého člověka → jeho novinky jsou na tomhle telefonu viděné (místně, viz [seenCache]). */
+    fun markSeen(cid: String) {
+        val key = activeKey() ?: return
+        val now = clock.serverNowMs()
+        if (_people.value.none { it.cid == cid && now - it.seenAt > SEEN_GRACE_MS }) return
+        mutate(key) { _ ->
+            val m = seen(key)
+            m[cid] = now
+            prefs.edit().putString("seen:$key", gson.toJson(m)).apply()
+        }
+    }
+
+    private fun seen(key: String): MutableMap<String, Long> = seenCache.getOrPut(key) {
+        prefs.getString("seen:$key", null)?.let { json ->
+            runCatching { gson.fromJson<Map<String, Long>>(json, seenType)?.toMutableMap() }.getOrNull()
+        } ?: mutableMapOf()
     }
 
     /** Odešle rozpracované a stáhne změny z jiných zařízení. */
@@ -162,7 +182,7 @@ class SavedPeopleStore @Inject constructor(
                 .onFailure { Timber.w(it, "[LIDE] čtení selhalo") }
                 .getOrNull()
         } ?: run {
-            val now = System.currentTimeMillis()
+            val now = clock.serverNowMs()
             val legacy = prefs.getString("p:$key", null)?.let { json ->
                 runCatching { gson.fromJson<List<SavedPerson>>(json, legacyType) }.getOrNull()
             }.orEmpty().mapNotNull(::sanitized)
@@ -177,11 +197,15 @@ class SavedPeopleStore @Inject constructor(
         prefs.edit().putString("rows:$key", gson.toJson(rows)).apply()
     }
 
-    /** Zveřejní lidi profilu [key], jen když je pořád aktivní. */
+    /** Zveřejní lidi profilu [key], jen když je pořád aktivní; `seenAt` = později z uložení a z tohoto telefonu. */
     private fun publish(key: String?) {
         if (activeKey() != key) return
-        _people.value = if (key == null) emptyList()
-        else load(key).filter { !it.deleted }.map { it.p }.sortedByDescending { it.addedAt }
+        _people.value = if (key == null) emptyList() else {
+            val local = seen(key)
+            load(key).filter { !it.deleted }.map { r -> r.p.copy(seenAt = maxOf(r.p.seenAt, local[r.p.cid] ?: 0L)) }
+                .sortedByDescending { it.addedAt }
+        }
+        publishedKey = key
     }
 
     /** Adaptér pro [SyncEngine]: identita řádku = cid. */

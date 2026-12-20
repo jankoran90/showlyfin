@@ -68,6 +68,7 @@ class WarforumRepository @Inject constructor(
         val arr = JSONArray()
         people.forEach { (cid, since) -> arr.put(JSONObject().put("cid", cid).put("since", since)) }
         return call("/api/prochazet/novinky", JSONObject().put("people", arr))?.let { o ->
+            o.optLong("now").takeIf { it > 0 }?.let { serverOffsetMs = it - System.currentTimeMillis() }
             val items = o.optJSONArray("items") ?: JSONArray()
             (0 until items.length()).mapNotNull { i ->
                 val it = items.optJSONObject(i) ?: return@mapNotNull null
@@ -89,6 +90,10 @@ class WarforumRepository @Inject constructor(
     }
 
     private val gson by lazy { com.google.gson.Gson() }
+
+    /** Posun hodin serveru proti telefonu z posledních novinek; „viděno“ se porovnává s časem serveru (revize P209). */
+    @Volatile private var serverOffsetMs = 0L
+    fun serverNowMs(): Long = System.currentTimeMillis() + serverOffsetMs
 
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
     suspend fun status(id: String, start: Boolean): WfStatus? =

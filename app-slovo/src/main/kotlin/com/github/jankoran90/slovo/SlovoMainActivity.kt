@@ -51,6 +51,7 @@ class SlovoMainActivity : ComponentActivity() {
     @Inject lateinit var directResumeStore: DirectResumeStore
     @Inject lateinit var externalPlay: com.github.jankoran90.showlyfin.feature.listen.external.ExternalPlayHandler
     @Inject lateinit var favoriteSourcesStore: FavoriteSourcesStore
+    @Inject lateinit var savedPeopleStore: com.github.jankoran90.showlyfin.feature.listen.search.SavedPeopleStore
     // Dětský telefon (2026-11-19): offline poslech stažených knih → ABS po návratu sítě.
     @Inject lateinit var audiobookDownloads: AudiobookDownloadManager
     // Rodičovská správa R3 (2026-11-19): samostahování obsahu Dětí přes Wi-Fi + mazání odebraného.
@@ -78,6 +79,7 @@ class SlovoMainActivity : ComponentActivity() {
             override fun onResume(owner: LifecycleOwner) {
                 directResumeStore.syncNow()
                 favoriteSourcesStore.syncNow()
+                savedPeopleStore.syncNow()   // P209 revize: změny z jiných telefonů i opakování po selhání
                 lifecycleScope.launch { runCatching { audiobookDownloads.pushOfflineProgress() } }
                 // Změna z webu rodic.jankoran.cz / jiného zařízení → config aktivního profilu znovu ze
                 // serveru (dřív jen Filmy; Slovo ho bez přepnutí profilu nedotáhlo). První resume = start,
