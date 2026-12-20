@@ -138,6 +138,14 @@ internal fun SlovoSectionContent(
                 onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
                 onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },
+                // N58: uložený autor → jeho karta, čtenář / herec → jeho stránka v Procházet (dětem ne)
+                onOpenPerson = { cid: String, name: String ->
+                    if (cid.startsWith(com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX)) {
+                        onPush(SlovoDetailEntry.Autor(cid.removePrefix(com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX)))
+                    } else {
+                        onPush(SlovoDetailEntry.Browse(cid, name))
+                    }
+                }.takeIf { !isKidsProfile },
                 onOpenCollections = { onPush(SlovoDetailEntry.Kolekce) }.takeIf { !isKidsProfile },
                 modifier = Modifier.fillMaxSize(),
             )

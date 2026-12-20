@@ -50,7 +50,12 @@ fun SpokenBrowsePage(
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            // N58: čtenář / herec (i autor u dětí) do Knihovny; žánry a jiné kategorie ne.
+            if (!kids && (cid.startsWith(SpokenBrowseViewModel.ACTOR_PREFIX) || cid.startsWith(SpokenBrowseViewModel.AUTHOR_PREFIX))) {
+                SavePersonButton(cid = cid, name = state.title.ifBlank { title }, photo = null)
+            }
         }
         SpokenCategoryContent(
             state = state,

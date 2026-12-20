@@ -90,6 +90,8 @@ fun KnihyScreen(
     onOpenCollections: (() -> Unit)? = null,
     /** S čipem Maty → karta v Matyho režimu (Pustit pod jeho účtem, dozor 21:21). */
     onOpenKidBook: (String) -> Unit = onOpenBook,
+    /** N58: uložený autor / čtenář → jeho karta (cid kategorie Procházet, jméno); null = řada se neukáže. */
+    onOpenPerson: ((String, String) -> Unit)? = null,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
     LifecycleResumeEffect(Unit) {
@@ -104,6 +106,9 @@ fun KnihyScreen(
         playerVm.kidNotice.collect { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
     }
     val works by worksVm.works.collectAsStateWithLifecycle()
+    val peopleVm: com.github.jankoran90.showlyfin.feature.listen.search.SavedPeopleViewModel = hiltViewModel(key = "saved-people")
+    val people by peopleVm.people.collectAsStateWithLifecycle()
+    var removePerson by remember { mutableStateOf<com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson?>(null) }
     val matyWorks by worksVm.matyWorks.collectAsStateWithLifecycle()
     val matyBooks by knihyVm.matyBooks.collectAsStateWithLifecycle()
     val matyLoading by knihyVm.matyLoading.collectAsStateWithLifecycle()
@@ -243,6 +248,10 @@ fun KnihyScreen(
                 onOpenWork = onOpenWork,
                 onWorkActions = { actionWork = it },
                 onOpenAuthor = { a -> onOpenAuthorPage?.invoke(a) ?: bar.set(KnihyKeys.AUTOR, a) },
+                // N58: s čipem Maty ne (jeho police), jinak řada autorů a čtenářů nad knihami
+                people = if (maty || onOpenPerson == null) emptyList() else people,
+                onOpenPerson = { p -> onOpenPerson?.invoke(p.cid, p.name) },
+                onRemovePerson = { removePerson = it },
             )
             !state.isConfigured && !maty -> CenteredMessage("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
             state.error != null && books.isEmpty() && shownWorks.isEmpty() -> CenteredMessage(state.error)
@@ -263,6 +272,15 @@ fun KnihyScreen(
         }
     }
 
+    removePerson?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removePerson = null },
+            title = { Text("Odebrat z Knihovny?") },
+            text = { Text("${p.name} zmizí z řady Autoři a čtenáři. Jeho knihy v Knihovně zůstanou.") },
+            confirmButton = { TextButton(onClick = { removePerson = null; peopleVm.toggle(p) }) { Text("Odebrat") } },
+            dismissButton = { TextButton(onClick = { removePerson = null }) { Text("Zrušit") } },
+        )
+    }
     // Tester 2.0.2 P2: dohraná kniha by se Matymu pustila od začátku a ABS mu smaže stav Dohráno → zeptat se.
     finishedForMaty?.let { id ->
         androidx.compose.material3.AlertDialog(
@@ -347,12 +365,16 @@ private fun KnihyItems(
     onOpenWork: (SourceSearchResult) -> Unit,
     onWorkActions: (KnihyItem.Work) -> Unit,
     onOpenAuthor: (String) -> Unit,
+    people: List<com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson> = emptyList(),
+    onOpenPerson: (com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson) -> Unit = {},
+    onRemovePerson: (com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson) -> Unit = {},
 ) {
     if (listMode) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
             if (continueBooks.isNotEmpty()) item(key = "rozposlouchane") {
                 RozposlouchaneRow(continueBooks, state.downloadedBookIds, playingId, showDruh, onOpenBook, onBookActions)
             }
+            if (people.isNotEmpty()) item(key = "lide") { LideRow(people, onOpenPerson, onRemovePerson) }
             items(items, key = { it.key }) { item ->
                 when (item) {
                     is KnihyItem.Shelf -> when (val s = item.item) {
@@ -398,6 +420,9 @@ private fun KnihyItems(
     ) {
         if (continueBooks.isNotEmpty()) item(key = "rozposlouchane", span = { GridItemSpan(maxLineSpan) }) {
             RozposlouchaneRow(continueBooks, state.downloadedBookIds, playingId, showDruh, onOpenBook, onBookActions)
+        }
+        if (people.isNotEmpty()) item(key = "lide", span = { GridItemSpan(maxLineSpan) }) {
+            LideRow(people, onOpenPerson, onRemovePerson)
         }
         items(items, key = { it.key }) { item ->
             when (item) {

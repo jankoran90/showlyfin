@@ -105,6 +105,14 @@ fun AutorScreen(
                 TopAppBar(
                     title = {},
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Zpět") } },
+                    // N58: autor do Knihovny (user 20. 12.)
+                    actions = {
+                        com.github.jankoran90.showlyfin.feature.listen.search.SavePersonButton(
+                            cid = com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel.AUTHOR_PREFIX + name,
+                            name = info?.name ?: name,
+                            photo = info?.photo,
+                        )
+                    },
                 )
             },
         ) { pad ->
