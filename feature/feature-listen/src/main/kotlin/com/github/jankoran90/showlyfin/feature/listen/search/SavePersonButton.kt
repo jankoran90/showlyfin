@@ -22,7 +22,7 @@ fun SavePersonButton(cid: String, name: String, photo: String?) {
     val saved = people.any { it.cid == cid }
     val ctx = LocalContext.current
     LaunchedEffect(saved, photo) { if (saved) vm.updatePhoto(cid, photo) }
-    // P209 / N62: otevřená karta uloženého člověka = jeho novinky na Domů jsou viděné (i na ostatních zařízeních).
+    // P209 / N62: otevřená karta uloženého člověka = jeho novinky na Domů jsou na tomhle telefonu viděné.
     LaunchedEffect(saved, cid) { if (saved) vm.markSeen(cid) }
     IconButton(onClick = {
         when (vm.toggle(SavedPerson(cid, name, photo))) {

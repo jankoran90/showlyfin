@@ -63,7 +63,9 @@ class PeopleNewsStore @Inject constructor(
                     return@withLock
                 }
                 val now = System.currentTimeMillis()
-                if (!force && query == lastQuery && now - lastAt < MIN_GAP_MS) return@withLock
+                // Jen vyšší „viděno“ (otevřená karta) nový dotaz nepotřebuje — novinky schová filtr [news] (revize kolo 3).
+                val same = query.keys == lastQuery.keys && query.all { (cid, s) -> s >= (lastQuery[cid] ?: Long.MAX_VALUE) }
+                if (!force && same && now - lastAt < MIN_GAP_MS) return@withLock
                 val res = repo.peopleNews(query) ?: return@withLock Timber.w("[LIDE] novinky: dotaz selhal")
                 fetched.value = res
                 lastAt = now

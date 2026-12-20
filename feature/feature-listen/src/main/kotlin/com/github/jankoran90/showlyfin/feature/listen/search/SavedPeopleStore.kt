@@ -88,16 +88,18 @@ class SavedPeopleStore @Inject constructor(
         val key = activeKey() ?: return null
         if (key != publishedKey) return null
         val exists = isSaved(person.cid)
+        // Viděno / přidáno = čas serveru (porovnává se s jeho „poprvé viděno“); updatedAt = hodiny telefonu, jen
+        // rostoucí — podle něj server řeší konflikty a posun serveru se během běhu mění (revize kolo 3).
         val now = clock.serverNowMs()
-        // Hned v UI (tlačítko a toast podle nového stavu), na disk a server frontou.
         _people.value = if (exists) _people.value.filterNot { it.cid == person.cid }
-        else listOf(person.copy(addedAt = now, seenAt = now, updatedAt = now)) + _people.value
+        else listOf(person.copy(addedAt = now, seenAt = now)) + _people.value
         mutate(key) { rows ->
             val i = rows.indexOfFirst { it.p.cid == person.cid }
+            val ts = maxOf(System.currentTimeMillis(), (rows.getOrNull(i)?.p?.updatedAt ?: 0L) + 1)
             val next = if (exists) {
-                rows.getOrNull(i)?.let { it.copy(p = it.p.copy(updatedAt = now), dirty = true, deleted = true) }
+                rows.getOrNull(i)?.let { it.copy(p = it.p.copy(updatedAt = ts), dirty = true, deleted = true) }
             } else {
-                Row(person.copy(addedAt = now, seenAt = now, updatedAt = now), dirty = true, version = rows.getOrNull(i)?.version ?: 0L)
+                Row(person.copy(addedAt = now, seenAt = now, updatedAt = ts), dirty = true, version = rows.getOrNull(i)?.version ?: 0L)
             }
             if (next != null) { if (i >= 0) rows[i] = next else rows += next }
         }
@@ -106,15 +108,15 @@ class SavedPeopleStore @Inject constructor(
     }
 
     /**
-     * Karta autora načetla portrét později než uložení → doplnit ho do Knihovny. Jen chybějící portrét: každý
-     * odeslaný řádek může LWW přebít smazání z jiného telefonu, tak co nejméně zápisů.
+     * Karta autora načetla portrét později než uložení → doplnit ho do Knihovny. Jen místně (jako „viděno“):
+     * odeslaný řádek by LWW přebil smazání z jiného telefonu (revize kolo 3).
      */
     fun updatePhoto(cid: String, photo: String?) {
-        if (photo.isNullOrBlank() || _people.value.none { it.cid == cid && it.photo.isNullOrBlank() }) return
         val key = activeKey() ?: return
-        mutate(key) { rows ->
-            val i = rows.indexOfFirst { it.p.cid == cid && !it.deleted }
-            if (i >= 0) rows[i] = rows[i].copy(p = rows[i].p.copy(photo = photo, updatedAt = clock.serverNowMs()), dirty = true)
+        if (photo.isNullOrBlank() || key != publishedKey || _people.value.none { it.cid == cid && it.photo != photo }) return
+        mutate(key, sync = false) { _ ->
+            photos(key)[cid] = photo
+            prefs.edit().putString("photo:$key", gson.toJson(photos(key))).apply()
         }
     }
 
@@ -122,17 +124,24 @@ class SavedPeopleStore @Inject constructor(
     fun markSeen(cid: String) {
         val key = activeKey() ?: return
         val now = clock.serverNowMs()
-        if (_people.value.none { it.cid == cid && now - it.seenAt > SEEN_GRACE_MS }) return
-        mutate(key) { _ ->
-            val m = seen(key)
-            m[cid] = now
-            prefs.edit().putString("seen:$key", gson.toJson(m)).apply()
+        if (key != publishedKey || _people.value.none { it.cid == cid && now - it.seenAt > SEEN_GRACE_MS }) return
+        mutate(key, sync = false) { _ ->
+            seen(key)[cid] = now
+            prefs.edit().putString("seen:$key", gson.toJson(seen(key))).apply()
         }
     }
 
     private fun seen(key: String): MutableMap<String, Long> = seenCache.getOrPut(key) {
         prefs.getString("seen:$key", null)?.let { json ->
             runCatching { gson.fromJson<Map<String, Long>>(json, seenType)?.toMutableMap() }.getOrNull()
+        } ?: mutableMapOf()
+    }
+
+    private val photoCache = HashMap<String, MutableMap<String, String>>()
+    private val photoType = object : TypeToken<Map<String, String>>() {}.type
+    private fun photos(key: String): MutableMap<String, String> = photoCache.getOrPut(key) {
+        prefs.getString("photo:$key", null)?.let { json ->
+            runCatching { gson.fromJson<Map<String, String>>(json, photoType)?.toMutableMap() }.getOrNull()
         } ?: mutableMapOf()
     }
 
@@ -154,21 +163,23 @@ class SavedPeopleStore @Inject constructor(
         profileRepository.activeProfile.value?.profileUuid?.takeIf { it.isNotBlank() }
 
     /** Změny jdou jednou frontou v pořadí volání (odebrání hned po uložení se neztratí). */
-    private val ops = Channel<Pair<String, (MutableList<Row>) -> Unit>>(Channel.UNLIMITED)
+    private class Op(val key: String, val sync: Boolean, val block: (MutableList<Row>) -> Unit)
+    private val ops = Channel<Op>(Channel.UNLIMITED)
 
-    private fun mutate(key: String, block: (MutableList<Row>) -> Unit) {
-        ops.trySend(key to block)
+    /** [sync] = false: jen místní údaj (viděno, portrét), na server nic. */
+    private fun mutate(key: String, sync: Boolean = true, block: (MutableList<Row>) -> Unit) {
+        ops.trySend(Op(key, sync, block))
     }
 
     private suspend fun applyOps() {
-        for ((key, block) in ops) {
+        for (op in ops) {
             mutex.withLock {
-                val rows = load(key)
-                block(rows)
-                save(key, rows)
-                publish(key)
+                val rows = load(op.key)
+                op.block(rows)
+                if (op.sync) save(op.key, rows)
+                publish(op.key)
             }
-            syncNow(key)
+            if (op.sync) syncNow(op.key)
         }
     }
 
@@ -202,7 +213,9 @@ class SavedPeopleStore @Inject constructor(
         if (activeKey() != key) return
         _people.value = if (key == null) emptyList() else {
             val local = seen(key)
-            load(key).filter { !it.deleted }.map { r -> r.p.copy(seenAt = maxOf(r.p.seenAt, local[r.p.cid] ?: 0L)) }
+            load(key).filter { !it.deleted }.map { r ->
+                r.p.copy(seenAt = maxOf(r.p.seenAt, local[r.p.cid] ?: 0L), photo = r.p.photo ?: photos(key)[r.p.cid])
+            }
                 .sortedByDescending { it.addedAt }
         }
         publishedKey = key
