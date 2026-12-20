@@ -100,14 +100,20 @@ class WarforumRepository @Inject constructor(
      * každá odpověď novinek nebo [ensureServerClock].
      */
     @Volatile private var serverOffsetMs = prefs.getLong(KEY_SERVER_OFFSET, 0L)
-    @Volatile private var freshThisRun = false
+    /** Čas serveru z posledního dotazu + monotónní hodiny od té chvíle (změna hodin telefonu ho nerozhodí — kolo 6). */
+    @Volatile private var anchorServerMs = 0L
+    @Volatile private var anchorElapsedMs = 0L
     @Volatile private var lastClockTry = 0L
-    fun serverNowMs(): Long = System.currentTimeMillis() + serverOffsetMs
+    private val freshThisRun: Boolean get() = anchorServerMs > 0
+    fun serverNowMs(): Long =
+        if (freshThisRun) anchorServerMs + (android.os.SystemClock.elapsedRealtime() - anchorElapsedMs)
+        else System.currentTimeMillis() + serverOffsetMs
 
     private fun noteServerNow(now: Long) {
         if (now <= 0) return
+        anchorElapsedMs = android.os.SystemClock.elapsedRealtime()
+        anchorServerMs = now
         serverOffsetMs = now - System.currentTimeMillis()
-        freshThisRun = true
         prefs.edit().putLong(KEY_SERVER_OFFSET, serverOffsetMs).apply()
     }
 
@@ -118,9 +124,8 @@ class WarforumRepository @Inject constructor(
     suspend fun ensureServerClock() {
         if (freshThisRun || System.currentTimeMillis() - lastClockTry < 60_000L) return
         lastClockTry = System.currentTimeMillis()
-        kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-            call("/api/prochazet/novinky", JSONObject().put("people", JSONArray()))
-        }?.let { noteServerNow(it.optLong("now")) }
+        call("/api/prochazet/novinky", JSONObject().put("people", JSONArray()), clockClient)
+            ?.let { noteServerNow(it.optLong("now")) }
     }
 
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
@@ -144,7 +149,10 @@ class WarforumRepository @Inject constructor(
         return call("/api/warforum/library", body) != null
     }
 
-    private suspend fun call(path: String, body: JSONObject?): JSONObject? = withContext(Dispatchers.IO) {
+    /** Dotaz na čas serveru: celé volání nejvýš 5 s (withTimeout blokující execute() nepřeruší — revize kolo 6). */
+    private val clockClient by lazy { client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build() }
+
+    private suspend fun call(path: String, body: JSONObject?, http: OkHttpClient = client): JSONObject? = withContext(Dispatchers.IO) {
         val base = base()
         if (base.isBlank()) return@withContext null
         runCatching {
@@ -152,7 +160,7 @@ class WarforumRepository @Inject constructor(
                 .apply { if (cookie().isNotBlank()) header("Cookie", "session=${cookie()}") }
                 .apply { body?.let { post(it.toString().toRequestBody("application/json".toMediaType())) } }
                 .build()
-            client.newCall(req).execute().use { resp ->
+            http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
                 resp.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
             }
