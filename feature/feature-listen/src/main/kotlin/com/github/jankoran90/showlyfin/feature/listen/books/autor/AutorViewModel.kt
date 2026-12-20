@@ -162,15 +162,16 @@ class AutorViewModel @Inject constructor(
                 ?: dk.indexOfFirst { titleMatches(it.title, best.title) }.takeIf { it >= 0 }
             idx?.let(usedDk::add)
             val b = idx?.let { dk[it] }
+            // User 20. 12. (Pláň Tortilla „proč dva obaly“): obal nahrávky z knihovny / fóra; obal z Databáze knih
+            // až před náhledem z YouTube / katalogu (rank 1). Stejný obal dostane i detail knihy (seed níž).
+            val cover = g.firstOrNull { it.rank != 1 && it.cover != null }?.cover ?: b?.cover ?: g.firstNotNullOfOrNull { it.cover }
             AutorKniha(
                 title = b?.title ?: best.title,
                 year = b?.year ?: best.seed.year,
-                // User 20. 12. (Pláň Tortilla „proč dva obaly“): obal nahrávky z knihovny / fóra jako v detailu knihy;
-                // obal z Databáze knih až před náhledem z YouTube / katalogu (rank 1).
-                cover = g.firstOrNull { it.rank != 1 && it.cover != null }?.cover ?: b?.cover ?: g.firstNotNullOfOrNull { it.cover },
+                cover = cover,
                 audio = g.count { it.druh != KnihaDruh.DRAMA },
                 drama = g.count { it.druh == KnihaDruh.DRAMA },
-                seed = best.seed.copy(cover = best.seed.cover ?: b?.cover, year = best.seed.year ?: b?.year,
+                seed = best.seed.copy(cover = cover ?: best.seed.cover, year = best.seed.year ?: b?.year,
                     knihaId = gid ?: b?.id),
             )
         }

@@ -250,11 +250,9 @@ fun SeriesBookScreen(
                         isPlaying = playerState.isPlaying,
                         highlighted = ch.key == highlightKey,
                         onClick = { menuChapter = ch },
-                        onPlay = {
-                            val current = playerState.isActive && playerState.currentEpisodeId == ch.key
-                            if (current && playerState.isPlaying) onOpenAudioPlayer()
-                            else { viewModel.playFrom(chapters, idx); onOpenAudioPlayer() }
-                        },
+                        // Revize 2.0.14 (Codex P2): playFrom i u hrající kapitoly — doplní zbytek knihy do fronty,
+                        // hraní nepřeruší (jen play() u pozastavené).
+                        onPlay = { viewModel.playFrom(chapters, idx); onOpenAudioPlayer() },
                         onMore = { menuChapter = ch },
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))

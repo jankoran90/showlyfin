@@ -280,6 +280,14 @@ class ProfileRepository @Inject constructor(
 
     suspend fun count(): Int = dao.count()
 
+    /**
+     * Úprava polí profilu nad čerstvou kopií z DB (revize 2.0.14 P1): místo `upsert(staraKopie.copy(…))`,
+     * který vrátí config uložený mezitím (sync, updateConfig). Jen místní zápis, na server nic neposílá.
+     */
+    suspend fun editProfile(profileId: Long, transform: (ProfileEntity) -> ProfileEntity): ProfileEntity? =
+        editProfileEntity(profileId, transform)
+
+    /** Nový profil, nebo zápis CELÉ entity — u existujícího profilu radši [editProfile] (stará kopie vrací config). */
     suspend fun upsert(profile: ProfileEntity): Long {
         return if (profile.id == 0L) dao.insert(profile)
         else { configEditMutex.withLock { dao.update(profile) }; profile.id }
@@ -677,6 +685,11 @@ class ProfileRepository @Inject constructor(
      */
     private suspend fun captureCurrentTraktIntoProfile(profileId: Long): Boolean {
         val access = prefs.getString("TRAKT_ACCESS_TOKEN", null)?.takeIf { it.isNotBlank() } ?: return false
+        // Revize 2.0.14 (P2): beze změny tokenu nečekat na zámek — updateConfig ho drží i přes síť (až ~20 s)
+        // a setActive by kvůli tomu přepínal profil pozdě.
+        dao.getById(profileId)?.let { p ->
+            if (p.isChildAgeRating() || ProfileConfig.fromJson(p.configJson).credentials.trakt?.accessToken == access) return false
+        } ?: return false
         // Čti-uprav-zapiš pod zámkem úprav (2026-12-20), odeslání až po něm (síť zámek nedrží).
         val (profile, newJson) = configEditMutex.withLock {
         val profile = dao.getById(profileId) ?: return false
@@ -821,6 +834,9 @@ class ProfileRepository @Inject constructor(
         }
 
         // 2. Přiřazení šablony profilu (cross-device). null = neměnit; "" = zrušit; jinak = uuid.
+        // Revize 2.0.14 (Codex P1): místní přiřazení změněné během stahování má přednost (assignTemplate
+        // ho sám posílá na server) — jinak by ho stará odpověď serveru přepsala.
+        val templateBefore = dao.getById(profile.id)?.templateUuid
         val assigned = withTimeoutOrNull(5000) { configGateway.fetchAssignedTemplateUuid(profile.backendKey()) }
         if (assigned != null) {
             val newUuid = assigned.ifBlank { null }
@@ -828,7 +844,8 @@ class ProfileRepository @Inject constructor(
             // vrátil config uložený mezitím (úprava v Nastavení, záplata z webu).
             var templateChanged = false
             editProfileEntity(profile.id) { cur ->
-                if (cur.templateUuid == newUuid) cur else { templateChanged = true; cur.copy(templateUuid = newUuid) }
+                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore) cur
+                else { templateChanged = true; cur.copy(templateUuid = newUuid) }
             }
             if (templateChanged) changed = true
         }

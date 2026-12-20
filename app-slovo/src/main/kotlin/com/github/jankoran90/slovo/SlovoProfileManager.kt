@@ -82,7 +82,7 @@ class SlovoProfileManager @Inject constructor(
         val legacy = existing.singleOrNull { it.profileUuid == SlovoProfiles.UUID_LEGACY_MAIN }
         if (legacy != null && legacy.name != "Honza") {
             Timber.i("[SLOVO] migrace: legacy single-user profil → Honza (ABS přihlášení zachováno)")
-            profileRepository.upsert(legacy.copy(name = "Honza", isAdmin = true, isDefault = true))
+            profileRepository.editProfile(legacy.id) { it.copy(name = "Honza", isAdmin = true, isDefault = true) }
         }
         // MIGRACE (b, 2026-08-16): profil „Dospělý" (1.0.9–1.0.25, UUID `slovo-adult`) → přejmenuj na
         // „Honza". UUID i ABS creds beze změny — žádná ztráta přihlášení, jen kosmetika + rozseknutí
@@ -90,7 +90,7 @@ class SlovoProfileManager @Inject constructor(
         val adult = existing.firstOrNull { it.profileUuid == SlovoProfiles.UUID_ADULT }
         if (adult != null && adult.name != "Honza") {
             Timber.i("[SLOVO] migrace: profil Dospělý → Honza (ABS přihlášení zachováno)")
-            profileRepository.upsert(adult.copy(name = "Honza"))
+            profileRepository.editProfile(adult.id) { it.copy(name = "Honza") }
         }
         repairServerKeys()
         ensureNelProfile()
