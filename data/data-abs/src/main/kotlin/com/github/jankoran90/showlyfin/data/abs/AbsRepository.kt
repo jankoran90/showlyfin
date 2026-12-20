@@ -479,21 +479,24 @@ class AbsRepository @Inject constructor(
         serverFinished: Boolean,
     ): Boolean {
         val url = api("/api/me/progress/$itemId")
+        // Revize 2.0.12 (P1): server (url) i účet (auth) zachycené pro celou operaci — přepnutí profilu mezi
+        // zrušením dohrání a pozicí nesmí poslat pozici pod nový účet; oba zápisy patří původnímu.
+        val auth = bearer()
         val duration = durationSec.takeIf { it > 0.0 }
         if (isFinished) {
-            val resp = writeProgress { patchProgress(url, bearer(), AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration)) }
+            val resp = writeProgress { patchProgress(url, auth, AbsProgressUpdate(isFinished = true, currentTime = currentTimeSec, duration = duration)) }
             if (!resp.isSuccessful) Timber.w("[ABS] pushBookProgress(finished) HTTP ${resp.code()} pro $itemId")
             return resp.isSuccessful
         }
         if (serverFinished) {
-            val reset = writeProgress { patchProgress(url, bearer(), AbsProgressUpdate(isFinished = false)) }
+            val reset = writeProgress { patchProgress(url, auth, AbsProgressUpdate(isFinished = false)) }
             if (!reset.isSuccessful) {
                 Timber.w("[ABS] pushBookProgress(unfinish) HTTP ${reset.code()} pro $itemId")
                 return false
             }
         }
         val resp = writeProgress { patchProgress(
-            url, bearer(),
+            url, auth,
             AbsProgressUpdate(
                 currentTime = currentTimeSec,
                 progress = duration?.let { (currentTimeSec / it).coerceIn(0.0, 1.0) },
