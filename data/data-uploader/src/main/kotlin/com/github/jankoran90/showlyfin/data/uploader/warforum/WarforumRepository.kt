@@ -3,6 +3,7 @@ package com.github.jankoran90.showlyfin.data.uploader.warforum
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -101,31 +102,35 @@ class WarforumRepository @Inject constructor(
      */
     @Volatile private var serverOffsetMs = prefs.getLong(KEY_SERVER_OFFSET, 0L)
     /** Čas serveru z posledního dotazu + monotónní hodiny od té chvíle (změna hodin telefonu ho nerozhodí — kolo 6). */
-    @Volatile private var anchorServerMs = 0L
-    @Volatile private var anchorElapsedMs = 0L
+    /** Dvojice (čas serveru, elapsedRealtime) jako jedna hodnota — čtení nikdy nesmíchá starou a novou (kolo 7 P2). */
+    private class Anchor(val serverMs: Long, val elapsedMs: Long)
+    @Volatile private var anchor: Anchor? = null
     @Volatile private var lastClockTry = 0L
-    private val freshThisRun: Boolean get() = anchorServerMs > 0
+    private val clockMutex = kotlinx.coroutines.sync.Mutex()
     fun serverNowMs(): Long =
-        if (freshThisRun) anchorServerMs + (android.os.SystemClock.elapsedRealtime() - anchorElapsedMs)
-        else System.currentTimeMillis() + serverOffsetMs
+        anchor?.let { it.serverMs + (android.os.SystemClock.elapsedRealtime() - it.elapsedMs) }
+            ?: (System.currentTimeMillis() + serverOffsetMs)
 
     private fun noteServerNow(now: Long) {
         if (now <= 0) return
-        anchorElapsedMs = android.os.SystemClock.elapsedRealtime()
-        anchorServerMs = now
+        anchor = Anchor(now, android.os.SystemClock.elapsedRealtime())
         serverOffsetMs = now - System.currentTimeMillis()
         prefs.edit().putLong(KEY_SERVER_OFFSET, serverOffsetMs).apply()
     }
 
     /**
      * Před razítkem pro synchronizaci: v tomhle běhu ještě posun nepřišel → jeden krátký dotaz na čas serveru
-     * (nejvýš jednou za minutu, do 5 s). Bez sítě zůstane posun z minulého běhu.
+     * (nejvýš jednou za minutu, do 5 s). Souběžní volající počkají na probíhající dotaz (kolo 7 P2). Bez sítě
+     * zůstane posun z minulého běhu.
      */
     suspend fun ensureServerClock() {
-        if (freshThisRun || System.currentTimeMillis() - lastClockTry < 60_000L) return
-        lastClockTry = System.currentTimeMillis()
-        call("/api/prochazet/novinky", JSONObject().put("people", JSONArray()), clockClient)
-            ?.let { noteServerNow(it.optLong("now")) }
+        if (anchor != null) return
+        clockMutex.withLock {
+            if (anchor != null || System.currentTimeMillis() - lastClockTry < 60_000L) return
+            lastClockTry = System.currentTimeMillis()
+            call("/api/prochazet/novinky", JSONObject().put("people", JSONArray()), clockClient)
+                ?.let { noteServerNow(it.optLong("now")) }
+        }
     }
 
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
