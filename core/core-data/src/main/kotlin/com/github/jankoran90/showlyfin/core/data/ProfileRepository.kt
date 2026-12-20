@@ -51,8 +51,15 @@ class ProfileRepository @Inject constructor(
     /** Serializuje úpravy configu (čti-uprav-zapiš-odešli), viz [updateConfig]. */
     private val configEditMutex = Mutex()
 
-    /** Profily, jejichž místní přiřazení šablony se právě posílá na server — sync ho mezitím nepřepíše (revize 2.0.14). */
-    private val templateAssigning: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /**
+     * Revize 2.0.14: místní přiřazení šablony vs. sync. [templateAssignGen] = kolikáté přiřazení profilu (roste),
+     * [templateAssigning] = kolik jich právě běží (zápis + odeslání). Sync přiřazení ze serveru zapíše jen tehdy,
+     * když od začátku jeho stahování žádné místní přiřazení nezačalo ani neběží.
+     */
+    private val templateAssignGen = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLong>()
+    private val templateAssigning = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger>()
+    private fun assignGen(id: Long) = templateAssignGen[id]?.get() ?: 0L
+    private fun assignRunning(id: Long) = (templateAssigning[id]?.get() ?: 0) > 0
 
     /**
      * 🔒 2026-12-20 (Slovo, revize 18:47 P2 dotažena) — změna JINÝCH polí entity (jméno, PIN, fotka, šablona,
@@ -605,8 +612,10 @@ class ProfileRepository @Inject constructor(
      * nevynucuje (zámky jen gateují editaci), takže default profilu vzniká tady.
      */
     suspend fun assignTemplate(profileId: Long, templateUuid: String?) {
-        templateAssigning += profileId
-        try { assignTemplateImpl(profileId, templateUuid) } finally { templateAssigning -= profileId }
+        val running = templateAssigning.computeIfAbsent(profileId) { java.util.concurrent.atomic.AtomicInteger() }
+        running.incrementAndGet()
+        templateAssignGen.computeIfAbsent(profileId) { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet()
+        try { assignTemplateImpl(profileId, templateUuid) } finally { running.decrementAndGet() }
     }
 
     private suspend fun assignTemplateImpl(profileId: Long, templateUuid: String?) {
@@ -693,12 +702,6 @@ class ProfileRepository @Inject constructor(
      */
     private suspend fun captureCurrentTraktIntoProfile(profileId: Long): Boolean {
         val access = prefs.getString("TRAKT_ACCESS_TOKEN", null)?.takeIf { it.isNotBlank() } ?: return false
-        // Revize 2.0.14 (P2): beze změny tokenu nečekat na zámek — updateConfig ho drží i přes síť (až ~20 s)
-        // a setActive by kvůli tomu přepínal profil pozdě. Jen když zámek nikdo nedrží: rozdělaná úprava může
-        // token v DB ještě přepsat (Codex, 2. kolo) → pak počkat a zkontrolovat pod zámkem.
-        if (!configEditMutex.isLocked) dao.getById(profileId)?.let { p ->
-            if (p.isChildAgeRating() || ProfileConfig.fromJson(p.configJson).credentials.trakt?.accessToken == access) return false
-        } ?: return false
         // Čti-uprav-zapiš pod zámkem úprav (2026-12-20), odeslání až po něm (síť zámek nedrží).
         val (profile, newJson) = configEditMutex.withLock {
         val profile = dao.getById(profileId) ?: return false
@@ -845,6 +848,8 @@ class ProfileRepository @Inject constructor(
         // 2. Přiřazení šablony profilu (cross-device). null = neměnit; "" = zrušit; jinak = uuid.
         // Revize 2.0.14 (Codex P1): místní přiřazení změněné během stahování má přednost (assignTemplate
         // ho sám posílá na server) — jinak by ho stará odpověď serveru přepsala.
+        val genBefore = assignGen(profile.id)
+        val assignedRunningBefore = assignRunning(profile.id)   // odeslání mohlo doběhnout až po stažení
         val templateBefore = dao.getById(profile.id)?.templateUuid
         val assigned = withTimeoutOrNull(5000) { configGateway.fetchAssignedTemplateUuid(profile.backendKey()) }
         if (assigned != null) {
@@ -853,7 +858,8 @@ class ProfileRepository @Inject constructor(
             // vrátil config uložený mezitím (úprava v Nastavení, záplata z webu).
             var templateChanged = false
             editProfileEntity(profile.id) { cur ->
-                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore || cur.id in templateAssigning) cur
+                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore || assignedRunningBefore
+                    || assignRunning(cur.id) || assignGen(cur.id) != genBefore) cur
                 else { templateChanged = true; cur.copy(templateUuid = newUuid) }
             }
             if (templateChanged) changed = true
