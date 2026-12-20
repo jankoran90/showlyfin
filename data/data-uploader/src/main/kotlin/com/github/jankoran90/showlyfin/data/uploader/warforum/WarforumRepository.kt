@@ -58,7 +58,10 @@ class WarforumRepository @Inject constructor(
     }
 
     private val itemCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, WfRecording>>()
-    private companion object { const val ITEM_TTL_MS = 10 * 60_000L }
+    private companion object {
+        const val ITEM_TTL_MS = 10 * 60_000L
+        const val KEY_SERVER_OFFSET = "slovo_server_clock_offset_ms"
+    }
 
     /**
      * P209 / N62: novinky uložených autorů a čtenářů — díla Procházet a nahrávky z fóra, které server poprvé viděl
@@ -68,7 +71,7 @@ class WarforumRepository @Inject constructor(
         val arr = JSONArray()
         people.forEach { (cid, since) -> arr.put(JSONObject().put("cid", cid).put("since", since)) }
         return call("/api/prochazet/novinky", JSONObject().put("people", arr))?.let { o ->
-            o.optLong("now").takeIf { it > 0 }?.let { serverOffsetMs = it - System.currentTimeMillis() }
+            noteServerNow(o.optLong("now"))
             val items = o.optJSONArray("items") ?: JSONArray()
             (0 until items.length()).mapNotNull { i ->
                 val it = items.optJSONObject(i) ?: return@mapNotNull null
@@ -91,9 +94,34 @@ class WarforumRepository @Inject constructor(
 
     private val gson by lazy { com.google.gson.Gson() }
 
-    /** Posun hodin serveru proti telefonu z posledních novinek; „viděno“ se porovnává s časem serveru (revize P209). */
-    @Volatile private var serverOffsetMs = 0L
+    /**
+     * Posun hodin serveru proti telefonu; „viděno“ i LWW razítka uložených lidí jsou v čase serveru (revize P209).
+     * Pamatuje se mezi starty (revize kolo 5 P1: po studeném startu byl 0 = hodiny telefonu), v běhu ho upřesní
+     * každá odpověď novinek nebo [ensureServerClock].
+     */
+    @Volatile private var serverOffsetMs = prefs.getLong(KEY_SERVER_OFFSET, 0L)
+    @Volatile private var freshThisRun = false
+    @Volatile private var lastClockTry = 0L
     fun serverNowMs(): Long = System.currentTimeMillis() + serverOffsetMs
+
+    private fun noteServerNow(now: Long) {
+        if (now <= 0) return
+        serverOffsetMs = now - System.currentTimeMillis()
+        freshThisRun = true
+        prefs.edit().putLong(KEY_SERVER_OFFSET, serverOffsetMs).apply()
+    }
+
+    /**
+     * Před razítkem pro synchronizaci: v tomhle běhu ještě posun nepřišel → jeden krátký dotaz na čas serveru
+     * (nejvýš jednou za minutu, do 5 s). Bez sítě zůstane posun z minulého běhu.
+     */
+    suspend fun ensureServerClock() {
+        if (freshThisRun || System.currentTimeMillis() - lastClockTry < 60_000L) return
+        lastClockTry = System.currentTimeMillis()
+        kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+            call("/api/prochazet/novinky", JSONObject().put("people", JSONArray()))
+        }?.let { noteServerNow(it.optLong("now")) }
+    }
 
     /** Stav přípravy nahrávky na serveru; [start] = rozjet stažení a rozbalení, pokud ještě neběží. */
     suspend fun status(id: String, start: Boolean): WfStatus? =

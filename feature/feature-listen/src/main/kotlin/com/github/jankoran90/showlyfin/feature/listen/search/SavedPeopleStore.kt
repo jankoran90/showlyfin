@@ -89,13 +89,17 @@ class SavedPeopleStore @Inject constructor(
         if (key != publishedKey) return null
         val exists = isSaved(person.cid)
         // Viděno / přidáno / updatedAt = čas serveru (společný základ pro konflikty mezi telefony); updatedAt jen
-        // rostoucí, protože posun serveru se během běhu upřesňuje (revize kola 3 a 4).
-        val now = clock.serverNowMs()
+        // rostoucí, protože posun serveru se během běhu upřesňuje (revize kola 3 a 4). Razítka pro server se dávají
+        // až ve frontě, po ověření hodin serveru (kolo 5 P1); tady jen okamžité zobrazení.
+        val shown = clock.serverNowMs()
         _people.value = if (exists) _people.value.filterNot { it.cid == person.cid }
-        else listOf(person.copy(addedAt = now, seenAt = now)) + _people.value
+        else listOf(person.copy(addedAt = shown, seenAt = shown)) + _people.value
         mutate(key) { rows ->
+            val now = clock.serverNowMs()
+            // Místní portrét patří k minulému uložení — nový záznam (nebo odebrání) ho nesmí dál přebíjet (kolo 5 P2/P3).
+            if (photos(key).remove(person.cid) != null) prefs.edit().putString("photo:$key", gson.toJson(photos(key))).apply()
             val i = rows.indexOfFirst { it.p.cid == person.cid }
-            val ts = maxOf(clock.serverNowMs(), (rows.getOrNull(i)?.p?.updatedAt ?: 0L) + 1)
+            val ts = maxOf(now, (rows.getOrNull(i)?.p?.updatedAt ?: 0L) + 1)
             val next = if (exists) {
                 rows.getOrNull(i)?.let { it.copy(p = it.p.copy(updatedAt = ts), dirty = true, deleted = true) }
             } else {
@@ -173,6 +177,7 @@ class SavedPeopleStore @Inject constructor(
 
     private suspend fun applyOps() {
         for (op in ops) {
+            if (op.sync) clock.ensureServerClock()   // razítko pro LWW z hodin serveru, ne telefonu (kolo 5 P1)
             mutex.withLock {
                 val rows = load(op.key)
                 op.block(rows)
@@ -277,6 +282,8 @@ class SavedPeopleStore @Inject constructor(
                 .map { it?.profileUuid?.takeIf { uuid -> uuid.isNotBlank() } }
                 .distinctUntilChanged()
                 .collect { key ->
+                    // Převzetí seznamu z 2.0.15 razítkuje časem serveru → nejdřív ho zjistit (kolo 5 P2).
+                    if (key != null && prefs.contains("p:$key") && !prefs.contains("rows:$key")) clock.ensureServerClock()
                     mutex.withLock { publish(key) }
                     if (key != null) syncNow(key)
                 }
