@@ -141,8 +141,9 @@ interface ProfileConfigGateway {
     /**
      * Plan WARDEN W3c — write-through přiřazení/zrušení šablony profilu na backend. [templateUuid]
      * prázdný = zrušit (backend uloží "", sync to přečte jako bez šablony). Best-effort.
+     * Vrací true = server přiřazení přijal (false → volající si ho pamatuje k opakování, N60 20. 12.).
      */
-    suspend fun pushAssignedTemplate(key: String, name: String, isAdmin: Boolean, jellyfinUserId: String, templateUuid: String)
+    suspend fun pushAssignedTemplate(key: String, name: String, isAdmin: Boolean, jellyfinUserId: String, templateUuid: String): Boolean
 
     /**
      * Plan HELM — seznam Jellyfin knihoven (UserView ids) pro in-app admin editor whitelistu.

@@ -62,6 +62,30 @@ class ProfileRepository @Inject constructor(
     private fun assignRunning(id: Long) = (templateAssigning[id]?.get() ?: 0) > 0
 
     /**
+     * N60 (20. 12.): přiřazení šablony, které server nepřijal (bez sítě, výpadek) — uuid, "" = zrušit. Přežije restart
+     * appky; sync ho nejdřív zkusí poslat znovu a dokud neprojde, přiřazení ze serveru nepřebírá.
+     */
+    private fun pendingTemplateKey(profileId: Long) = "pending_template_assign_$profileId"
+    private fun pendingTemplate(profileId: Long): String? = prefs.getString(pendingTemplateKey(profileId), null)
+
+    private val templatePushMutex = Mutex()
+
+    /**
+     * Pošle na server POSLEDNÍ neodeslané přiřazení profilu (pod vlastním zámkem → při rychlém přepnutí A → B nedorazí
+     * A po B). true = nic nečeká nebo server přijal. Zámek úprav [configEditMutex] nebere.
+     */
+    private suspend fun flushPendingTemplate(profileId: Long): Boolean = templatePushMutex.withLock {
+        val pending = pendingTemplate(profileId) ?: return@withLock true
+        val profile = dao.getById(profileId) ?: return@withLock false
+        val ok = configGateway.pushAssignedTemplate(
+            profile.backendKey(), profile.name, profile.isAdmin, profile.jellyfinUserId, pending,
+        )
+        // Smazat jen odeslanou hodnotu (mezitím mohlo přijít novější přiřazení, to pošle jeho vlastní flush).
+        if (ok && pendingTemplate(profileId) == pending) prefs.edit().remove(pendingTemplateKey(profileId)).apply()
+        ok
+    }
+
+    /**
      * 🔒 2026-12-20 (Slovo, revize 18:47 P2 dotažena) — změna JINÝCH polí entity (jméno, PIN, fotka, šablona,
      * přihlášení JF…) nad ČERSTVOU kopií z DB pod [configEditMutex]. Dřív se zapisovala celá entita z kopie
      * přečtené předtím (třeba `profile` předaný do syncu) → souběžně uložený config se vrátil na starší verzi.
@@ -640,10 +664,10 @@ class ProfileRepository @Inject constructor(
             configApplier.apply(effective, updated.id, updated.isChildAgeRating())
             publishActive(updated, effective)   // profil i config JEDNÍM zápisem
         }
-        // Plan WARDEN W3c: write-through přiřazení na backend ("" = zrušit → backend uloží "").
-        configGateway.pushAssignedTemplate(
-            profile.backendKey(), profile.name, profile.isAdmin, profile.jellyfinUserId, templateUuid ?: "",
-        )
+        // Plan WARDEN W3c: write-through přiřazení na backend ("" = zrušit → backend uloží ""). Neúspěch si
+        // pamatuje (N60), jinak by ho příští sync vrátil na šablonu ze serveru.
+        prefs.edit().putString(pendingTemplateKey(profileId), templateUuid ?: "").apply()
+        flushPendingTemplate(profileId)
         // VAULT V9: snapshot změnil override → propsat i config (jinak by ho příští sync vrátil).
         if (newJson != profile.configJson) {
             pushConfigTracked(profile, newJson ?: "{}")
@@ -848,6 +872,9 @@ class ProfileRepository @Inject constructor(
         // 2. Přiřazení šablony profilu (cross-device). null = neměnit; "" = zrušit; jinak = uuid.
         // Revize 2.0.14 (Codex P1): místní přiřazení změněné během stahování má přednost (assignTemplate
         // ho sám posílá na server) — jinak by ho stará odpověď serveru přepsala.
+        // N60: neodeslané místní přiřazení nejdřív poslat; dokud neprojde, server ho nepřepíše.
+        flushPendingTemplate(profile.id)
+        val pendingBefore = pendingTemplate(profile.id) != null
         val genBefore = assignGen(profile.id)
         val assignedRunningBefore = assignRunning(profile.id)   // odeslání mohlo doběhnout až po stažení
         val templateBefore = dao.getById(profile.id)?.templateUuid
@@ -858,7 +885,8 @@ class ProfileRepository @Inject constructor(
             // vrátil config uložený mezitím (úprava v Nastavení, záplata z webu).
             var templateChanged = false
             editProfileEntity(profile.id) { cur ->
-                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore || assignedRunningBefore
+                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore || assignedRunningBefore || pendingBefore
+                    || pendingTemplate(cur.id) != null
                     || assignRunning(cur.id) || assignGen(cur.id) != genBefore) cur
                 else { templateChanged = true; cur.copy(templateUuid = newUuid) }
             }

@@ -162,10 +162,11 @@ internal class UploaderProfileConfigGateway @Inject constructor(
             .onFailure { Timber.w(it, "[Profiles] deleteTemplate($uuid) selhal") }
     }
 
-    override suspend fun pushAssignedTemplate(key: String, name: String, isAdmin: Boolean, jellyfinUserId: String, templateUuid: String) {
-        if (!isAvailable() || key.isBlank()) return
-        runCatching { remote.putProfile(baseUrl(), cookie(), key, name, isAdmin, jellyfinUserId, templateUuid) }
+    override suspend fun pushAssignedTemplate(key: String, name: String, isAdmin: Boolean, jellyfinUserId: String, templateUuid: String): Boolean {
+        if (!isAvailable() || key.isBlank()) return false
+        return runCatching { remote.putProfile(baseUrl(), cookie(), key, name, isAdmin, jellyfinUserId, templateUuid) }
             .onFailure { Timber.w(it, "[Profiles] pushAssignedTemplate($key) selhal") }
+            .isSuccess
     }
 
     // Plan HELM — admin parity (in-app administrace profilů)
