@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,7 +76,15 @@ class AudiobookPlayerViewModel @Inject constructor(
         connection.state
             .map { com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave.recordingOf(it.currentEpisodeId) }
             .distinctUntilChanged()
-            .mapLatest { id -> id?.let { warforum.item(it) } }
+            // Revize 2.0.13 (P2): při přepnutí nejdřív prázdno (ne autor předchozí knihy); výpadek sítě → zkusit znovu.
+            .transformLatest { id ->
+                emit(null)
+                if (id == null) return@transformLatest
+                for (wait in longArrayOf(0L, 15_000L, 60_000L, 300_000L)) {
+                    if (wait > 0) kotlinx.coroutines.delay(wait)
+                    warforum.item(id)?.let { emit(it); return@transformLatest }
+                }
+            }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), null)
 
     // Tester 2026-11-19: odebraný díl Dětí z fronty / mini-přehrávače (hlídač je singleton, start jen jednou).
