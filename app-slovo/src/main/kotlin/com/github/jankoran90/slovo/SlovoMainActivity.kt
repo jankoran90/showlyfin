@@ -3,6 +3,7 @@ package com.github.jankoran90.slovo
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,13 @@ class SlovoMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Zadání ř. 54 (test 1.0.112): výchozí enableEdgeToEdge() bere ikony lišt podle SYSTÉMOVÉHO režimu →
+        // v denním režimu telefonu tmavé ikony na černé. Slovo je vždy AMOLED černé → světlé ikony napevno
+        // (přehrávač si je dál přepíná podle obalu přes PlayerStatusBarIcons a po zavření vrací tenhle stav).
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         UpdateCheckWorker.enqueue(applicationContext)
         runStartupUpdateCheck()
         maybeShowUpdateDialogFromIntent(intent)

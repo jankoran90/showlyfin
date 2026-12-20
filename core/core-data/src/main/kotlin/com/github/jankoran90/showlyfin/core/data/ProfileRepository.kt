@@ -50,6 +50,20 @@ class ProfileRepository @Inject constructor(
 ) {
     /** Serializuje úpravy configu (čti-uprav-zapiš-odešli), viz [updateConfig]. */
     private val configEditMutex = Mutex()
+
+    /**
+     * 🔒 2026-12-20 (Slovo, revize 18:47 P2 dotažena) — změna JINÝCH polí entity (jméno, PIN, fotka, šablona,
+     * přihlášení JF…) nad ČERSTVOU kopií z DB pod [configEditMutex]. Dřív se zapisovala celá entita z kopie
+     * přečtené předtím (třeba `profile` předaný do syncu) → souběžně uložený config se vrátil na starší verzi.
+     * Nevolat zevnitř [configEditMutex] (Mutex není reentrantní). Vrací nový stav, null = profil neexistuje.
+     */
+    private suspend fun editProfileEntity(profileId: Long, transform: (ProfileEntity) -> ProfileEntity): ProfileEntity? =
+        configEditMutex.withLock {
+            val current = dao.getById(profileId) ?: return@withLock null
+            val next = transform(current)
+            if (next != current) dao.update(next)
+            next
+        }
     private val pendingEdits = PendingConfigEdits(prefs)
     /** Záplata změněných klíčů, která čeká na odeslání (2026-11-22, viz [ConfigPendingPatch]). */
     private val pendingPatch = ConfigPendingPatch(prefs)
@@ -177,14 +191,15 @@ class ProfileRepository @Inject constructor(
             val match = existing.firstOrNull { it.backendKey() == key }
             if (match != null) {
                 // Roster je zdroj pravdy pro meta; creds (serverUrl/token/configJson) neměníme.
-                val updated = match.copy(
-                    name = meta.name.ifBlank { match.name },
-                    isAdmin = meta.isAdmin,
-                    avatarTag = meta.avatarTag ?: match.avatarTag,
-                    templateUuid = meta.templateUuid ?: match.templateUuid,
-                    loginPinHash = meta.loginPinHash ?: match.loginPinHash,
-                )
-                if (updated != match) dao.update(updated)
+                editProfileEntity(match.id) { cur ->
+                    cur.copy(
+                        name = meta.name.ifBlank { cur.name },
+                        isAdmin = meta.isAdmin,
+                        avatarTag = meta.avatarTag ?: cur.avatarTag,
+                        templateUuid = meta.templateUuid ?: cur.templateUuid,
+                        loginPinHash = meta.loginPinHash ?: cur.loginPinHash,
+                    )
+                }
             } else {
                 dao.insert(
                     ProfileEntity(
@@ -222,7 +237,7 @@ class ProfileRepository @Inject constructor(
             val remote = metas.firstOrNull { it.key.ifBlank { it.jellyfinUserId } == local.backendKey() } ?: continue
             val pin = remote.loginPinHash?.takeIf { it.isNotBlank() } ?: continue
             if (pin != local.loginPinHash) {
-                dao.update(local.copy(loginPinHash = pin))
+                editProfileEntity(local.id) { it.copy(loginPinHash = pin) }
                 if (_activeProfile.value?.id == local.id) publishProfile(dao.getById(local.id))
             }
         }
@@ -267,7 +282,7 @@ class ProfileRepository @Inject constructor(
 
     suspend fun upsert(profile: ProfileEntity): Long {
         return if (profile.id == 0L) dao.insert(profile)
-        else { dao.update(profile); profile.id }
+        else { configEditMutex.withLock { dao.update(profile) }; profile.id }
     }
 
     suspend fun delete(profile: ProfileEntity) {
@@ -290,15 +305,13 @@ class ProfileRepository @Inject constructor(
 
     /** Přejmenování profilu (Plan PROFILES 1D). */
     suspend fun rename(profileId: Long, newName: String) {
-        val profile = dao.getById(profileId) ?: return
-        dao.update(profile.copy(name = newName))
+        editProfileEntity(profileId) { it.copy(name = newName) } ?: return
         if (_activeProfile.value?.id == profileId) publishProfile(dao.getById(profileId))
     }
 
     /** Plan HELM — nastaví/zruší app-login PIN profilu (hash; null = zrušit) + write-through na backend. */
     suspend fun setLoginPinHash(profileId: Long, hash: String?) {
-        val profile = dao.getById(profileId) ?: return
-        dao.update(profile.copy(loginPinHash = hash))
+        val profile = editProfileEntity(profileId) { it.copy(loginPinHash = hash) } ?: return
         if (_activeProfile.value?.id == profileId) publishProfile(dao.getById(profileId))
         Timber.i("[PUSH] setLoginPinHash → push key='${profile.backendKey()}' pin=${if (hash==null) "clear" else "set"}")
         configGateway.pushLoginPin(profile.backendKey(), profile.name, profile.isAdmin, profile.jellyfinUserId, hash ?: "")
@@ -306,8 +319,7 @@ class ProfileRepository @Inject constructor(
 
     /** Nastaví/zruší cestu k vlastní fotce profilu (Plan PROFILES 1D). */
     suspend fun setAvatarPath(profileId: Long, path: String?) {
-        val profile = dao.getById(profileId) ?: return
-        dao.update(profile.copy(avatarPath = path))
+        editProfileEntity(profileId) { it.copy(avatarPath = path) } ?: return
         if (_activeProfile.value?.id == profileId) publishProfile(dao.getById(profileId))
     }
 
@@ -582,17 +594,21 @@ class ProfileRepository @Inject constructor(
      * nevynucuje (zámky jen gateují editaci), takže default profilu vzniká tady.
      */
     suspend fun assignTemplate(profileId: Long, templateUuid: String?) {
-        val profile = dao.getById(profileId) ?: return
         val templateCfg = templateUuid
             ?.let { templateDao.getByUuid(it) }
             ?.let { ProfileConfig.fromJson(it.configJson) }
-        val newJson = if (templateCfg != null) {
-            val snapped = ProfileConfig.snapshotFromTemplate(templateCfg, ProfileConfig.fromJson(profile.configJson))
-            ProfileConfig.toJson(snapped)
-        } else {
-            profile.configJson
+        // Čti-uprav-zapiš pod zámkem úprav (2026-12-20): `profile` = stav PŘED úpravou (pro záplatu níž).
+        val (profile, newJson) = configEditMutex.withLock {
+            val profile = dao.getById(profileId) ?: return
+            val newJson = if (templateCfg != null) {
+                val snapped = ProfileConfig.snapshotFromTemplate(templateCfg, ProfileConfig.fromJson(profile.configJson))
+                ProfileConfig.toJson(snapped)
+            } else {
+                profile.configJson
+            }
+            dao.update(profile.copy(templateUuid = templateUuid, configJson = newJson))
+            profile to newJson
         }
-        dao.update(profile.copy(templateUuid = templateUuid, configJson = newJson))
         val updated = dao.getById(profileId)
         if (_activeProfile.value?.id == profileId && updated != null) {
             val effective = effectiveConfigFor(updated)
@@ -622,8 +638,7 @@ class ProfileRepository @Inject constructor(
     suspend fun getTvDefault(): ProfileEntity? = dao.getTvDefault()
 
     suspend fun updateMaxAgeRating(profileId: Long, rating: String?) {
-        val profile = dao.getById(profileId) ?: return
-        dao.update(profile.copy(maxAgeRating = rating))
+        editProfileEntity(profileId) { it.copy(maxAgeRating = rating) } ?: return
         if (_activeProfile.value?.id == profileId) {
             publishProfile(dao.getById(profileId))
         }
@@ -648,8 +663,7 @@ class ProfileRepository @Inject constructor(
      * (jinak JF/ABS obrazovky naběhnou s prázdným tokenem dřív, než async sync dotáhne creds).
      */
     suspend fun applyHydratedJellyfin(profileId: Long, serverUrl: String, token: String, configJson: String?) {
-        val p = dao.getById(profileId) ?: return
-        dao.update(p.copy(serverUrl = serverUrl, jellyfinToken = token, configJson = configJson ?: p.configJson))
+        editProfileEntity(profileId) { p -> p.copy(serverUrl = serverUrl, jellyfinToken = token, configJson = configJson ?: p.configJson) }
     }
 
     /**
@@ -663,6 +677,8 @@ class ProfileRepository @Inject constructor(
      */
     private suspend fun captureCurrentTraktIntoProfile(profileId: Long): Boolean {
         val access = prefs.getString("TRAKT_ACCESS_TOKEN", null)?.takeIf { it.isNotBlank() } ?: return false
+        // Čti-uprav-zapiš pod zámkem úprav (2026-12-20), odeslání až po něm (síť zámek nedrží).
+        val (profile, newJson) = configEditMutex.withLock {
         val profile = dao.getById(profileId) ?: return false
         // 🔒 2026-08-24 (user: Trakt banner u dětí se vracel i po ProfileConfigApplier CHILD-CLEAR fixu,
         // konkrétní stará dead hodnota — dokázáno přímo v serverovém configu) — DRUHÁ vrstva stejného
@@ -685,6 +701,8 @@ class ProfileRepository @Inject constructor(
         val newOverride = override.copy(credentials = override.credentials.copy(trakt = newTrakt))
         val newJson = ProfileConfig.toJson(newOverride)
         dao.update(profile.copy(configJson = newJson))
+        profile to newJson
+        }
         // Best-effort write-through (neúspěch si pamatuje); NEaplikujeme — prefs už ten token drží.
         pushConfigTracked(profile, newJson)
         return true
@@ -806,10 +824,13 @@ class ProfileRepository @Inject constructor(
         val assigned = withTimeoutOrNull(5000) { configGateway.fetchAssignedTemplateUuid(profile.backendKey()) }
         if (assigned != null) {
             val newUuid = assigned.ifBlank { null }
-            if (newUuid != profile.templateUuid) {
-                dao.update(profile.copy(templateUuid = newUuid))
-                changed = true
+            // Čerstvá kopie pod zámkem (2026-12-20): `profile` je snímek z doby před stahováním — jeho zápis by
+            // vrátil config uložený mezitím (úprava v Nastavení, záplata z webu).
+            var templateChanged = false
+            editProfileEntity(profile.id) { cur ->
+                if (cur.templateUuid == newUuid) cur else { templateChanged = true; cur.copy(templateUuid = newUuid) }
             }
+            if (templateChanged) changed = true
         }
 
         // 3. Config balík (uživatelský override). Neodeslaná lokální změna má přednost: nejdřív ji
