@@ -51,6 +51,9 @@ class ProfileRepository @Inject constructor(
     /** Serializuje úpravy configu (čti-uprav-zapiš-odešli), viz [updateConfig]. */
     private val configEditMutex = Mutex()
 
+    /** Profily, jejichž místní přiřazení šablony se právě posílá na server — sync ho mezitím nepřepíše (revize 2.0.14). */
+    private val templateAssigning: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /**
      * 🔒 2026-12-20 (Slovo, revize 18:47 P2 dotažena) — změna JINÝCH polí entity (jméno, PIN, fotka, šablona,
      * přihlášení JF…) nad ČERSTVOU kopií z DB pod [configEditMutex]. Dřív se zapisovala celá entita z kopie
@@ -602,6 +605,11 @@ class ProfileRepository @Inject constructor(
      * nevynucuje (zámky jen gateují editaci), takže default profilu vzniká tady.
      */
     suspend fun assignTemplate(profileId: Long, templateUuid: String?) {
+        templateAssigning += profileId
+        try { assignTemplateImpl(profileId, templateUuid) } finally { templateAssigning -= profileId }
+    }
+
+    private suspend fun assignTemplateImpl(profileId: Long, templateUuid: String?) {
         val templateCfg = templateUuid
             ?.let { templateDao.getByUuid(it) }
             ?.let { ProfileConfig.fromJson(it.configJson) }
@@ -686,8 +694,9 @@ class ProfileRepository @Inject constructor(
     private suspend fun captureCurrentTraktIntoProfile(profileId: Long): Boolean {
         val access = prefs.getString("TRAKT_ACCESS_TOKEN", null)?.takeIf { it.isNotBlank() } ?: return false
         // Revize 2.0.14 (P2): beze změny tokenu nečekat na zámek — updateConfig ho drží i přes síť (až ~20 s)
-        // a setActive by kvůli tomu přepínal profil pozdě.
-        dao.getById(profileId)?.let { p ->
+        // a setActive by kvůli tomu přepínal profil pozdě. Jen když zámek nikdo nedrží: rozdělaná úprava může
+        // token v DB ještě přepsat (Codex, 2. kolo) → pak počkat a zkontrolovat pod zámkem.
+        if (!configEditMutex.isLocked) dao.getById(profileId)?.let { p ->
             if (p.isChildAgeRating() || ProfileConfig.fromJson(p.configJson).credentials.trakt?.accessToken == access) return false
         } ?: return false
         // Čti-uprav-zapiš pod zámkem úprav (2026-12-20), odeslání až po něm (síť zámek nedrží).
@@ -844,7 +853,7 @@ class ProfileRepository @Inject constructor(
             // vrátil config uložený mezitím (úprava v Nastavení, záplata z webu).
             var templateChanged = false
             editProfileEntity(profile.id) { cur ->
-                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore) cur
+                if (cur.templateUuid == newUuid || cur.templateUuid != templateBefore || cur.id in templateAssigning) cur
                 else { templateChanged = true; cur.copy(templateUuid = newUuid) }
             }
             if (templateChanged) changed = true
