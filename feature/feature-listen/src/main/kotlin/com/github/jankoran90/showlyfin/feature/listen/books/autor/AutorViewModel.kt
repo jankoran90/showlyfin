@@ -129,7 +129,7 @@ class AutorViewModel @Inject constructor(
         val found = safe { forum.search(surname) } ?: return false
         found.filter { autorSedi(name, it.author) }.forEach { r ->
             recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
-                r.bookCover ?: r.cover, KnihaSeed.of(r), 2)
+                r.cover ?: r.bookCover, KnihaSeed.of(r), 2)
         }
         return true
     }
@@ -141,7 +141,7 @@ class AutorViewModel @Inject constructor(
 
     private fun KnihaDruh.orAudio() = if (this == KnihaDruh.NEZNAMY) KnihaDruh.AUDIO else this
 
-    /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal knihy z Databáze knih má přednost. */
+    /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal nahrávky má přednost před obalem z Databáze knih. */
     private fun group(recs: List<Rec>, info: AutorInfo?): List<AutorKniha> {
         val groups = mutableListOf<MutableList<Rec>>()
         // Tester F4: totéž dílo uložené i v katalogu se počítalo dvakrát (🎭 2 u autora, 1 v detailu).
@@ -165,7 +165,9 @@ class AutorViewModel @Inject constructor(
             AutorKniha(
                 title = b?.title ?: best.title,
                 year = b?.year ?: best.seed.year,
-                cover = b?.cover ?: g.firstNotNullOfOrNull { it.cover },
+                // User 20. 12. (Pláň Tortilla „proč dva obaly“): obal nahrávky z knihovny / fóra jako v detailu knihy;
+                // obal z Databáze knih až před náhledem z YouTube / katalogu (rank 1).
+                cover = g.firstOrNull { it.rank != 1 && it.cover != null }?.cover ?: b?.cover ?: g.firstNotNullOfOrNull { it.cover },
                 audio = g.count { it.druh != KnihaDruh.DRAMA },
                 drama = g.count { it.druh == KnihaDruh.DRAMA },
                 seed = best.seed.copy(cover = best.seed.cover ?: b?.cover, year = best.seed.year ?: b?.year,
