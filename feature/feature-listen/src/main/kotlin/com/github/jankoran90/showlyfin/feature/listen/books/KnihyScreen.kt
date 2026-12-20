@@ -229,7 +229,8 @@ fun KnihyScreen(
         val loading = (if (maty) matyLoading || !matyLoaded else state.isLoading) && books.isEmpty()
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            shelf.items.isNotEmpty() -> KnihyItems(
+            // Revize N58 P2: uložení autoři a čtenáři i bez knih na polici (prázdný profil, filtr bez výsledku).
+            shelf.items.isNotEmpty() || (!maty && onOpenPerson != null && people.isNotEmpty()) -> KnihyItems(
                 items = shelf.items,
                 listMode = listMode,
                 rowSize = rowSize,
