@@ -45,9 +45,10 @@ class PeopleNewsStore @Inject constructor(
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
-        // Jiný seznam lidí (uložení, odebrání, přepnutí profilu, sync z jiného telefonu) → dotaz znovu.
+        // Jiný dotaz (uložení, odebrání, otevřená karta, přepnutí profilu i se stejnými lidmi, sync z jiného
+        // telefonu) → znovu; [refresh] bez force se ptá, kdykoli se dotaz liší od minulého (revize 2.0.16 P2).
         scope.launch {
-            people.people.map { list -> list.map { it.cid }.toSet() }.distinctUntilChanged().collect { refresh(force = true) }
+            people.people.map { list -> list.associate { it.cid to it.seenAt } }.distinctUntilChanged().collect { refresh() }
         }
     }
 

@@ -240,7 +240,10 @@ class ProfileRepository @Inject constructor(
                         name = meta.name.ifBlank { cur.name },
                         isAdmin = meta.isAdmin,
                         avatarTag = meta.avatarTag ?: cur.avatarTag,
-                        templateUuid = meta.templateUuid ?: cur.templateUuid,
+                        // Revize 2.0.16 (Codex P1): neodeslané / právě odesílané místní přiřazení šablony má přednost
+                        // před rosterem (stejná ochrana jako v syncConfigFromBackend).
+                        templateUuid = if (pendingTemplate(cur.id) != null || assignRunning(cur.id)) cur.templateUuid
+                            else meta.templateUuid ?: cur.templateUuid,
                         loginPinHash = meta.loginPinHash ?: cur.loginPinHash,
                     )
                 }
