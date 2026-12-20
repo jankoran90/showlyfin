@@ -205,7 +205,11 @@ class SavedPeopleStore @Inject constructor(
             // Pořadí z 2.0.15 (nejnovější první) zachovat: starším o milisekundu dřívější addedAt.
             legacy.mapIndexed { i, p -> Row(p.copy(addedAt = now - i, seenAt = now, updatedAt = now), dirty = true) }
                 .toMutableList()
-                .also { if (it.isNotEmpty()) { save(key, it); prefs.edit().remove("p:$key").apply() } }
+                .also {
+                    if (it.isNotEmpty()) save(key, it)
+                    // Prázdný starý seznam taky pryč, jinak by se převzetí (a dotaz na čas) zkoušelo při každém přepnutí (kolo 6 P3).
+                    if (it.isNotEmpty() || prefs.getString("p:$key", null)?.trim() == "[]") prefs.edit().remove("p:$key").apply()
+                }
         }
     }
 
@@ -231,7 +235,13 @@ class SavedPeopleStore @Inject constructor(
         /** cid → updatedAt odeslané verze; po ACK se smaže dirty JEN když se řádek mezitím nezměnil. */
         private val pushed = HashMap<String, Long>()
 
-        override suspend fun dirtyRows(profileKey: String): List<DeltaRow> = mutex.withLock {
+        override suspend fun dirtyRows(profileKey: String): List<DeltaRow> {
+            // Sync po startu může jako první načíst řádky a převzít seznam z 2.0.15 → razítka až po čase serveru (kolo 6 P2).
+            clock.ensureServerClock()
+            return dirtyRowsLocked(profileKey)
+        }
+
+        private suspend fun dirtyRowsLocked(profileKey: String): List<DeltaRow> = mutex.withLock {
             pushed.clear()
             load(profileKey).filter { it.dirty }.onEach { pushed[it.p.cid] = it.p.updatedAt }.map { r ->
                 DeltaRow(
