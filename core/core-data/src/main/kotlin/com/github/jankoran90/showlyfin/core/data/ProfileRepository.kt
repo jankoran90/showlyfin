@@ -66,7 +66,17 @@ class ProfileRepository @Inject constructor(
      * appky; sync ho nejdřív zkusí poslat znovu a dokud neprojde, přiřazení ze serveru nepřebírá.
      */
     private fun pendingTemplateKey(profileId: Long) = "pending_template_assign_$profileId"
-    private fun pendingTemplate(profileId: Long): String? = prefs.getString(pendingTemplateKey(profileId), null)
+    private fun pendingTemplate(profileId: Long): String? = synchronized(pendingTemplateLock) {
+        prefs.getString(pendingTemplateKey(profileId), null)
+    }
+    /** Zápis i „smaž, je-li pořád tahle hodnota“ pod jedním zámkem (revize N60 P1: novou hodnotu nesmaže stará). */
+    private val pendingTemplateLock = Any()
+    private fun setPendingTemplate(profileId: Long, uuid: String) = synchronized(pendingTemplateLock) {
+        prefs.edit().putString(pendingTemplateKey(profileId), uuid).apply()
+    }
+    private fun clearPendingTemplateIf(profileId: Long, uuid: String) = synchronized(pendingTemplateLock) {
+        if (prefs.getString(pendingTemplateKey(profileId), null) == uuid) prefs.edit().remove(pendingTemplateKey(profileId)).apply()
+    }
 
     private val templatePushMutex = Mutex()
 
@@ -81,7 +91,7 @@ class ProfileRepository @Inject constructor(
             profile.backendKey(), profile.name, profile.isAdmin, profile.jellyfinUserId, pending,
         )
         // Smazat jen odeslanou hodnotu (mezitím mohlo přijít novější přiřazení, to pošle jeho vlastní flush).
-        if (ok && pendingTemplate(profileId) == pending) prefs.edit().remove(pendingTemplateKey(profileId)).apply()
+        if (ok) clearPendingTemplateIf(profileId, pending)
         ok
     }
 
@@ -656,6 +666,8 @@ class ProfileRepository @Inject constructor(
                 profile.configJson
             }
             dao.update(profile.copy(templateUuid = templateUuid, configJson = newJson))
+            // Čekající hodnota ve stejném pořadí jako zápis entity (revize N60 P1: při A → B nesmí zůstat A).
+            setPendingTemplate(profileId, templateUuid ?: "")
             profile to newJson
         }
         val updated = dao.getById(profileId)
@@ -666,7 +678,6 @@ class ProfileRepository @Inject constructor(
         }
         // Plan WARDEN W3c: write-through přiřazení na backend ("" = zrušit → backend uloží ""). Neúspěch si
         // pamatuje (N60), jinak by ho příští sync vrátil na šablonu ze serveru.
-        prefs.edit().putString(pendingTemplateKey(profileId), templateUuid ?: "").apply()
         flushPendingTemplate(profileId)
         // VAULT V9: snapshot změnil override → propsat i config (jinak by ho příští sync vrátil).
         if (newJson != profile.configJson) {
@@ -873,7 +884,7 @@ class ProfileRepository @Inject constructor(
         // Revize 2.0.14 (Codex P1): místní přiřazení změněné během stahování má přednost (assignTemplate
         // ho sám posílá na server) — jinak by ho stará odpověď serveru přepsala.
         // N60: neodeslané místní přiřazení nejdřív poslat; dokud neprojde, server ho nepřepíše.
-        flushPendingTemplate(profile.id)
+        withTimeoutOrNull(5000) { flushPendingTemplate(profile.id) }   // revize N60 P2: sync nečeká déle
         val pendingBefore = pendingTemplate(profile.id) != null
         val genBefore = assignGen(profile.id)
         val assignedRunningBefore = assignRunning(profile.id)   // odeslání mohlo doběhnout až po stažení
