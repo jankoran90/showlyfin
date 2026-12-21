@@ -43,6 +43,7 @@ import javax.inject.Singleton
 class AudiobookUploadManager @Inject constructor(
     private val uploaderRepo: AudiobookUploadRepository,
     private val profileRepository: ProfileRepository,
+    private val ownLibrary: OwnAudiobookLibrary,
     @ApplicationContext private val context: Context,
 ) {
 
@@ -67,6 +68,21 @@ class AudiobookUploadManager @Inject constructor(
      * uploader backend po kouscích (session → chunky → finish per soubor → finalize).
      * Průběh 0..1 do [state]; výsledek/chyba do [state].
      */
+    /**
+     * Nahrání do knihovny přihlášeného profilu (user 21. 12. „Patří do knihovny tomu, kdo je přihlášen“): knihovna
+     * a majitel se určí až teď a spolu, v rozsahu manageru (odchod z obrazovky nahrání nezruší).
+     */
+    fun uploadToOwnLibrary(uris: List<Uri>, title: String?, author: String?, autoMatch: Boolean, coverUri: Uri?) {
+        scope.launch {
+            val own = ownLibrary.resolve()
+            if (own == null) {
+                _state.value = UploadState(isUploading = false, error = "Knihovna tvého profilu se nenačetla, zkus to znovu.")
+                return@launch
+            }
+            upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner)
+        }
+    }
+
     fun upload(
         uris: List<Uri>,
         libraryId: String,

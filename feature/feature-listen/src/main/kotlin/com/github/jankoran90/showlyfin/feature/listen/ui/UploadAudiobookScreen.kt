@@ -301,7 +301,7 @@ fun UploadAudiobookScreen(
                             viewModel.upload(selectedUris.toList(), title.ifBlank { null }, author.ifBlank { null }, autoMatch, coverUri)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = selectedUris.isNotEmpty() && state.selectedLibraryId != null,
+                        enabled = selectedUris.isNotEmpty(),
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null)
                         Spacer(Modifier.size(6.dp))

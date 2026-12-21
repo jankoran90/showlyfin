@@ -136,15 +136,7 @@ class UploadAudiobookViewModel @Inject constructor(
             _state.update { it.copy(error = "Nejsou vybrány žádné soubory.") }
             return
         }
-        // Revize: knihovna i majitel se určí znovu až teď a spolu (mezitím jiný profil / výpadek při otevření).
-        viewModelScope.launch {
-            val own = ownLibrary.resolve() ?: run {
-                _state.update { it.copy(error = "Knihovna tvého profilu se nenačetla, zkus to znovu.") }
-                return@launch
-            }
-            _state.update { it.copy(libraries = listOf(own.library), selectedLibraryId = own.library.id) }
-            uploadManager.upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner)
-        }
+        uploadManager.uploadToOwnLibrary(uris, title, author, autoMatch, coverUri)
     }
 
     fun consumeError() = _state.update { it.copy(error = null) }
