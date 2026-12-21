@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -115,13 +116,19 @@ class AutorViewModel @Inject constructor(
                 library.filter { autorSedi(name, it.author) }.map { Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0) } +
                     saved.filter { autorSedi(name, it.autor()) }.map { Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
             }
+            // Tester 2.0.19 (P2): seznam se po ~3,5 s přeskládal (roky a bibliografie z Databáze knih dorazily
+            // později) a ťuk otevřel jinou knihu → zdroje se ukážou až s profilem autora, nejdéle po [INFO_WAIT_MS].
+            val infoJob = launch { info = safe { autorRepo.author(name) } }
+            suspend fun gate() { withTimeoutOrNull(INFO_WAIT_MS) { infoJob.join() } }
+            gate()
             publish(loading = true, forumFailed = false)
             listOf(
-                launch { info = safe { autorRepo.author(name) }; publish(loading = true) },
+                launch { infoJob.join(); publish(loading = true) },
                 launch {
                     safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results }
                         ?.let { r -> withContext(Dispatchers.Default) { r.filter { autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+                    gate()
                     publish(loading = true)
                 },
                 // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
@@ -129,9 +136,10 @@ class AutorViewModel @Inject constructor(
                     safe { sources.search(name, "books") }
                         ?.let { r -> withContext(Dispatchers.Default) { r.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
+                    gate()
                     publish(loading = true)
                 },
-                launch { publish(loading = true, forumFailed = !loadForum(name)) },
+                launch { val ok = loadForum(name); gate(); publish(loading = true, forumFailed = !ok) },
             ).joinAll()
             publish(loading = false).join()
             prefetchBooks()
@@ -154,6 +162,7 @@ class AutorViewModel @Inject constructor(
 
     private companion object {
         const val PREFETCH_BOOKS = 3
+        const val INFO_WAIT_MS = 1_500L
     }
 
     /** N57: Zkusit znovu jen fórum (ostatní zdroje už odpověděly). */
