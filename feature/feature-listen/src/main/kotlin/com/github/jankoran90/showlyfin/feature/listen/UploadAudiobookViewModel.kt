@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.jankoran90.showlyfin.data.abs.AbsRepository
-import com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary
 import com.github.jankoran90.showlyfin.data.abs.model.AudiobookDetail
 import com.github.jankoran90.showlyfin.data.uploader.model.AudiobookUploadResponse
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,8 +31,10 @@ class UploadAudiobookViewModel @Inject constructor(
 ) : ViewModel() {
 
     data class UiState(
-        val libraries: List<AbsLibrary> = emptyList(),
-        val selectedLibraryId: String? = null,
+        /** Komu kniha patří (user 21. 12. 06:33): dospělé profily jménem + Děti (společně). Prázdné = načítá se. */
+        val owners: List<OwnAudiobookLibrary.Choice> = emptyList(),
+        /** Zvolený majitel; výchozí přihlášený profil (dítě → Děti). */
+        val owner: OwnAudiobookLibrary.Recipient? = null,
         val isUploading: Boolean = false,
         val progress: Float = 0f,
         val result: AudiobookUploadResponse? = null,
@@ -46,7 +47,7 @@ class UploadAudiobookViewModel @Inject constructor(
         val enrichPending: Boolean = false,
     )
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(owner = ownLibrary.defaultRecipient()))
     val state = _state.asStateFlow()
 
     init {
@@ -55,10 +56,13 @@ class UploadAudiobookViewModel @Inject constructor(
                 _state.update { it.copy(notConfigured = true) }
                 return@launch
             }
-            // User 21. 12. 06:25: bez výběru — kniha patří do knihovny přihlášeného profilu (a jemu).
-            val own = ownLibrary.resolve()
-            if (own == null) Timber.w("[DROPSHIP] knihovna přihlášeného profilu neznámá")
-            _state.update { it.copy(libraries = listOfNotNull(own?.library), selectedLibraryId = own?.library?.id) }
+            // Volby komu; knihovnu a majitele určí až nahrání (spolu), tlačítko na volby nečeká.
+            val owners = ownLibrary.choices()
+            if (owners.isEmpty()) Timber.w("[DROPSHIP] volby majitele se nenačetly")
+            _state.update { st ->
+                val keep = owners.isEmpty() || owners.any { it.recipient == st.owner }
+                st.copy(owners = owners, owner = if (keep) st.owner else owners.first().recipient)
+            }
         }
         // Zrcadlení upload stavu z manageru (žije mimo viewModelScope).
         viewModelScope.launch {
@@ -136,8 +140,10 @@ class UploadAudiobookViewModel @Inject constructor(
             _state.update { it.copy(error = "Nejsou vybrány žádné soubory.") }
             return
         }
-        uploadManager.uploadToOwnLibrary(uris, title, author, autoMatch, coverUri)
+        uploadManager.uploadToOwnLibrary(uris, title, author, autoMatch, coverUri, _state.value.owner)
     }
+
+    fun selectOwner(owner: OwnAudiobookLibrary.Recipient) = _state.update { it.copy(owner = owner) }
 
     fun consumeError() = _state.update { it.copy(error = null) }
 

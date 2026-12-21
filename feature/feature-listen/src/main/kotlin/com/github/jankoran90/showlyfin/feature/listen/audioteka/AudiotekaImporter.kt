@@ -7,9 +7,9 @@ import com.github.jankoran90.showlyfin.feature.listen.service.AudiotekaDownloadS
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.URLUtil
-import com.github.jankoran90.showlyfin.data.abs.AbsRepository
 import com.github.jankoran90.showlyfin.data.uploader.audioteka.AudiotekaRepository
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookUploadManager
+import com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,8 +45,8 @@ import javax.inject.Singleton
 class AudiotekaImporter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val uploadManager: AudiobookUploadManager,
-    private val absRepo: AbsRepository,
     private val atRepo: AudiotekaRepository,
+    private val ownLibrary: OwnAudiobookLibrary,
 ) {
     sealed interface State {
         data object Idle : State
@@ -57,8 +57,8 @@ class AudiotekaImporter @Inject constructor(
             val startedAt: Long = System.currentTimeMillis(),
         ) : State
         /**
-         * Staženo, čeká na volbu knihovny. [note] = proč předchozí pokus nevyšel (jiné nahrávání, chyba);
-         * [suggestion] = knihovna navržená podle kategorie Audioteky (dialog ji předvybere).
+         * Staženo, čeká na volbu, komu kniha patří. [note] = proč předchozí pokus nevyšel (jiné nahrávání, chyba);
+         * [suggestion] = návrh podle kategorie Audioteky / přihlášeného profilu (dialog ho předvybere).
          */
         data class Ready(
             val file: File,
@@ -68,14 +68,18 @@ class AudiotekaImporter @Inject constructor(
             val note: String? = null,
             val suggestion: ImportTarget? = null,
         ) : State
-        /** Nahrává se do knihovny ([uploadId] = nahrávání v [AudiobookUploadManager]). */
+        /** Nahrává se do knihovny ([uploadId] = nahrávání v [AudiobookUploadManager]; 0 = knihovna se ještě určuje). */
         data class Importing(val ready: Ready, val target: ImportTarget, val uploadId: Long, val startedAt: Long) : State
-        data class Done(val name: String, val libraryName: String) : State
+        data class Done(val name: String, val ownerLabel: String) : State
         data class Failed(val message: String) : State
     }
 
-    /** Cílová knihovna dovozu; [reason] = kategorie Audioteky, podle které ji Slovo navrhlo (null = vybral user). */
-    data class ImportTarget(val libraryId: String, val libraryName: String, val reason: String?)
+    /**
+     * Komu dovezená kniha patří ([recipient]; knihovnu a majitele z něj určí až spuštění nahrávání, spolu),
+     * [label] = jméno profilu / „Děti (společně)“, [reason] = kategorie Audioteky, podle které Slovo navrhlo Děti
+     * (null = vybral user nebo návrh = přihlášený profil).
+     */
+    data class ImportTarget(val recipient: OwnAudiobookLibrary.Recipient, val label: String, val reason: String?)
 
     /** Co víme o kupované knize (karta / stránka knihy ve WebView) a kam ji dovézt. */
     data class Hints(
@@ -208,6 +212,7 @@ class AudiotekaImporter @Inject constructor(
                 if (dest != null && AudiotekaPrefs.autoImport(context)) {
                     // User 2026-11-18 19:52: „chci koupit a už nic nedělat" → rovnou dovézt. Bez mezistavu Ready:
                     // služba by na něm skončila (Downloading → Importing ji drží na popředí bez přerušení).
+                    _state.value = State.Importing(ready, dest, 0L, System.currentTimeMillis())
                     startImport(ready, dest, ready.titleHint, ready.authorHint)
                 } else {
                     _state.value = ready
@@ -221,24 +226,36 @@ class AudiotekaImporter @Inject constructor(
         }
     }
 
-    /** Pošle stažený soubor do zvolené knihovny (server archiv rozbalí, metadata dohledá). Volá dialog. */
+    /** Pošle stažený soubor zvolenému majiteli (server archiv rozbalí, metadata dohledá). Volá dialog. */
     fun import(target: ImportTarget, title: String?, author: String?) {
         val ready = _state.value as? State.Ready ?: return
+        // Hned Importing (knihovna se teprve určuje): druhé ťuknutí na Dovézt už nic nespustí.
+        _state.value = State.Importing(ready, target, 0L, System.currentTimeMillis())
         // Dialog: appka je na popředí → služba smí znovu naběhnout a drží notifikaci nahrávání.
         runCatching { ContextCompat.startForegroundService(context, Intent(context, AudiotekaDownloadService::class.java)) }
             .onFailure { Timber.w(it, "[AUDIOTEKA] služba dovozu nenaběhla (nahrává se dál)") }
-        startImport(ready, target, title, author)
+        scope.launch { startImport(ready, target, title, author) }
     }
 
-    private fun startImport(ready: State.Ready, target: ImportTarget, title: String?, author: String?) {
+    /** Volající už nastavil [State.Importing] s uploadId 0 (knihovna se určuje). */
+    private suspend fun startImport(ready: State.Ready, target: ImportTarget, title: String?, author: String?) {
+        val gen = generation.get()
+        // Knihovna a majitel SPOLU, až teď (user 21. 12.: komu kniha patří; dětská → společná dětská knihovna).
+        val dest = ownLibrary.resolve(target.recipient)
+        if (generation.get() != gen || (_state.value as? State.Importing)?.ready != ready) return
+        if (dest == null) {
+            _state.value = ready.copy(note = "Knihovnu pro volbu ${target.label} se nepodařilo určit. Zkus to znovu.", suggestion = target)
+            return
+        }
         uploadManager.reset()
         val uploadId = uploadManager.upload(
             uris = listOf(Uri.fromFile(ready.file)),
-            libraryId = target.libraryId,
+            libraryId = dest.library.id,
             title = title?.takeIf { it.isNotBlank() },
             author = author?.takeIf { it.isNotBlank() },
             autoMatch = true,
             startService = false, // notifikaci celého řetězce drží AudiotekaDownloadService
+            owner = dest.owner,
         )
         if (uploadId == 0L) {
             // Běží jiné nahrávání (např. z obrazovky Nahrát audioknihu) → tenhle soubor zůstává k dovozu.
@@ -246,7 +263,6 @@ class AudiotekaImporter @Inject constructor(
             return
         }
         _state.value = State.Importing(ready, target, uploadId, System.currentTimeMillis())
-        val gen = generation.get()
         scope.launch {
             // Výsledek jen tohoto nahrávání (podle id); když ho mezitím přepsalo jiné, nehádat a soubor nechat.
             val done = uploadManager.state.first {
@@ -263,7 +279,7 @@ class AudiotekaImporter @Inject constructor(
             }
             if (done.result != null) {
                 if (AudiotekaPrefs.deleteAfterImport(context)) ready.file.parentFile?.deleteRecursively()
-                if (mine) _state.value = State.Done(ready.titleHint ?: ready.name.substringBeforeLast('.'), target.libraryName)
+                if (mine) _state.value = State.Done(ready.titleHint ?: ready.name.substringBeforeLast('.'), target.label)
             } else if (mine) {
                 // Chyba nahrání: soubor zůstal, nabídnout znovu bez nového stahování.
                 _state.value = ready.copy(note = "Nahrání do knihovny selhalo (${done.error}). Zkus to znovu.", suggestion = target)
@@ -271,11 +287,10 @@ class AudiotekaImporter @Inject constructor(
         }
     }
 
-    /** Knihovna podle kategorie Audioteky (Pohádky → dětská). null = kniha nenalezena / server neodpověděl. */
+    /** Komu podle kategorie Audioteky (Pohádky → Děti, jinak přihlášený profil). null = kniha nenalezena / server neodpověděl. */
     private suspend fun suggest(stem: String, bookId: String?): ImportTarget? = withTimeoutOrNull(15_000) {
         val hint = atRepo.libraryHint(stem, bookId) ?: return@withTimeoutOrNull null
-        val libs = runCatching { absRepo.getAudiobookLibraries() }.getOrNull().orEmpty()
-        pickLibrary(libs.map { it.id to it.name }, hint.kids)?.let { (id, n) -> ImportTarget(id, n, hint.category) }
+        suggestTarget(ownLibrary, ownLibrary.choices(), hint.kids, hint.category)
     }
 
     fun cancel() {
@@ -321,11 +336,15 @@ class AudiotekaImporter @Inject constructor(
             .trim()
 }
 
-/** Dětská knihovna podle názvu („děti", „Dětské", „Pohádky", „Kids") — ne „Detektivky". */
-fun isKidsLibraryName(name: String): Boolean =
-    java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
-        .split(Regex("[^a-z0-9]+")).any { it.startsWith("deti") || it.startsWith("detsk") || it.startsWith("pohad") || it == "kids" }
-
-/** Návrh knihovny: dětská kniha → první dětská knihovna, jinak první nedětská. [libs] = (id, název). */
-fun pickLibrary(libs: List<Pair<String, String>>, kids: Boolean): Pair<String, String>? =
-    libs.firstOrNull { isKidsLibraryName(it.second) == kids }
+/**
+ * Návrh komu: dětská kniha → Děti (společně), jinak přihlášený profil. [reason] (kategorie) jen u návrhu Dětí —
+ * u dospělého o jménu kategorie nerozhoduje.
+ */
+internal fun suggestTarget(
+    own: OwnAudiobookLibrary,
+    choices: List<OwnAudiobookLibrary.Choice>,
+    kids: Boolean,
+    category: String?,
+): AudiotekaImporter.ImportTarget? = own.suggest(choices, kids)?.let { c ->
+    AudiotekaImporter.ImportTarget(c.recipient, c.label, category.takeIf { kids && c.recipient == OwnAudiobookLibrary.Recipient.Kids })
+}

@@ -86,7 +86,7 @@ fun AudiotekaWebScreen(
     val ctx = LocalContext.current
     val importState by viewModel.importer.state.collectAsStateWithLifecycle()
     val upload by viewModel.upload.collectAsStateWithLifecycle()
-    val libraries by viewModel.libraries.collectAsStateWithLifecycle()
+    val owners by viewModel.owners.collectAsStateWithLifecycle()
     val target by viewModel.target.collectAsStateWithLifecycle()
     var pageTitle by remember { mutableStateOf("Audioteka") }
     var loading by remember { mutableStateOf(true) }
@@ -277,9 +277,9 @@ fun AudiotekaWebScreen(
     }
 
     if (picking) {
-        LibraryPickDialog(
-            libraries = libraries,
-            selectedId = target?.libraryId,
+        OwnerPickDialog(
+            owners = owners,
+            selected = target?.recipient,
             onPick = { viewModel.pick(it); picking = false },
             onDismiss = { picking = false },
         )
@@ -287,7 +287,8 @@ fun AudiotekaWebScreen(
     (importState as? AudiotekaImporter.State.Ready)?.let { ready ->
         ImportDialog(
             ready = ready,
-            libraries = libraries,
+            owners = owners,
+            fallback = viewModel.defaultOwner(),
             onImport = { t, title, author -> viewModel.importer.import(t, title, author) },
             onCancel = { viewModel.importer.cancel() },
         )

@@ -2,8 +2,6 @@ package com.github.jankoran90.showlyfin.feature.listen.audioteka
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +11,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,11 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookUploadManager
+import com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary
+import com.github.jankoran90.showlyfin.feature.listen.ui.BookOwnerChips
 
 /**
- * Pruh nad stránkou Audioteky: kam se kniha po zaplacení doveze (user 2026-11-18 19:53: „návrh pro jaký profil
+ * Pruh nad stránkou Audioteky: komu se kniha po zaplacení doveze (user 2026-11-18 19:53: „návrh pro jaký profil
  * … už u platby"). [text] = doplňující hláška (např. „Zaplaceno — otevírám Poličku").
  */
 @Composable
@@ -45,9 +43,9 @@ internal fun ImportTargetBar(
     onClose: () -> Unit,
 ) {
     val main = when {
-        target == null -> "Po stažení se zeptám, do které knihovny knihu dovézt."
-        auto -> "Po zaplacení dovezu do knihovny ${target.libraryName}" + (target.reason?.let { " (podle kategorie $it)" } ?: "") + "."
-        else -> "Po stažení navrhnu knihovnu ${target.libraryName}" + (target.reason?.let { " (podle kategorie $it)" } ?: "") + "."
+        target == null -> "Po stažení se zeptám, komu kniha patří."
+        auto -> "Po zaplacení dovezu, kniha bude patřit: ${target.label}" + (target.reason?.let { ", podle kategorie $it" } ?: "") + "."
+        else -> "Po stažení navrhnu, komu kniha patří: ${target.label}" + (target.reason?.let { ", podle kategorie $it" } ?: "") + "."
     }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -82,29 +80,18 @@ internal fun PayInChromeBar(onPay: () -> Unit) {
     }
 }
 
-/** Výběr knihovny předem (z pruhu nad stránkou). */
-@OptIn(ExperimentalLayoutApi::class)
+/** Volba komu předem (z pruhu nad stránkou). */
 @Composable
-internal fun LibraryPickDialog(
-    libraries: List<AbsLibrary>,
-    selectedId: String?,
-    onPick: (AbsLibrary) -> Unit,
+internal fun OwnerPickDialog(
+    owners: List<OwnAudiobookLibrary.Choice>,
+    selected: OwnAudiobookLibrary.Recipient?,
+    onPick: (OwnAudiobookLibrary.Choice) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Kam knihu dovézt") },
-        text = {
-            if (libraries.isEmpty()) {
-                Text("Knihovny se nenačetly. Zkontroluj přihlášení k audioknihám v Nastavení.", color = MaterialTheme.colorScheme.error)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    libraries.forEach { lib ->
-                        FilterChip(selected = selectedId == lib.id, onClick = { onPick(lib) }, label = { Text(lib.name) })
-                    }
-                }
-            }
-        },
+        title = { Text("Komu knihu dovézt") },
+        text = { BookOwnerChips(owners, selected, onPick, emptyText = OWNERS_MISSING) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
     )
 }
@@ -124,21 +111,21 @@ internal fun ImportStatusCard(
             "Zrušit" to onCancel,
         )
         is AudiotekaImporter.State.Importing -> {
-            val mine = upload.uploadId == importState.uploadId
+            val mine = importState.uploadId != 0L && upload.uploadId == importState.uploadId
             // User 2026-11-19 16:25 („visí to nekonečně?“): po odeslání všech dat server ještě až ~45 s ukládá knihu
             // do knihovny a dohledává údaje → jiný text a neurčitý průběh, ať pruh na 100 % nevypadá zaseklý.
             if (mine && upload.progress >= 0.999f) Triple(
-                "Soubory odeslané, server ukládá knihu do knihovny ${importState.target.libraryName} (do minuty)…",
+                "Soubory odeslané, server ukládá knihu do knihovny (komu: ${importState.target.label}), do minuty…",
                 -1f,
                 null,
             ) else Triple(
-                "Nahrávám do knihovny ${importState.target.libraryName}…",
+                "Nahrávám do knihovny (komu: ${importState.target.label})…",
                 upload.progress.takeIf { mine && it > 0f } ?: -1f,
                 null,
             )
         }
         is AudiotekaImporter.State.Done -> Triple(
-            "Hotovo, kniha je v knihovně ${importState.libraryName}. Najdeš ji ve Slovu mezi audioknihami.",
+            "Hotovo, kniha je v knihovně (komu: ${importState.ownerLabel}). Najdeš ji ve Slovu mezi audioknihami.",
             null,
             "OK" to onDismiss,
         )
@@ -163,40 +150,35 @@ internal fun ImportStatusCard(
     }
 }
 
-/** Volba knihovny po stažení (když ji Slovo nenavrhlo, nebo je dovoz bez ptaní vypnutý). */
-@OptIn(ExperimentalLayoutApi::class)
+/** Volba komu po stažení (když ji Slovo nenavrhlo, nebo je dovoz bez ptaní vypnutý). */
 @Composable
 internal fun ImportDialog(
     ready: AudiotekaImporter.State.Ready,
-    libraries: List<AbsLibrary>,
+    owners: List<OwnAudiobookLibrary.Choice>,
+    /** Přihlášený profil (dítě → Děti), předvybraný, když chybí návrh. */
+    fallback: OwnAudiobookLibrary.Recipient?,
     onImport: (target: AudiotekaImporter.ImportTarget, title: String, author: String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    // Předvybraná jen navržená knihovna (podle kategorie); jinak nic — první knihovna bývá dětská.
-    var selected by remember(libraries, ready) {
-        mutableStateOf(ready.suggestion?.libraryId?.takeIf { id -> libraries.any { it.id == id } } ?: libraries.singleOrNull()?.id)
+    // Předvybraný návrh (dětská kategorie → Děti), jinak přihlášený profil.
+    var selected by remember(owners, ready) {
+        mutableStateOf(
+            listOfNotNull(ready.suggestion?.recipient, fallback).firstOrNull { r -> owners.any { it.recipient == r } }
+                ?: owners.singleOrNull()?.recipient,
+        )
     }
     var title by remember(ready) { mutableStateOf(ready.titleHint.orEmpty()) }
     var author by remember(ready) { mutableStateOf(ready.authorHint.orEmpty()) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Dovézt do knihovny") },
+        title = { Text("Dovézt do Slova") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Staženo: ${ready.name} (${ready.file.length() / 1_000_000} MB)", style = MaterialTheme.typography.bodySmall)
                 ready.note?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                if (libraries.isEmpty()) {
-                    Text("Knihovny se nenačetly. Zkontroluj přihlášení k audioknihám v Nastavení.", color = MaterialTheme.colorScheme.error)
-                } else {
-                    Text("Do které knihovny?", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        libraries.forEach { lib ->
-                            FilterChip(selected = selected == lib.id, onClick = { selected = lib.id }, label = { Text(lib.name) })
-                        }
-                    }
-                    ready.suggestion?.reason?.takeIf { selected == ready.suggestion?.libraryId }?.let {
-                        Text("Navrženo podle kategorie Audioteky: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                BookOwnerChips(owners, selected, { selected = it.recipient }, emptyText = OWNERS_MISSING)
+                ready.suggestion?.reason?.takeIf { selected == ready.suggestion?.recipient }?.let {
+                    Text("Navrženo podle kategorie Audioteky: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Název (prázdné = dohledá server)") }, singleLine = true)
                 OutlinedTextField(author, { author = it }, label = { Text("Autor") }, singleLine = true)
@@ -204,11 +186,13 @@ internal fun ImportDialog(
         },
         confirmButton = {
             TextButton(enabled = selected != null, onClick = {
-                val lib = libraries.firstOrNull { it.id == selected } ?: return@TextButton
-                val reason = ready.suggestion?.reason?.takeIf { lib.id == ready.suggestion?.libraryId }
-                onImport(AudiotekaImporter.ImportTarget(lib.id, lib.name, reason), title, author)
+                val c = owners.firstOrNull { it.recipient == selected } ?: return@TextButton
+                val reason = ready.suggestion?.reason?.takeIf { c.recipient == ready.suggestion?.recipient }
+                onImport(AudiotekaImporter.ImportTarget(c.recipient, c.label, reason), title, author)
             }) { Text("Dovézt") }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text("Zahodit") } },
     )
 }
+
+private const val OWNERS_MISSING = "Profily nebo knihovny se nenačetly. Zkontroluj přihlášení k audioknihám v Nastavení."

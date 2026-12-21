@@ -60,16 +60,16 @@ class AudiotekaDownloadService : Service() {
                     )
                     is AudiotekaImporter.State.Importing -> notifyNow(
                         build(
-                            "Nahrávám do knihovny ${s.target.libraryName} (2/2)",
-                            line(s.ready.titleHint ?: s.ready.name.substringBeforeLast('.'), up.progress.takeIf { up.uploadId == s.uploadId && it > 0f }, s.startedAt),
-                            up.progress.takeIf { up.uploadId == s.uploadId && it > 0f }, ongoing = true,
+                            "Nahrávám do knihovny, komu: ${s.target.label} (2/2)",
+                            line(s.ready.titleHint ?: s.ready.name.substringBeforeLast('.'), up.progress.takeIf { s.uploadId != 0L && up.uploadId == s.uploadId && it > 0f }, s.startedAt),
+                            up.progress.takeIf { s.uploadId != 0L && up.uploadId == s.uploadId && it > 0f }, ongoing = true,
                         ),
                     )
                     is AudiotekaImporter.State.Done -> finish(
-                        build("Hotovo: kniha je v knihovně ${s.libraryName}", s.name, null, ongoing = false, done = true),
+                        build("Hotovo: kniha je ve Slovu (komu: ${s.ownerLabel})", s.name, null, ongoing = false, done = true),
                     )
                     is AudiotekaImporter.State.Ready -> finish(
-                        build("Staženo: ${s.name}", s.note ?: "Otevři Slovo a vyber knihovnu pro dovoz", null, ongoing = false),
+                        build("Staženo: ${s.name}", s.note ?: "Otevři Slovo a vyber, komu kniha patří", null, ongoing = false),
                     )
                     is AudiotekaImporter.State.Failed -> finish(
                         build("Dovoz z Audioteky selhal", s.message, null, ongoing = false),

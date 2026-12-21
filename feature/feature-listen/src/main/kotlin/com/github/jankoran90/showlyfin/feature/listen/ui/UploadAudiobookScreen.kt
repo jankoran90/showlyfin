@@ -239,7 +239,11 @@ fun UploadAudiobookScreen(
             }
 
             item {
-                OwnLibraryLine(state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name)
+                BookOwnerChips(
+                    choices = state.owners,
+                    selected = state.owner,
+                    onSelect = { viewModel.selectOwner(it.recipient) },
+                )
             }
 
             item {
@@ -395,16 +399,6 @@ private fun SelectionSummary(fileName: String?, count: Int, onClear: () -> Unit)
             TextButton(onClick = onClear) { Text("Změnit") }
         }
     }
-}
-
-/** Kam se kniha uloží — bez volby (user 21. 12. „Patří do knihovny tomu, kdo je přihlášen“). */
-@Composable
-private fun OwnLibraryLine(name: String?) {
-    Text(
-        if (name != null) "Uloží se do tvé knihovny ($name)." else "Knihovna tvého profilu se zatím nenačetla.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 /** Volitelný cover: SAF image picker. User cover přepíše auto-dohledaný (Audiolibrix/Audible). */

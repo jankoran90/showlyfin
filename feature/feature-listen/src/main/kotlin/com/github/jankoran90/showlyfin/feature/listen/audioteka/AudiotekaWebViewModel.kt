@@ -3,10 +3,9 @@ package com.github.jankoran90.showlyfin.feature.listen.audioteka
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.jankoran90.showlyfin.data.abs.AbsRepository
-import com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary
 import com.github.jankoran90.showlyfin.data.uploader.audioteka.AudiotekaRepository
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookUploadManager
+import com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -24,13 +23,14 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
- * Stránka Audioteky uvnitř Slova: dovoz stažené knihy ([AudiotekaImporter]), knihovny k výběru, cílová knihovna
- * zvolená už u nákupu (user 2026-11-18 19:53: „návrh pro jaký profil … už u platby") a záznam průběhu nákupu.
+ * Stránka Audioteky uvnitř Slova: dovoz stažené knihy ([AudiotekaImporter]), volba komu kniha patří (dospělé
+ * profily + Děti společně; user 21. 12. 06:33), zvolená už u nákupu (user 2026-11-18 19:53: „návrh pro jaký
+ * profil … už u platby") a záznam průběhu nákupu.
  */
 @HiltViewModel
 class AudiotekaWebViewModel @Inject constructor(
     val importer: AudiotekaImporter,
-    private val absRepo: AbsRepository,
+    private val ownLibrary: OwnAudiobookLibrary,
     private val atRepo: AudiotekaRepository,
     @ApplicationContext private val context: Context,
     uploadManager: AudiobookUploadManager,
@@ -39,10 +39,11 @@ class AudiotekaWebViewModel @Inject constructor(
     val upload: StateFlow<AudiobookUploadManager.UploadState> = uploadManager.state
     val purchase = AudiotekaPurchaseFlow()
 
-    private val _libraries = MutableStateFlow<List<AbsLibrary>>(emptyList())
-    val libraries: StateFlow<List<AbsLibrary>> = _libraries.asStateFlow()
+    /** Komu může kniha patřit (prázdné = načítá se / nenačetlo). */
+    private val _owners = MutableStateFlow<List<OwnAudiobookLibrary.Choice>>(emptyList())
+    val owners: StateFlow<List<OwnAudiobookLibrary.Choice>> = _owners.asStateFlow()
 
-    /** Kam se po zaplacení kniha doveze (null = zeptá se po stažení). */
+    /** Komu se po zaplacení kniha doveze (null = zeptá se po stažení). */
     private val _target = MutableStateFlow<AudiotekaImporter.ImportTarget?>(null)
     val target: StateFlow<AudiotekaImporter.ImportTarget?> = _target.asStateFlow()
     private var userPicked = false
@@ -60,11 +61,13 @@ class AudiotekaWebViewModel @Inject constructor(
     var alreadyOwned: Boolean = false
         private set
 
-    private val libsLoad = viewModelScope.launch {
-        runCatching { absRepo.getAudiobookLibraries() }
-            .onSuccess { _libraries.value = it }
-            .onFailure { Timber.w(it, "[AUDIOTEKA] knihovny pro dovoz se nenačetly") }
+    private val ownersLoad = viewModelScope.launch {
+        _owners.value = ownLibrary.choices()
+        if (_owners.value.isEmpty()) Timber.w("[AUDIOTEKA] volby komu dovézt se nenačetly")
     }
+
+    /** Výchozí volba v dialogu dovozu, když chybí návrh: přihlášený profil (dítě → Děti). */
+    fun defaultOwner(): OwnAudiobookLibrary.Recipient? = ownLibrary.defaultRecipient()
 
     /** Jednou při otevření: kniha z karty → návrh knihovny ještě před platbou. */
     fun start(cardBookId: String?, cardTitle: String?) {
@@ -94,9 +97,9 @@ class AudiotekaWebViewModel @Inject constructor(
         suggest(stem = slug, id = null)
     }
 
-    fun pick(lib: AbsLibrary) {
+    fun pick(choice: OwnAudiobookLibrary.Choice) {
         userPicked = true
-        _target.value = AudiotekaImporter.ImportTarget(lib.id, lib.name, null)
+        _target.value = AudiotekaImporter.ImportTarget(choice.recipient, choice.label, null)
     }
 
     private fun suggest(stem: String?, id: String?) {
@@ -105,11 +108,9 @@ class AudiotekaWebViewModel @Inject constructor(
             val h = atRepo.libraryHint(stem, id) ?: return@launch
             alreadyOwned = h.inLibrary != null
             if (stem != null && !cardActive) bookTitle = h.title // kniha z WebView (jiná než z karty)
-            libsLoad.join()
-            if (userPicked) return@launch // ruční volba knihovny platí, identita knihy se aktualizuje dál
-            pickLibrary(_libraries.value.map { it.id to it.name }, h.kids)?.let { (lid, n) ->
-                _target.value = AudiotekaImporter.ImportTarget(lid, n, h.category)
-            }
+            ownersLoad.join()
+            if (userPicked) return@launch // ruční volba komu platí, identita knihy se aktualizuje dál
+            suggestTarget(ownLibrary, _owners.value, h.kids, h.category)?.let { _target.value = it }
         }
     }
 
@@ -134,7 +135,7 @@ class AudiotekaWebViewModel @Inject constructor(
         if (!AudiotekaPrefs.recordPurchasePages(context)) return
         val text = buildString {
             appendLine("[audioteka-nakup] $reason")
-            appendLine("kniha: ${bookTitle.orEmpty()} slug=${purchase.productSlug.orEmpty()} cil=${_target.value?.libraryName.orEmpty()}")
+            appendLine("kniha: ${bookTitle.orEmpty()} slug=${purchase.productSlug.orEmpty()} cil=${_target.value?.label.orEmpty()}")
             AudiotekaPrefs.purchasePages(context).forEach { appendLine(it) }
         }
         logScope.launch { atRepo.postLog(text) }

@@ -69,14 +69,22 @@ class AudiobookUploadManager @Inject constructor(
      * Průběh 0..1 do [state]; výsledek/chyba do [state].
      */
     /**
-     * Nahrání do knihovny přihlášeného profilu (user 21. 12. „Patří do knihovny tomu, kdo je přihlášen“): knihovna
-     * a majitel se určí až teď a spolu, v rozsahu manageru (odchod z obrazovky nahrání nezruší).
+     * Nahrání do knihovny zvoleného majitele ([recipient], null = přihlášený profil; user 21. 12. „Koupě je jako
+     * upload … komu: Nel, Honza a pak dětské účty“): knihovna a majitel se určí až teď a spolu, v rozsahu manageru
+     * (odchod z obrazovky nahrání nezruší).
      */
-    fun uploadToOwnLibrary(uris: List<Uri>, title: String?, author: String?, autoMatch: Boolean, coverUri: Uri?) {
+    fun uploadToOwnLibrary(
+        uris: List<Uri>,
+        title: String?,
+        author: String?,
+        autoMatch: Boolean,
+        coverUri: Uri?,
+        recipient: OwnAudiobookLibrary.Recipient? = null,
+    ) {
         scope.launch {
-            val own = ownLibrary.resolve()
+            val own = (recipient ?: ownLibrary.defaultRecipient())?.let { ownLibrary.resolve(it) }
             if (own == null) {
-                _state.value = UploadState(isUploading = false, error = "Knihovna tvého profilu se nenačetla, zkus to znovu.")
+                _state.value = UploadState(isUploading = false, error = "Knihovnu pro zvoleného majitele se nepodařilo určit, zkus to znovu.")
                 return@launch
             }
             upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner)
@@ -92,8 +100,7 @@ class AudiobookUploadManager @Inject constructor(
         coverUri: Uri? = null,
         /** false = proces drží na popředí volající (dovoz z Audioteky má vlastní notifikaci celého řetězce). */
         startService: Boolean = true,
-        /** Majitel určený spolu s knihovnou ([com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary]);
-         *  null = přihlášený profil (dovoz z Audioteky). */
+        /** Majitel určený spolu s knihovnou ([OwnAudiobookLibrary.resolve]); null = přihlášený profil. */
         owner: String? = null,
     ): Long {
         if (uris.isEmpty()) return 0
