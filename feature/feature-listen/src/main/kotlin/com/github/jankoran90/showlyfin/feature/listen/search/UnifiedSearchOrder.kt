@@ -86,13 +86,18 @@ internal fun sameAuthor(a: String?, b: String?): Boolean {
     return words(a).any { it in wb }
 }
 
-/** Knihy podle názvu, autora, interpreta i série; shoda na začátku názvu první. */
+/** Knihy podle názvu, autora, interpreta i série; shoda na začátku názvu první.
+ *  N63: běží v kompozici při každém písmenu → každé pole se normalizuje jednou, ne při každém porovnání řazení. */
 internal fun matchBooks(books: List<Audiobook>, norm: String): List<Audiobook> = books
-    .filter { b ->
-        listOfNotNull(b.title, b.author, b.narrator, b.seriesName).any { it.normalizeForSearch().contains(norm) }
+    .mapNotNull { b ->
+        val title = b.title.normalizeForSearch()
+        val hit = title.contains(norm) ||
+            listOfNotNull(b.author, b.narrator, b.seriesName).any { it.normalizeForSearch().contains(norm) }
+        if (hit) Triple(b, title.startsWith(norm), title.contains(norm)) else null
     }
     .sortedWith(
-        compareByDescending<Audiobook> { it.title.normalizeForSearch().startsWith(norm) }
-            .thenByDescending { it.title.normalizeForSearch().contains(norm) }
-            .thenByDescending { it.lastUpdate ?: 0L },
+        compareByDescending<Triple<Audiobook, Boolean, Boolean>> { it.second }
+            .thenByDescending { it.third }
+            .thenByDescending { it.first.lastUpdate ?: 0L },
     )
+    .map { it.first }

@@ -19,7 +19,9 @@ import com.github.jankoran90.showlyfin.feature.listen.player.enqueue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +87,9 @@ class PodcastSearchViewModel @Inject constructor(
     val videoResumeMarks = videoResumeStore.marks
 
     private var searchJob: Job? = null
+    private val sortDispatcher = Dispatchers.Default.limitedParallelism(1)
+    private var sortSeq = 0L
+    private var searchGen = 0L
     private var lastResults: List<SourceEpisode> = emptyList()
 
     private val baseUrl get() = prefs.getString("uploader_base_url", "") ?: ""
@@ -114,6 +119,7 @@ class PodcastSearchViewModel @Inject constructor(
     fun setQuery(text: String) {
         searchJob?.cancel()
         lastResults = emptyList()
+        searchGen++ // řazení staršího hledání, které ještě běží, už nic nepřepíše (ani při stejném textu)
         // Prohlídka P2/P3: pod novým dotazem nezůstávají výsledky starého (ťuk by pustil nesouvisející díl);
         // hledá se až od 2 znaků, jako ukazuje UI (1 znak = zbytečné stažení stovek dílů ze všech zdrojů).
         if (text.trim().length < MIN_QUERY) {
@@ -132,6 +138,7 @@ class PodcastSearchViewModel @Inject constructor(
         val q = _state.value.query
         if (q.trim().length < MIN_QUERY) return
         searchJob?.cancel()
+        searchGen++
         searchJob = viewModelScope.launch { runSearch(q) }
     }
 
@@ -146,7 +153,7 @@ class PodcastSearchViewModel @Inject constructor(
                     onPartial = { partial ->
                         if (_state.value.query == query) {
                             lastResults = partial.distinctEpisodes()
-                            _state.update { it.copy(results = sorted(lastResults, it.sort, query)) }
+                            publishSorted(lastResults, query)
                         }
                     },
                 )
@@ -159,8 +166,25 @@ class PodcastSearchViewModel @Inject constructor(
         }
         if (_state.value.query != query) return // mezitím jiný dotaz
         lastResults = results.distinctEpisodes()
-        _state.update {
-            it.copy(loading = false, searched = true, failed = sourceFailed && lastResults.isEmpty(), results = sorted(lastResults, it.sort, query))
+        val failed = sourceFailed && lastResults.isEmpty()
+        // Stav hledání se zapíše až se seřazenými výsledky (jinak by na okamžik svítilo „nic nenalezeno“).
+        publishSorted(lastResults, query) { it.copy(loading = false, searched = true, failed = failed) }
+    }
+
+    /**
+     * N63 (tester 2.0.16, ANR při psaní v Hledat): řazení podle relevance normalizuje názvy a popisy stovek dílů
+     * a běželo na hlavním vlákně po každém dílčím výsledku → teď na jednom vlákně mimo hlavní (jedno vlákno =
+     * [scoreCache] bez souběhu, řazení v pořadí, v jakém přišla). Zapíše se jen nejnovější řazení k aktuálnímu
+     * dotazu; starší, předběhnuté, zapíše aspoň svůj stav ([status]), ať hledání nezůstane „načítá se“.
+     */
+    private fun publishSorted(list: List<SourceEpisode>, query: String, status: (UiState) -> UiState = { it }) {
+        val seq = ++sortSeq
+        val gen = searchGen
+        val mode = _state.value.sort
+        viewModelScope.launch {
+            val ordered = withContext(sortDispatcher) { sorted(list, mode, query) }
+            if (gen != searchGen || _state.value.query != query) return@launch
+            _state.update { if (seq == sortSeq) status(it).copy(results = ordered) else status(it) }
         }
     }
 
@@ -172,11 +196,12 @@ class PodcastSearchViewModel @Inject constructor(
     }
 
     fun setSort(mode: SortMode) {
-        _state.update { it.copy(sort = mode, results = sorted(lastResults, mode, it.query)) }
+        _state.update { it.copy(sort = mode) }
+        publishSorted(lastResults, _state.value.query)
     }
 
     private fun sorted(list: List<SourceEpisode>, mode: SortMode, query: String): List<SourceEpisode> = when (mode) {
-        SortMode.DATE -> list.sortedByDescending { parseEpisodeDateMs(it.date) ?: Long.MIN_VALUE }
+        SortMode.DATE -> list.map { it to (parseEpisodeDateMs(it.date) ?: Long.MIN_VALUE) }.sortedByDescending { it.second }.map { it.first }
         SortMode.NAME -> list.map { it to it.title.normalizeForSearch() }.sortedBy { it.second }.map { it.first }
         SortMode.VIEWS -> list.sortedByDescending { it.viewCount ?: -1L }
         // Tester 2.0.4 (ANR při psaní v Hledat): řazení běží na hlavním vlákně po každém dílčím výsledku z ~30

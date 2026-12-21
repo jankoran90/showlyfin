@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -139,6 +140,10 @@ fun UnifiedSearchScreen(
     fun popBrowse() { browsePath = browseStack.dropLast(1).joinToString("\n") }
     val inCategory = showBrowse && browseCat != null
     val inActors = inCategory && browseCat == SpokenBrowseViewModel.ACTORS_ID
+    val personCid = browseCat?.takeIf {
+        inCategory && !isKidsProfile &&
+            (it.startsWith(SpokenBrowseViewModel.ACTOR_PREFIX) || it.startsWith(SpokenBrowseViewModel.AUTHOR_PREFIX))
+    }
     val actorsState by browseVm.actors.collectAsStateWithLifecycle()
     LaunchedEffect(showBrowse, isKidsProfile) { if (showBrowse) browseVm.loadHome() }
     LaunchedEffect(browseCat, showBrowse, isKidsProfile) {
@@ -245,10 +250,19 @@ fun UnifiedSearchScreen(
             },
             trailingIcon = {
                 val text = when { inActors -> actorsState.query; inCategory -> browseCatState.query; else -> query }
-                if (text.isNotEmpty()) IconButton(onClick = {
-                    when { inActors -> browseVm.setActorQuery(""); inCategory -> browseVm.setQuery(""); else -> setQuery("") }
-                }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Vymazat")
+                Row {
+                    if (text.isNotEmpty()) IconButton(onClick = {
+                        when { inActors -> browseVm.setActorQuery(""); inCategory -> browseVm.setQuery(""); else -> setQuery("") }
+                    }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Vymazat")
+                    }
+                    // N64 (tester 2.0.16): čtenář / herec otevřený z výsledků Hledat jde uložit do Knihovny přímo tady,
+                    // stejně jako na jeho stránce v Procházet (dítě ne).
+                    if (personCid != null) SavePersonButton(
+                        cid = personCid,
+                        name = browseCatState.title.ifBlank { personCid.substringAfter(':') },
+                        photo = null,
+                    )
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
