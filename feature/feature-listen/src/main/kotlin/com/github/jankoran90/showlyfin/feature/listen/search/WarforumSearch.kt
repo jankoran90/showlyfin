@@ -1,6 +1,5 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,18 +64,17 @@ internal fun WarforumRow(rec: WfRecording, onOpen: () -> Unit, onAddToLibrary: (
     )
 }
 
-/** Dialogy police „Z fóra“: příprava nahrávky (procenta / chyba), výběr knihovny, hlášky. */
+/** Dialogy police „Z fóra“: příprava nahrávky (procenta / chyba), přidání do knihovny přihlášeného profilu, hlášky. */
 @Composable
 internal fun WarforumDialogs(vm: WarforumSearchViewModel, libraryFor: WfRecording?, onLibraryDone: () -> Unit) {
     val ctx = LocalContext.current
     val prep by vm.prep.collectAsStateWithLifecycle()
-    val libraries by vm.libraries.collectAsStateWithLifecycle()
-    val librariesLoaded by vm.librariesLoaded.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.consumeMessage() }
     }
-    LaunchedEffect(libraryFor) { if (libraryFor != null) vm.loadLibraries() }
+    // User 21. 12. 06:25: bez výběru knihovny — kniha jde rovnou do knihovny přihlášeného profilu.
+    LaunchedEffect(libraryFor) { libraryFor?.let { vm.addToOwnLibrary(it); onLibraryDone() } }
 
     prep?.let { p ->
         AlertDialog(
@@ -101,32 +99,6 @@ internal fun WarforumDialogs(vm: WarforumSearchViewModel, libraryFor: WfRecordin
                 }
             },
             confirmButton = { TextButton(onClick = vm::cancelPrep) { Text(if (p.error != null) "Zavřít" else "Zrušit") } },
-        )
-    }
-
-    libraryFor?.let { rec ->
-        AlertDialog(
-            onDismissRequest = onLibraryDone,
-            title = { Text("Přidat do knihovny") },
-            text = {
-                Column {
-                    Text("„${rec.title}“ se stáhne z fóra a uloží do vybrané knihovny.", style = MaterialTheme.typography.bodyMedium)
-                    if (libraries.isEmpty()) Text(
-                        if (librariesLoaded) "Žádná knihovna k dispozici (profil bez účtu knihovny nebo chyba spojení)." else "Načítám knihovny…",
-                        modifier = Modifier.padding(top = Spacing.m),
-                    )
-                    libraries.forEach { lib ->
-                        Text(
-                            lib.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable { vm.addToLibrary(rec, lib); onLibraryDone() }
-                                .padding(vertical = Spacing.m),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = onLibraryDone) { Text("Zrušit") } },
         )
     }
 }

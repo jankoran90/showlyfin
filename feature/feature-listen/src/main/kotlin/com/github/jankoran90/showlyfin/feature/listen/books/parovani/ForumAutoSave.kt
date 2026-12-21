@@ -33,6 +33,7 @@ class ForumAutoSave @Inject constructor(
     private val forum: WarforumRepository,
     private val abs: AbsRepository,
     private val profiles: ProfileRepository,
+    private val ownLibrary: com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary,
     private val sources: PodcastSourcesRepository,
     private val resume: DirectResumeStore,
     private val downloads: com.github.jankoran90.showlyfin.data.abs.download.AudiobookDownloadManager,
@@ -198,15 +199,14 @@ class ForumAutoSave @Inject constructor(
     }
 
     private suspend fun save(rid: String, profileUuid: String?) {
-        // Tester ZD3 (P1): první knihovna byla „děti“ → horor u dětí. Dětské knihovny (whitelist dětských profilů) nikdy.
-        val kidsLibs = runCatching {
-            profiles.getAll().filterNot { it.isAdmin }
-                .flatMap { com.github.jankoran90.showlyfin.core.domain.ProfileConfig.fromJson(it.configJson).absLibraryWhitelist.orEmpty() }
-                .toSet()
-        }.getOrNull() ?: run { Timber.w("[ZD3] %s: neznám dětské knihovny, neukládám", rid); return }
-        val libraries = runCatching { abs.getAudiobookLibraries() }.getOrDefault(emptyList()).filter { it.id !in kidsLibs }
-        val lib = libraries.firstOrNull { it.id == ForumAutoSavePrefs.libraryId(context) } ?: libraries.firstOrNull()
-        if (lib == null) { Timber.w("[ZD3] %s: žádná knihovna", rid); return }
+        // Tester ZD3 (P1): dětské knihovny nikdy. User 21. 12.: knihovna i majitel = přihlášený profil, bez volby
+        // (dřív zařízení pamatovalo poslední ručně zvolenou knihovnu). Mezitím jiný profil → neukládat pod cizího.
+        if (profileUuid.isNullOrBlank() || profiles.activeProfile.value?.profileUuid != profileUuid) {
+            Timber.w("[ZD3] %s: profil se změnil nebo chybí, neukládám", rid); return
+        }
+        val target = ownLibrary.resolve()?.takeIf { it.owner == profileUuid }
+            ?: run { Timber.w("[ZD3] %s: knihovna profilu neznámá, neukládám", rid); return }
+        val lib = target.library
         val feed = runCatching { sources.loadRss(rid, limit = 500) }.getOrNull()
         val name = feed?.title?.substringBefore(" — připravuji")?.takeIf { it.isNotBlank() } ?: "Nahrávka z fóra"
         // Prohlídka 19. 12. (P2): proces mohl zemřít během čekání na minulé uložení → nejdřív se zeptat serveru,
@@ -325,10 +325,7 @@ object ForumAutoSavePrefs {
     val OPTIONS = listOf(5, 10, 30, 0)
     fun minutes(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("minutes", 0)
     fun setMinutes(ctx: Context, v: Int) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("minutes", v).apply()
-    /** Naposledy ručně zvolená knihovna (dialog Uložit do knihovny) — automat ukládá tam. */
-    fun libraryId(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("library", null)
     /** Po uložení do knihovny rovnou stáhnout do telefonu (user 14:14, výchozí vypnuto). */
     fun downloadAfter(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("download", false)
     fun setDownloadAfter(ctx: Context, v: Boolean) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("download", v).apply()
-    fun setLibraryId(ctx: Context, id: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("library", id).apply()
 }

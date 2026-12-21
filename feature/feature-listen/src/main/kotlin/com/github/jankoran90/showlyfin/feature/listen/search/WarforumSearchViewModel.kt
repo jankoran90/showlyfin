@@ -2,9 +2,6 @@ package com.github.jankoran90.showlyfin.feature.listen.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.jankoran90.showlyfin.core.data.ProfileRepository
-import com.github.jankoran90.showlyfin.data.abs.AbsRepository
-import com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WarforumRepository
 import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,10 +21,8 @@ import javax.inject.Inject
 @HiltViewModel
 class WarforumSearchViewModel @Inject constructor(
     private val repo: WarforumRepository,
-    private val absRepo: AbsRepository,
-    private val profileRepository: ProfileRepository,
+    private val ownLibrary: com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary,
     private val autoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     data class State(val loading: Boolean = false, val failed: Boolean = false, val results: List<WfRecording> = emptyList())
@@ -39,11 +34,6 @@ class WarforumSearchViewModel @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
     private val _prep = MutableStateFlow<Prep?>(null)
     val prep: StateFlow<Prep?> = _prep.asStateFlow()
-    private val _libraries = MutableStateFlow<List<AbsLibrary>>(emptyList())
-    val libraries: StateFlow<List<AbsLibrary>> = _libraries.asStateFlow()
-    /** Tester 2.0.7: načítání doběhlo (i bez výsledku) → dialog místo věčného „Načítám…“ řekne, že knihovny nejsou. */
-    private val _librariesLoaded = MutableStateFlow(false)
-    val librariesLoaded: StateFlow<Boolean> = _librariesLoaded.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -97,25 +87,20 @@ class WarforumSearchViewModel @Inject constructor(
         _prep.value = null
     }
 
-    fun loadLibraries() {
-        if (_libraries.value.isNotEmpty()) return
-        _librariesLoaded.value = false
+    /**
+     * Přidá nahrávku do knihovny přihlášeného profilu, bez výběru knihovny (user 21. 12. 06:25 „Nedávej vůbec
+     * na výběr! Patří do knihovny tomu, kdo je přihlášen“). Majitel = přihlášený profil; neznámý → neukládat.
+     */
+    fun addToOwnLibrary(rec: WfRecording) {
         viewModelScope.launch {
-            _libraries.value = runCatching { absRepo.getAudiobookLibraries() }.getOrDefault(emptyList())
-            _librariesLoaded.value = true
-            if (_libraries.value.isEmpty()) _message.value = "Knihovny se nepodařilo načíst."
-        }
-    }
-
-    fun addToLibrary(rec: WfRecording, library: AbsLibrary) {
-        viewModelScope.launch {
-            val ok = repo.addToLibrary(rec.id, library.id, profileRepository.activeProfile.value?.profileUuid)
+            val target = ownLibrary.resolve()
+                ?: run { _message.value = "Do knihovny teď přidat nejde (není spojení nebo profil bez knihovny)."; return@launch }
+            val ok = repo.addToLibrary(rec.id, target.library.id, target.owner)
             if (!ok) { _message.value = "Přidání do knihovny se nepodařilo."; return@launch }
-            // ZD3: ručně uložená se automaticky neukládá podruhé; automat pak ukládá do stejné knihovny.
+            // ZD3: ručně uložená se automaticky neukládá podruhé.
             // Server ukládá na pozadí → výsledek (konec i chybu) hlídá a ohlásí ForumAutoSave i po odchodu z Hledat.
-            autoSave.watchManualSave(rec.id, rec.title, library.name)
-            com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSavePrefs.setLibraryId(appContext, library.id)
-            _message.value = "„${rec.title}“ se stahuje do knihovny ${library.name}, objeví se za pár minut."
+            autoSave.watchManualSave(rec.id, rec.title, target.library.name)
+            _message.value = "„${rec.title}“ se stahuje do tvé knihovny, objeví se za pár minut."
         }
     }
 

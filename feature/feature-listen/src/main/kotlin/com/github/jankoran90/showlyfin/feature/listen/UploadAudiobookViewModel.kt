@@ -28,6 +28,7 @@ import javax.inject.Inject
 class UploadAudiobookViewModel @Inject constructor(
     private val absRepo: AbsRepository,
     private val uploadManager: AudiobookUploadManager,
+    private val ownLibrary: OwnAudiobookLibrary,
 ) : ViewModel() {
 
     data class UiState(
@@ -54,13 +55,10 @@ class UploadAudiobookViewModel @Inject constructor(
                 _state.update { it.copy(notConfigured = true) }
                 return@launch
             }
-            runCatching { absRepo.getAudiobookLibraries() }
-                .onSuccess { libs ->
-                    _state.update {
-                        it.copy(libraries = libs, selectedLibraryId = libs.firstOrNull()?.id)
-                    }
-                }
-                .onFailure { Timber.w(it, "[DROPSHIP] načtení ABS knihoven selhalo") }
+            // User 21. 12. 06:25: bez výběru — kniha patří do knihovny přihlášeného profilu (a jemu).
+            val own = ownLibrary.resolve()
+            if (own == null) Timber.w("[DROPSHIP] knihovna přihlášeného profilu neznámá")
+            _state.update { it.copy(libraries = listOfNotNull(own?.library), selectedLibraryId = own?.library?.id) }
         }
         // Zrcadlení upload stavu z manageru (žije mimo viewModelScope).
         viewModelScope.launch {
@@ -119,7 +117,6 @@ class UploadAudiobookViewModel @Inject constructor(
         watchUploaded(id, pending = false)
     }
 
-    fun selectLibrary(id: String) = _state.update { it.copy(selectedLibraryId = id) }
 
     /** Obnoví zrcadlo po (re)otevření obrazovky, když upload mezitím doběhl na pozadí. */
     fun syncFromManager() {
@@ -136,7 +133,7 @@ class UploadAudiobookViewModel @Inject constructor(
      */
     fun upload(uris: List<Uri>, title: String?, author: String?, autoMatch: Boolean, coverUri: Uri? = null) {
         val libraryId = _state.value.selectedLibraryId ?: run {
-            _state.update { it.copy(error = "Vyber cílovou knihovnu.") }
+            _state.update { it.copy(error = "Knihovna tvého profilu se nenačetla, zkus to znovu.") }
             return
         }
         if (uris.isEmpty()) {

@@ -27,10 +27,7 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -242,11 +239,7 @@ fun UploadAudiobookScreen(
             }
 
             item {
-                LibraryDropdown(
-                    libraries = state.libraries,
-                    selectedId = state.selectedLibraryId,
-                    onSelect = viewModel::selectLibrary,
-                )
+                OwnLibraryLine(state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name)
             }
 
             item {
@@ -404,33 +397,14 @@ private fun SelectionSummary(fileName: String?, count: Int, onClear: () -> Unit)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Kam se kniha uloží — bez volby (user 21. 12. „Patří do knihovny tomu, kdo je přihlášen“). */
 @Composable
-private fun LibraryDropdown(
-    libraries: List<com.github.jankoran90.showlyfin.data.abs.model.AbsLibrary>,
-    selectedId: String?,
-    onSelect: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selected = libraries.firstOrNull { it.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected?.name ?: "Vyber knihovnu",
-            onValueChange = {},
-            readOnly = true,
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
-            label = { Text("Cílová knihovna") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (libraries.isEmpty()) {
-                DropdownMenuItem(text = { Text("Žádné audioknihovní knihovny") }, onClick = { expanded = false })
-            }
-            libraries.forEach { lib ->
-                DropdownMenuItem(text = { Text(lib.name) }, onClick = { onSelect(lib.id); expanded = false })
-            }
-        }
-    }
+private fun OwnLibraryLine(name: String?) {
+    Text(
+        if (name != null) "Uloží se do tvé knihovny ($name)." else "Knihovna tvého profilu se zatím nenačetla.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Volitelný cover: SAF image picker. User cover přepíše auto-dohledaný (Audiolibrix/Audible). */

@@ -90,6 +90,8 @@ class AudiobookUploadManager @Inject constructor(
                 // PROFIL (2026-08-16) — nová audiokniha je zpočátku vidět jen tomu, kdo ji nahrál
                 // (viz ProfileConfig.sharedAudiobookIds pro explicitní sdílení ostatním profilům).
                 val addedBy = profileRepository.activeProfile.value?.profileUuid
+                // User 21. 12.: kniha bez majitele je vidět všem dospělým a smazat ji smí kdokoli → bez profilu nenahrávat.
+                if (addedBy.isNullOrBlank()) error("Není přihlášený profil, kniha by neměla majitele")
                 val sid = uploaderRepo.startUploadSession(libraryId, title, author, autoMatch, addedBy)
                 sessionId = sid
                 val sizes = uris.map { sizeOfUri(it) }
