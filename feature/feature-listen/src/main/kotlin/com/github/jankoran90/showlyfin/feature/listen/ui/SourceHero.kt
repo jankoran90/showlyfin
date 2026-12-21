@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 
@@ -46,7 +47,7 @@ val LocalSourceHeroPrefs = staticCompositionLocalOf { SourceHeroPrefs() }
 /**
  * AMPHORA (SHW-124) F8 / DS2 „obal jako hrdina“ — jedna hlavička pro detail pořadu, knihy, série,
  * RSS, YouTube kanálu a pořadu ČT: velký obal uprostřed, pod ním název a podtitulek, za tím
- * rozmazaný obal přecházející do pozadí (malý obal roztažený s vyhlazením, na všech verzích Androidu stejně
+ * rozmazaný obal přecházející do pozadí (rozmazání spočítané jednou při načtení, na všech verzích Androidu stejně
  * pod závojem). [wide] = obal 16:9 (YouTube, ČT). [content] = čipy a akce pod textem.
  */
 @Composable
@@ -68,11 +69,12 @@ fun SourceHero(
             .clip(MaterialTheme.shapes.extraLarge),
     ) {
         if (prefs.backdrop && coverUrl != null) {
-            // Čapek pod 3 s (tester 2.0.21): Modifier.blur přes celé pozadí stál GPU 1–3,4 s na snímek (SwapBuffers)
-            // → místo rozmazání obal v [BACKDROP_PX] px roztažený s vyhlazením: vypadá rozmazaně, kreslení nic nestojí.
-            // Stejná velikost jako u odstínu obalu (CoverTint), takže ho Coil má většinou už v paměti.
+            // Čapek pod 3 s (tester 2.0.21/2.0.22): Modifier.blur stál GPU 1–3,4 s na každý snímek, holé zmenšení
+            // nechalo prosvítat obrys → rozmazání se spočítá jednou při načtení ([HeroBlur]) a kreslí se hotové.
             val ctx = LocalContext.current
-            val req = remember(coverUrl) { ImageRequest.Builder(ctx).data(coverUrl).size(BACKDROP_PX).build() }
+            val req = remember(coverUrl) {
+                ImageRequest.Builder(ctx).data(coverUrl).size(HeroBlur.SOURCE_PX).transformations(HeroBlur()).build()
+            }
             AsyncImage(
                 model = req,
                 contentDescription = null,
@@ -140,7 +142,6 @@ fun SourceHero(
 }
 
 private const val BACKDROP_ALPHA = 0.55f
-private const val BACKDROP_PX = 32
 private const val TINT_ALPHA = 0.35f
 private const val VEIL_TOP_ALPHA = 0.4f
 private const val VEIL_MID_ALPHA = 0.6f
