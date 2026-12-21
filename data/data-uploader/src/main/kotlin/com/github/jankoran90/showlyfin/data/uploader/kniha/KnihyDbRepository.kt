@@ -75,6 +75,28 @@ class KnihyDbRepository @Inject constructor(
         }
     }
 
+    /**
+     * Fáze DK (user 21. 12. „beru 1“): popis, žánry, rok, dětské a hodnocení knihy z katalogu Databáze knih v naší db.
+     * Podle ID (`dk-kniha:…`), jinak server najde knihu jistou shodou autor + název. null = selhalo nebo kniha v katalogu není.
+     */
+    suspend fun meta(title: String, author: String?, knihaId: String?): KnihaMeta? {
+        val q = "title=" + enc(title) + "&author=" + enc(author.orEmpty()) + "&id=" + enc(knihaId.orEmpty())
+        val o = call("/api/kniha/meta?$q", null) ?: return null
+        val id = o.str("kniha") ?: return null
+        val zanry = o.optJSONArray("zanry")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } }
+        return KnihaMeta(
+            knihaId = id,
+            popis = o.str("popis"),
+            zanry = zanry.orEmpty(),
+            rok = o.str("rok"),
+            detske = o.optBoolean("detske", false),
+            hodnoceni = if (o.isNull("hodnoceni")) null else o.optDouble("hodnoceni").takeIf { !it.isNaN() && it > 0 },
+            hodnoceniPocet = if (o.isNull("hodnoceni_pocet")) null else o.optInt("hodnoceni_pocet").takeIf { it > 0 },
+        )
+    }
+
+    private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+
     /** [kniha] = vybraný kandidát, null = nahrávka nepatří k žádné knize. */
     suspend fun confirm(id: String, kniha: String?): Boolean =
         call("/api/parovani/potvrdit", JSONObject().put("id", id).put("kniha", kniha ?: JSONObject.NULL)) != null
@@ -111,3 +133,14 @@ data class KPotvrzeni(
 )
 
 data class Kandidat(val kniha: String, val title: String, val year: String?, val cover: String?)
+
+/** Kniha v katalogu Databáze knih (naše db): hodnocení 0–5 (průměr čtenářů), počet hodnocení. */
+data class KnihaMeta(
+    val knihaId: String,
+    val popis: String?,
+    val zanry: List<String>,
+    val rok: String?,
+    val detske: Boolean,
+    val hodnoceni: Double?,
+    val hodnoceniPocet: Int?,
+)

@@ -46,6 +46,7 @@ class KnihaDetailViewModel @Inject constructor(
     private val savedWorks: SavedWorksStore,
     private val forumSaved: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
     private val downloads: AudiobookDownloadManager,
+    private val knihyDb: com.github.jankoran90.showlyfin.data.uploader.kniha.KnihyDbRepository,
 ) : ViewModel() {
 
     data class State(
@@ -65,6 +66,9 @@ class KnihaDetailViewModel @Inject constructor(
          * ať karta nabídne Sdílet, Upravit, Stáhnout a kapitoly stejně jako z Knih. Null = seed ID nese sám.
          */
         val libraryBookId: String? = null,
+        /** Fáze DK: hodnocení čtenářů Databáze knih (0–5) a jejich počet; null = kniha v katalogu není. */
+        val rating: Double? = null,
+        val ratingCount: Int? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -73,6 +77,11 @@ class KnihaDetailViewModel @Inject constructor(
     private var seed: KnihaSeed? = null
     private val found = LinkedHashMap<String, KnihaVerze>()
     private var loadJob: kotlinx.coroutines.Job? = null
+    /**
+     * Odkud je popis (menší = lepší): 0 vlastní knihovna, 1 anotace díla z katalogu, 2 Databáze knih (naše db),
+     * 3 fórum, 4 některá z verzí. Popis z horšího zdroje lepší nepřepíše, ať dorazí v jakémkoli pořadí.
+     */
+    private var descRank = Int.MAX_VALUE
     private var libraryDetailJob: kotlinx.coroutines.Job? = null
     /** [KnihaSeed.autoPlay] už spuštěný (Přehrát u dílu série) — po návratu z přehrávače se znovu nepouští. */
     var autoPlayed: Long = 0L
@@ -86,6 +95,7 @@ class KnihaDetailViewModel @Inject constructor(
         loaded = seed
         this.seed = seed
         found.clear()
+        descRank = Int.MAX_VALUE
         loadedDetailBook = null
         libraryDetailJob?.cancel()
         libraryDetailJob = null
@@ -119,8 +129,8 @@ class KnihaDetailViewModel @Inject constructor(
     private fun seedLocal(seed: KnihaSeed, library: List<Audiobook>) {
         refreshLibrary(library)
         savedWorks.works.value.filter { seed.matches(it.title, it.autor()) }.forEach { add(it.toVerze(seed)) }
-        seed.work?.let { w -> add(w.toVerze(seed)); describe(anotace(w.about) ?: anotace(w.summary), w.zanry()) }
-        seed.forum?.let { r -> add(r.toVerze(seed)); describe(r.description, listOfNotNull(r.genre)) }
+        seed.work?.let { w -> add(w.toVerze(seed)); describe(anotace(w.about) ?: anotace(w.summary), w.zanry(), rank = 1) }
+        seed.forum?.let { r -> add(r.toVerze(seed)); describe(r.description, listOfNotNull(r.genre), rank = 3) }
         publish()
     }
 
@@ -130,6 +140,7 @@ class KnihaDetailViewModel @Inject constructor(
             async { loadCatalog(seed) },
             async { loadForum(seed) },
             async { loadYoutubeBooks(seed) },
+            async { loadKatalogMeta(seed) },
         ).awaitAll()
         _state.update { it.copy(searching = false) }
     }
@@ -150,9 +161,9 @@ class KnihaDetailViewModel @Inject constructor(
         val d = safe("detail") { abs.getAudiobookDetail(itemId) } ?: downloads.downloadRecord(itemId)?.toAudiobookDetail() ?: return
         loadedDetailBook = d.book
         if (found.keys.none { it == "abs:$itemId" }) add(d.book.toVerze(seed))
+        describe(d.description, emptyList(), rank = 0)
         _state.update { st ->
             st.copy(
-                description = d.description?.takeIf { it.isNotBlank() } ?: st.description,
                 // Tester 2.0.19 (P3): rok díla ze seznamu (první vydání) má přednost před rokem nahrávky v ABS (1932 × 2012).
                 year = st.year ?: d.publishedYear,
                 genres = st.genres.ifEmpty { d.book.copy(genres = d.genres).zanry() },
@@ -194,9 +205,28 @@ class KnihaDetailViewModel @Inject constructor(
         publish()
     }
 
-    private fun describe(text: String?, genres: List<String>) {
+    private fun describe(text: String?, genres: List<String>, rank: Int) {
+        val t = text?.takeIf { it.isNotBlank() }
+        val better = t != null && rank < descRank
+        if (better) descRank = rank
+        _state.update { st -> st.copy(description = if (better) t else st.description, genres = st.genres.ifEmpty { genres }) }
+    }
+
+    /**
+     * Fáze DK (user 21. 12. „beru 1“): popis, žánry, rok díla a hodnocení z katalogu Databáze knih v naší db —
+     * bez čekání na cizí web. Rok díla má přednost před rokem nahrávky z knihovny, ne před rokem ze seznamu (seed).
+     */
+    private suspend fun loadKatalogMeta(seed: KnihaSeed) {
+        if (seed.title.isBlank()) return
+        val m = safe("katalog knih") { knihyDb.meta(seed.title, seed.author, seed.knihaId) } ?: return
+        val zanry = m.zanry.filterNot { it.startsWith("Literatura ") }.ifEmpty { m.zanry }
+        describe(m.popis, zanry, rank = 2)
         _state.update { st ->
-            st.copy(description = st.description ?: text?.takeIf { it.isNotBlank() }, genres = st.genres.ifEmpty { genres })
+            st.copy(
+                year = seed.year?.toString() ?: m.rok ?: st.year,
+                rating = m.hodnoceni?.takeIf { (m.hodnoceniPocet ?: 0) >= MIN_RATINGS },
+                ratingCount = m.hodnoceniPocet,
+            )
         }
     }
 
@@ -234,13 +264,8 @@ class KnihaDetailViewModel @Inject constructor(
         }
         val ranked = rankVerze(all, preferDruh())
         adoptLibraryBook(ranked)
-        _state.update { st ->
-            st.copy(
-                versions = ranked,
-                cover = st.cover ?: ranked.firstNotNullOfOrNull { it.cover },
-                description = st.description ?: ranked.firstNotNullOfOrNull { it.description?.takeIf(String::isNotBlank) },
-            )
-        }
+        describe(ranked.firstNotNullOfOrNull { it.description?.takeIf(String::isNotBlank) }, emptyList(), rank = 4)
+        _state.update { st -> st.copy(versions = ranked, cover = st.cover ?: ranked.firstNotNullOfOrNull { it.cover }) }
     }
 
     /**
@@ -253,6 +278,11 @@ class KnihaDetailViewModel @Inject constructor(
         val id = ranked.firstNotNullOfOrNull { it.book?.id } ?: return
         _state.update { it.copy(libraryBookId = id) }
         libraryDetailJob = viewModelScope.launch { loadBookDetail(id, s) }
+    }
+
+    private companion object {
+        /** Hodnocení z méně čtenářů nic neřekne (jedno nadšené hodnocení = 100 %). */
+        const val MIN_RATINGS = 5
     }
 
     private suspend fun <T> safe(what: String, block: suspend () -> T): T? = try {

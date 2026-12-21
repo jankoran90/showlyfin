@@ -52,6 +52,10 @@ object SearchPrefs {
     fun showRelated(ctx: Context) = p(ctx).getBoolean("show_related", true)
     fun setShowRelated(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_related", v).apply()
 
+    /** Fáze DK: hodnocení čtenářů Databáze knih (★ 92 %) v řádku pod autorem v detailu knihy. */
+    fun showRating(ctx: Context) = p(ctx).getBoolean("show_dk_rating", true)
+    fun setShowRating(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_dk_rating", v).apply()
+
     // ── FOLIANT F7 Hledat všude (user 2026-12-18 17:14) ──────────────────────────────────────────────
     /** Nejlepší shoda nahoře (autor / série / kniha / herec). */
     fun showTop(ctx: Context) = p(ctx).getBoolean("show_top", true)

@@ -303,6 +303,13 @@ fun SlovoSearchSettingsSection() {
             checked = related,
             onCheckedChange = { SearchPrefs.setShowRelated(ctx, it); related = it },
         )
+        var rating by remember { mutableStateOf(SearchPrefs.showRating(ctx)) }
+        SettingSwitchRow(
+            title = "Hodnocení z Databáze knih",
+            subtitle = "V detailu knihy hodnocení čtenářů (★ 92 %) vedle roku a žánru; z našeho katalogu, bez čekání na web",
+            checked = rating,
+            onCheckedChange = { SearchPrefs.setShowRating(ctx, it); rating = it },
+        )
         SettingChips(
             label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",
             options = SearchPrefs.shelfChoices,

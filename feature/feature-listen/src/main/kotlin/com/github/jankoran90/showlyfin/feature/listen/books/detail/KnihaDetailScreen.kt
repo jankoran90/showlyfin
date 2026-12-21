@@ -188,6 +188,7 @@ fun KnihaDetailScreen(
     val downloadStates by knihovnaVm.downloadStates.collectAsStateWithLifecycle()
     val playingChapter = playerState.currentChapterIndex?.takeIf { playerState.isActive && playerState.currentItemId == bookId }
     val ctx = LocalContext.current
+    val showRating = remember { com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs.showRating(ctx) }
     // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
     // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
     val otherVersions = if (versions.size > 1) versions else emptyList()
@@ -226,7 +227,9 @@ fun KnihaDetailScreen(
                             trailing = " ›".takeIf { onOpenPerson != null },
                         )
                         if (kb != null) MatyStitek()
-                        val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, badges(versions))
+                        // Fáze DK: hodnocení čtenářů Databáze knih v procentech jako na jejím webu (4,6 z 5 = 92 %)
+                        val rating = st.rating?.takeIf { showRating }?.let { "★ ${Math.round(it * 20)} %" }
+                        val meta = listOfNotNull(st.year, st.genres.take(2).joinToString(", ").ifBlank { null }, rating, badges(versions))
                         if (meta.isNotEmpty()) Text(
                             meta.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
