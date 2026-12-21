@@ -138,12 +138,14 @@ class PodcastSourcesRepository @Inject constructor(
      * Hledání zdroje podle názvu (YouTube + CZ podcasty). [type] = all|youtube|rss|books.
      * Karty 2026-12-21: `books` (YouTube audioknihy, za studena 3–13 s) přes [cardMemo] — karta autora, karta
      * knihy a Hledat sdílí běžící i nedávný výsledek; ostatní typy beze změny.
+     * [shared] = false (psaní v Hledat): dotaz se zruší s volajícím, ne aby se na serveru hromadil pro každou
+     * předponu (tester 2.0.19 P2: „Van“ se vrátilo až po „Vancura“).
      */
-    suspend fun search(query: String, type: String): List<SourceSearchResult> {
+    suspend fun search(query: String, type: String, shared: Boolean = true): List<SourceSearchResult> {
         val load: suspend () -> List<SourceSearchResult> = {
             remote.searchSources(baseUrl, cookie, query, type).map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
         }
-        return if (type == "books") searchMemo.get("$baseUrl|$type|${query.trim().lowercase()}", load = load) else load()
+        return if (type == "books" && shared) searchMemo.get("$baseUrl|$type|${query.trim().lowercase()}", load = load) else load()
     }
 
     private val searchMemo = RequestMemo<List<SourceSearchResult>>(cacheScope, CARD_MEMO_TTL_MS)

@@ -51,7 +51,7 @@ class AlbumSearchViewModel @Inject constructor(
 
     /** Chyba sítě = prázdno; zrušení (nový dotaz) se propouští, ať starý dotaz nepřepíše stav nového. */
     private suspend fun searchOrEmpty(query: String, type: String): List<SourceSearchResult> = try {
-        repo.search(query, type)
+        repo.search(query, type, shared = false)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
