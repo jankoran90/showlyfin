@@ -140,8 +140,9 @@ class KnihaDetailViewModel @Inject constructor(
             async { loadCatalog(seed) },
             async { loadForum(seed) },
             async { loadYoutubeBooks(seed) },
-            async { loadKatalogMeta(seed) },
-        ).awaitAll()
+        ).also {
+            launch { loadKatalogMeta(seed) }   // revize P2: pomalý katalog nesmí zdržet „hledá se“ ani autoplay dílu série
+        }.awaitAll()
         _state.update { it.copy(searching = false) }
     }
 
