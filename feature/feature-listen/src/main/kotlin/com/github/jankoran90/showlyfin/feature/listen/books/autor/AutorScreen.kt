@@ -82,17 +82,23 @@ fun AutorScreen(
     // a hledaný text se nepamatuje vůbec (patří jen k právě otevřené kartě).
     val bar = rememberFilterBarState("autor:${bezDiakritiky(name.trim())}", defaultSort = SORT_YEAR, rememberQuery = false)
     val showAll = bar.value(VSE) == TOGGLE_ON
-    val collator = Collator.getInstance(Locale("cs"))
-    val shown = st.books.filter { showAll || it.available }.let { list ->
-        if (bar.sort == SORT_TITLE) list.sortedWith(compareBy(collator) { it.title })
-        else list.sortedWith(compareBy<AutorKniha> { it.year ?: Int.MAX_VALUE }.thenBy(collator) { it.title })
-    }.let { list ->
-        // Bez diakritiky jako jinde v hledání: „vychod“ najde „Na východ od ráje“.
-        val q = bezDiakritiky(bar.query.trim())
-        if (q.isEmpty()) list else list.filter { bezDiakritiky(it.title).contains(q) }
+    // Čapek pod 3 s: filtr + řazení s collatorem jen při změně knih / lišty, ne při každém překreslení.
+    val collator = remember { Collator.getInstance(Locale("cs")) }
+    val books = st.books
+    val sort = bar.sort
+    val query = bar.query
+    val shown = remember(books, showAll, sort, query) {
+        books.filter { showAll || it.available }.let { list ->
+            if (sort == SORT_TITLE) list.sortedWith(compareBy(collator) { it.title })
+            else list.sortedWith(compareBy<AutorKniha> { it.year ?: Int.MAX_VALUE }.thenBy(collator) { it.title })
+        }.let { list ->
+            // Bez diakritiky jako jinde v hledání: „vychod“ najde „Na východ od ráje“.
+            val q = bezDiakritiky(query.trim())
+            if (q.isEmpty()) list else list.filter { bezDiakritiky(it.title).contains(q) }
+        }
     }
     val info = st.info
-    val availableCount = st.books.count { it.available }
+    val availableCount = remember(books) { books.count { it.available } }
     // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).
     var hledat by remember { mutableStateOf<AutorKniha?>(null) }
     hledat?.let { k -> AutorHledatSheet(k, onDismiss = { hledat = null }, onOpenBook = onOpenBook, onPlayForum = onPlayForum) }
@@ -164,7 +170,12 @@ fun AutorScreen(
                         TextButton(onClick = viewModel::retryForum) { Text("Zkusit znovu") }
                     }
                 }
-                if (st.loading || st.forumLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) }
+                // Měření 2.0.20 (P3): po zmizení proužku seznam poskočil nahoru → místo zůstává, proužek jen zprůhlední.
+                item {
+                    val m = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
+                    if (st.loading || st.forumLoading) LinearProgressIndicator(m)
+                    else LinearProgressIndicator(progress = { 0f }, modifier = m.alpha(0f)) // statický, neanimuje
+                }
                 items(shown, key = { "${it.title}|${it.year}" }) { k ->
                     SlovoMediaRow(
                         model = SlovoMediaModel(

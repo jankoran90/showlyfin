@@ -117,31 +117,36 @@ class AutorViewModel @Inject constructor(
                     saved.filter { autorSedi(name, it.autor()) }.map { Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
             }
             // Tester 2.0.19 (P2): seznam se po ~3,5 s přeskládal (roky a bibliografie z Databáze knih dorazily
-            // později) a ťuk otevřel jinou knihu → zdroje se ukážou až s profilem autora, nejdéle po [INFO_WAIT_MS].
-            val infoJob = launch { info = safe { autorRepo.author(name) } }
-            suspend fun gate() { withTimeoutOrNull(INFO_WAIT_MS) { infoJob.join() } }
-            gate()
-            publish(loading = true, forumFailed = false)
-            listOf(
-                launch { infoJob.join(); publish(loading = true) },
+            // později) a ťuk otevřel jinou knihu → zdroje se ukážou až s profilem autora (viz níž).
+            // Čapek pod 3 s (měření 2.0.20, c2): první publish jen s knihovnou ukázal 4 knihy a za 0,4 s 21 →
+            // dvě těžká překreslení a přeskládání. Nově první zobrazení počká na všechny zdroje, nejdéle
+            // [FIRST_WAIT_MS]; zdroj, který přijde později, se doplní sám (vše běží na hlavním vlákně, bez souběhu).
+            var shown = false
+            var forumOk = true
+            fun later() { if (shown) publish(loading = true, forumFailed = !forumOk) }
+            val infoJob = launch { info = safe { autorRepo.author(name) }; later() }
+            val parts = listOf(
+                infoJob,
                 launch {
                     safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results }
                         ?.let { r -> withContext(Dispatchers.Default) { r.filter { autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
-                    gate()
-                    publish(loading = true)
+                    later()
                 },
                 // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
                 launch {
                     safe { sources.search(name, "books") }
                         ?.let { r -> withContext(Dispatchers.Default) { r.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
-                    gate()
-                    publish(loading = true)
+                    later()
                 },
-                launch { val ok = loadForum(name); gate(); publish(loading = true, forumFailed = !ok) },
-            ).joinAll()
-            publish(loading = false).join()
+                launch { forumOk = loadForum(name); later() },
+            )
+            val allIn = withTimeoutOrNull(FIRST_WAIT_MS) { parts.joinAll() } != null
+            shown = true
+            if (!allIn) publish(loading = true, forumFailed = !forumOk)
+            parts.joinAll()
+            publish(loading = false, forumFailed = !forumOk).join()
             prefetchBooks()
         }
     }
@@ -162,7 +167,7 @@ class AutorViewModel @Inject constructor(
 
     private companion object {
         const val PREFETCH_BOOKS = 3
-        const val INFO_WAIT_MS = 1_500L
+        const val FIRST_WAIT_MS = 2_500L
     }
 
     /** N57: Zkusit znovu jen fórum (ostatní zdroje už odpověděly). */
