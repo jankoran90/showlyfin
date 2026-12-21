@@ -1,6 +1,5 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,19 +16,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.github.jankoran90.showlyfin.core.ui.tokens.CoverSize
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 
@@ -44,7 +46,7 @@ val LocalSourceHeroPrefs = staticCompositionLocalOf { SourceHeroPrefs() }
 /**
  * AMPHORA (SHW-124) F8 / DS2 „obal jako hrdina“ — jedna hlavička pro detail pořadu, knihy, série,
  * RSS, YouTube kanálu a pořadu ČT: velký obal uprostřed, pod ním název a podtitulek, za tím
- * rozmazaný obal přecházející do pozadí (blur jde až od Androidu 12, starší dostanou tlumený obal
+ * rozmazaný obal přecházející do pozadí (malý obal roztažený s vyhlazením, na všech verzích Androidu stejně
  * pod závojem). [wide] = obal 16:9 (YouTube, ČT). [content] = čipy a akce pod textem.
  */
 @Composable
@@ -66,15 +68,19 @@ fun SourceHero(
             .clip(MaterialTheme.shapes.extraLarge),
     ) {
         if (prefs.backdrop && coverUrl != null) {
-            val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            // Čapek pod 3 s (tester 2.0.21): Modifier.blur přes celé pozadí stál GPU 1–3,4 s na snímek (SwapBuffers)
+            // → místo rozmazání obal v [BACKDROP_PX] px roztažený s vyhlazením: vypadá rozmazaně, kreslení nic nestojí.
+            // Stejná velikost jako u odstínu obalu (CoverTint), takže ho Coil má většinou už v paměti.
+            val ctx = LocalContext.current
+            val req = remember(coverUrl) { ImageRequest.Builder(ctx).data(coverUrl).size(BACKDROP_PX).build() }
             AsyncImage(
-                model = coverUrl,
+                model = req,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier
                     .matchParentSize()
-                    .then(if (blurOk) Modifier.blur(Spacing.xxl) else Modifier)
-                    .alpha(if (blurOk) BACKDROP_ALPHA else BACKDROP_ALPHA_NO_BLUR),
+                    .alpha(BACKDROP_ALPHA),
             )
         }
         // Závoj: nahoře nádech barvy obalu (nebo tlumené pozadí), dole plynule do pozadí obrazovky.
@@ -134,7 +140,7 @@ fun SourceHero(
 }
 
 private const val BACKDROP_ALPHA = 0.55f
-private const val BACKDROP_ALPHA_NO_BLUR = 0.25f
+private const val BACKDROP_PX = 32
 private const val TINT_ALPHA = 0.35f
 private const val VEIL_TOP_ALPHA = 0.4f
 private const val VEIL_MID_ALPHA = 0.6f
