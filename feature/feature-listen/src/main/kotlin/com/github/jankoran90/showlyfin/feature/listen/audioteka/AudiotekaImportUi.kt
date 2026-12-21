@@ -91,7 +91,7 @@ internal fun OwnerPickDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Komu knihu dovézt") },
-        text = { BookOwnerChips(owners, selected, onPick, emptyText = OWNERS_MISSING) },
+        text = { BookOwnerChips(owners, selected, onPick, emptyText = OWNERS_MISSING, showTitle = false) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
     )
 }

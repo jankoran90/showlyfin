@@ -171,7 +171,7 @@ class AbsRepository @Inject constructor(
             libraryId = item.libraryId.orEmpty(),
         )
         val parsedChapters = (m?.chapters ?: emptyList()).map {
-            Chapter(it.id, it.title ?: "Kapitola ${it.id + 1}", it.start, it.end)
+            Chapter(it.id, it.title?.opravKodovani() ?: "Kapitola ${it.id + 1}", it.start, it.end)
         }
         // Fallback: knihy bez embedded kapitol, ale rozdělené na víc souborů (např. HP Kámen mudrců /
         // Tajemná komnata) → každý soubor = kapitola, ať jde navigovat i zobrazit název části.

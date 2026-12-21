@@ -25,7 +25,7 @@ internal fun AbsPlaySession.toPlayback(baseUrl: String, token: String, coverUrl:
             )
         }
     require(tracks.isNotEmpty()) { "Audiokniha nemá audio stopu." }
-    val parsedChapters = chapters.map { Chapter(it.id, it.title ?: "Kapitola ${it.id + 1}", it.start, it.end) }
+    val parsedChapters = chapters.map { Chapter(it.id, it.title?.opravKodovani() ?: "Kapitola ${it.id + 1}", it.start, it.end) }
     // Fallback jako v detailu: bez embedded kapitol → každý soubor = kapitola (název části + navigace).
     return AbsPlayback(
         sessionId = id,
@@ -57,7 +57,7 @@ internal fun chaptersFromTracks(tracks: List<AbsAudioTrack>): List<Chapter> {
             val start = t.startOffset ?: 0.0
             Chapter(
                 index = t.index ?: i,
-                title = t.title?.takeIf { it.isNotBlank() } ?: "Část ${i + 1}",
+                title = t.title?.takeIf { it.isNotBlank() }?.opravKodovani() ?: "Část ${i + 1}",
                 startSec = start,
                 endSec = start + (t.duration ?: 0.0),
             )

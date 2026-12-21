@@ -18,12 +18,14 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -72,8 +74,25 @@ class AutorViewModel @Inject constructor(
     /** Nahrávka autora před seskupením do knih. */
     private data class Rec(val title: String, val druh: KnihaDruh, val cover: String?, val seed: KnihaSeed, val rank: Int)
 
-    private fun publish(loading: Boolean, forumFailed: Boolean = _state.value.forumFailed, forumLoading: Boolean = false) {
-        _state.value = State(info = info, books = group(recs, info), loading = loading, forumFailed = forumFailed, forumLoading = forumLoading)
+    /** Pořadí publikací: výsledek starší publikace (nebo předchozího autora) nepřepíše novější. */
+    private var pubGen = 0
+    private var forumFailedNow = false
+
+    /**
+     * Tester 2.0.19 (P1, Čapek 12 s, „Skipped 531 frames“): seskupení stovek nahrávek (titleMatches O(n²)) běželo
+     * na hlavním vlákně při každém zdroji → počítá se na Default nad snímkem [recs], stav se zapíše na hlavním.
+     */
+    private fun publish(loading: Boolean, forumFailed: Boolean = forumFailedNow, forumLoading: Boolean = false): Job {
+        val gen = ++pubGen
+        forumFailedNow = forumFailed
+        val snap = recs.toList()
+        val inf = info
+        return viewModelScope.launch {
+            val books = withContext(Dispatchers.Default) { group(snap, inf) }
+            if (gen == pubGen) {
+                _state.value = State(info = inf, books = books, loading = loading, forumFailed = forumFailed, forumLoading = forumLoading)
+            }
+        }
     }
 
     /**
@@ -87,31 +106,34 @@ class AutorViewModel @Inject constructor(
         // Tester 2.0.3: nic z předchozího autora (kniha, počet, portrét) do prvních výsledků nového.
         recs.clear()
         info = null
+        pubGen++
+        forumFailedNow = false
         _state.value = State()
         job = viewModelScope.launch {
-            library.filter { autorSedi(name, it.author) }
-                .forEach { recs += Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0) }
-            savedWorks.works.value.filter { autorSedi(name, it.autor()) }
-                .forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+            val saved = savedWorks.works.value
+            recs += withContext(Dispatchers.Default) {
+                library.filter { autorSedi(name, it.author) }.map { Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0) } +
+                    saved.filter { autorSedi(name, it.autor()) }.map { Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
+            }
             publish(loading = true, forumFailed = false)
             listOf(
                 launch { info = safe { autorRepo.author(name) }; publish(loading = true) },
                 launch {
                     safe { sources.browseSpokenCategory(SpokenBrowseViewModel.AUTHOR_PREFIX + name).results }
-                        ?.filter { autorSedi(name, it.autor()) }
+                        ?.let { r -> withContext(Dispatchers.Default) { r.filter { autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
                     publish(loading = true)
                 },
                 // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
                 launch {
                     safe { sources.search(name, "books") }
-                        ?.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) }
+                        ?.let { r -> withContext(Dispatchers.Default) { r.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
                     publish(loading = true)
                 },
                 launch { publish(loading = true, forumFailed = !loadForum(name)) },
             ).joinAll()
-            publish(loading = false)
+            publish(loading = false).join()
             prefetchBooks()
         }
     }
@@ -146,7 +168,7 @@ class AutorViewModel @Inject constructor(
     private suspend fun loadForum(name: String): Boolean {
         val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
         val found = safe { forum.search(surname) } ?: return false
-        found.filter { autorSedi(name, it.author) }.forEach { r ->
+        withContext(Dispatchers.Default) { found.filter { autorSedi(name, it.author) } }.forEach { r ->
             recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
                 r.cover ?: r.bookCover, KnihaSeed.of(r), 2)
         }

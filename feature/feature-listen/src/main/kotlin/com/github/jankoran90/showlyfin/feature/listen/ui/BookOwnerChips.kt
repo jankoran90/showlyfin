@@ -24,9 +24,11 @@ internal fun BookOwnerChips(
     onSelect: (OwnAudiobookLibrary.Choice) -> Unit,
     modifier: Modifier = Modifier,
     emptyText: String = "Volby se načítají, bez volby patří kniha přihlášenému profilu.",
+    /** Tester 2.0.19 (P3): v dialogu s vlastním titulkem nadpis neopakovat. */
+    showTitle: Boolean = true,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Komu kniha patří", style = MaterialTheme.typography.labelLarge)
+        if (showTitle) Text("Komu kniha patří", style = MaterialTheme.typography.labelLarge)
         if (choices.isEmpty()) {
             Text(emptyText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
