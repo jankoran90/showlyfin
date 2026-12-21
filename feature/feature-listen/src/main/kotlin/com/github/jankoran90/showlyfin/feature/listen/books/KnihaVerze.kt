@@ -76,20 +76,34 @@ data class KnihaVerze(
 
 // ── párování ─────────────────────────────────────────────────────────────────
 
+// Tester 2.0.19 (Čapek 6–11 s, GC každou sekundu): párování běží v O(n·m) smyčkách karty autora → regexy
+// jen jednou, ne při každém porovnání; složení názvu se pamatuje (malá LRU).
+private val MARKS = Regex("\\p{Mn}+")
+private val WORD = Regex("[0-9a-z]+")
+private val BRACKETS = Regex("\\([^)]*\\)|\\[[^]]*]")
+private val SUBTITLE = Regex("\\s+aneb\\s+|:|\\s[–-]\\s", RegexOption.IGNORE_CASE)
+private val CS = Locale("cs")
+private val TITLE_CACHE = object : LinkedHashMap<String, List<String>>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 2048
+}
+
 private fun fold(s: String): String =
-    Normalizer.normalize(s.lowercase(Locale("cs")), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+    Normalizer.normalize(s.lowercase(CS), Normalizer.Form.NFD).replace(MARKS, "")
 
 /** Text bez diakritiky a malými písmeny — hledání „vychod“ najde „Na východ od ráje“ (tester 2.0.3, karta autora). */
 internal fun bezDiakritiky(s: String): String = fold(s)
 
-private fun words(s: String?): List<String> = Regex("[0-9a-z]+").findAll(fold(s.orEmpty())).map { it.value }.toList()
+private fun words(s: String?): List<String> = WORD.findAll(fold(s.orEmpty())).map { it.value }.toList()
 
 /** Název bez závorek, podtitulu za „aneb“ / dvojtečkou / pomlčkou a čísla dílu („1/6“). */
-private fun titleWords(t: String): List<String> {
+private fun titleWords(t: String): List<String> =
+    synchronized(TITLE_CACHE) { TITLE_CACHE[t] } ?: titleWordsRaw(t).also { synchronized(TITLE_CACHE) { TITLE_CACHE[t] = it } }
+
+private fun titleWordsRaw(t: String): List<String> {
     // Tester ZD3: „Muž z Brna #1 - Muž z Brna“ (série #díl - název) → název knihy za pomlčkou.
     val book = SERIES_PART.find(t)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: t
-    val cut = book.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
-        .split(Regex("\\s+aneb\\s+|:|\\s[–-]\\s", RegexOption.IGNORE_CASE)).first()
+    val cut = book.replace(BRACKETS, " ")
+        .split(SUBTITLE).first()
     return words(cut)
 }
 
