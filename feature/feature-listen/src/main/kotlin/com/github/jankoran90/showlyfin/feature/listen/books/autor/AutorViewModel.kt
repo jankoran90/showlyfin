@@ -52,6 +52,7 @@ class AutorViewModel @Inject constructor(
     private val sources: PodcastSourcesRepository,
     private val forum: WarforumRepository,
     private val savedWorks: SavedWorksStore,
+    private val forumSaved: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
 ) : ViewModel() {
 
     data class State(
@@ -78,6 +79,8 @@ class AutorViewModel @Inject constructor(
     /** Pořadí publikací: výsledek starší publikace (nebo předchozího autora) nepřepíše novější. */
     private var pubGen = 0
     private var forumFailedNow = false
+    /** ID knih z knihovny v seznamu právě načteného autora (nahrávka z fóra přidaná do knihovny se nepočítá dvakrát). */
+    private var libraryIds: Set<String> = emptySet()
 
     /**
      * Tester 2.0.19 (P1, Čapek 12 s, „Skipped 531 frames“): seskupení stovek nahrávek (titleMatches O(n²)) běželo
@@ -106,6 +109,7 @@ class AutorViewModel @Inject constructor(
         job?.cancel()
         // Tester 2.0.3: nic z předchozího autora (kniha, počet, portrét) do prvních výsledků nového.
         recs.clear()
+        libraryIds = emptySet()
         info = null
         pubGen++
         forumFailedNow = false
@@ -116,6 +120,8 @@ class AutorViewModel @Inject constructor(
                 library.filter { autorSedi(name, it.author) }.map { Rec(it.title, it.druh(), it.coverUrl, KnihaSeed.of(it), 0) } +
                     saved.filter { autorSedi(name, it.autor()) }.map { Rec(it.title, it.druh().orAudio(), it.thumbnail, KnihaSeed.of(it), 1) }
             }
+            // jen knihy tohoto autora v seznamu (knihovní kniha jiného autora nesmí schovat nahrávku z fóra)
+            libraryIds = recs.mapNotNullTo(HashSet()) { it.seed.bookId }
             // Tester 2.0.19 (P2): seznam se po ~3,5 s přeskládal (roky a bibliografie z Databáze knih dorazily
             // později) a ťuk otevřel jinou knihu → zdroje se ukážou až s profilem autora (viz níž).
             // Čapek pod 3 s (měření 2.0.20, c2): první publish jen s knihovnou ukázal 4 knihy a za 0,4 s 21 →
@@ -182,7 +188,11 @@ class AutorViewModel @Inject constructor(
     private suspend fun loadForum(name: String): Boolean {
         val surname = name.split(Regex("\\s+")).lastOrNull { it.length >= 3 } ?: name
         val found = safe { forum.search(surname) } ?: return false
-        withContext(Dispatchers.Default) { found.filter { autorSedi(name, it.author) } }.forEach { r ->
+        // N72 (tester 2.0.19 P3: 🎧 2 v seznamu, 1 v detailu): nahrávka z fóra už přidaná do knihovny = jen ta
+        // knihovní kniha, stejně jako v detailu knihy (KnihaDetailViewModel.publish).
+        withContext(Dispatchers.Default) {
+            found.filter { autorSedi(name, it.author) && forumSaved.libraryItemOf(it.id) !in libraryIds }
+        }.forEach { r ->
             recs += Rec(r.bookTitle ?: r.title, if (r.kind == "dramatizace") KnihaDruh.DRAMA else KnihaDruh.AUDIO,
                 r.cover ?: r.bookCover, KnihaSeed.of(r), 2)
         }
