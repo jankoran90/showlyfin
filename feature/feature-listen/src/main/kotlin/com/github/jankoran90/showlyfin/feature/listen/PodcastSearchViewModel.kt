@@ -88,8 +88,10 @@ class PodcastSearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private val sortDispatcher = Dispatchers.Default.limitedParallelism(1)
-    private var sortSeq = 0L
     private var searchGen = 0L
+    private var sortJob: Job? = null
+    /** Stav „hledání doběhlo“ čekající na zveřejnění spolu s výsledky (přenáší se na novější řazení). */
+    private var pendingDone: ((UiState) -> UiState)? = null
     private var lastResults: List<SourceEpisode> = emptyList()
 
     private val baseUrl get() = prefs.getString("uploader_base_url", "") ?: ""
@@ -120,6 +122,7 @@ class PodcastSearchViewModel @Inject constructor(
         searchJob?.cancel()
         lastResults = emptyList()
         searchGen++ // řazení staršího hledání, které ještě běží, už nic nepřepíše (ani při stejném textu)
+        sortJob?.cancel(); pendingDone = null
         // Prohlídka P2/P3: pod novým dotazem nezůstávají výsledky starého (ťuk by pustil nesouvisející díl);
         // hledá se až od 2 znaků, jako ukazuje UI (1 znak = zbytečné stažení stovek dílů ze všech zdrojů).
         if (text.trim().length < MIN_QUERY) {
@@ -139,6 +142,7 @@ class PodcastSearchViewModel @Inject constructor(
         if (q.trim().length < MIN_QUERY) return
         searchJob?.cancel()
         searchGen++
+        sortJob?.cancel(); pendingDone = null
         searchJob = viewModelScope.launch { runSearch(q) }
     }
 
@@ -174,17 +178,21 @@ class PodcastSearchViewModel @Inject constructor(
     /**
      * N63 (tester 2.0.16, ANR při psaní v Hledat): řazení podle relevance normalizuje názvy a popisy stovek dílů
      * a běželo na hlavním vlákně po každém dílčím výsledku → teď na jednom vlákně mimo hlavní (jedno vlákno =
-     * [scoreCache] bez souběhu, řazení v pořadí, v jakém přišla). Zapíše se jen nejnovější řazení k aktuálnímu
-     * dotazu; starší, předběhnuté, zapíše aspoň svůj stav ([status]), ať hledání nezůstane „načítá se“.
+     * [scoreCache] bez souběhu). Běží jen nejnovější řazení, starší se zruší (revize: fronta starých řazení by
+     * zdržela aktuální). Stav dokončení ([done]) se přenese na nejnovější řazení a zveřejní se až s jeho výsledky
+     * (jinak by zrušené řazení nechalo „načítá se“, nebo by změna řazení ukázala neúplný seznam jako konečný).
      */
-    private fun publishSorted(list: List<SourceEpisode>, query: String, status: (UiState) -> UiState = { it }) {
-        val seq = ++sortSeq
+    private fun publishSorted(list: List<SourceEpisode>, query: String, done: ((UiState) -> UiState)? = null) {
+        sortJob?.cancel()
+        if (done != null) pendingDone = done
         val gen = searchGen
         val mode = _state.value.sort
-        viewModelScope.launch {
+        sortJob = viewModelScope.launch {
             val ordered = withContext(sortDispatcher) { sorted(list, mode, query) }
             if (gen != searchGen || _state.value.query != query) return@launch
-            _state.update { if (seq == sortSeq) status(it).copy(results = ordered) else status(it) }
+            val finish = pendingDone
+            pendingDone = null
+            _state.update { (finish?.invoke(it) ?: it).copy(results = ordered) }
         }
     }
 
