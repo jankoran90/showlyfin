@@ -22,6 +22,9 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 
+/** Karty 2026-12-21: jak dlouho platí výsledek dotazu karty autora / knihy v paměti procesu ([RequestMemo]). */
+internal const val CARD_MEMO_TTL_MS = 10 * 60_000L
+
 /** TRELLIS (2026-09-03): oddělovač video/audio DASH proudu v [youtubeVideoUrl] — netisknutelný znak,
  *  v URL se nikdy nevyskytne. Rozděluje `PlaybackScreen.buildMediaItem`. */
 val YOUTUBE_DASH_URL_DELIMITER: String = 1.toChar().toString()
@@ -131,10 +134,20 @@ class PodcastSourcesRepository @Inject constructor(
             .isSuccess
     }
 
-    /** Hledání zdroje podle názvu (YouTube + CZ podcasty). [type] = all|youtube|rss. */
-    suspend fun search(query: String, type: String): List<SourceSearchResult> =
-        remote.searchSources(baseUrl, cookie, query, type)
-            .map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
+    /**
+     * Hledání zdroje podle názvu (YouTube + CZ podcasty). [type] = all|youtube|rss|books.
+     * Karty 2026-12-21: `books` (YouTube audioknihy, za studena 3–13 s) přes [cardMemo] — karta autora, karta
+     * knihy a Hledat sdílí běžící i nedávný výsledek; ostatní typy beze změny.
+     */
+    suspend fun search(query: String, type: String): List<SourceSearchResult> {
+        val load: suspend () -> List<SourceSearchResult> = {
+            remote.searchSources(baseUrl, cookie, query, type).map { it.copy(thumbnail = it.thumbnail.httpsUrl()) }
+        }
+        return if (type == "books") searchMemo.get("$baseUrl|$type|${query.trim().lowercase()}", load = load) else load()
+    }
+
+    private val searchMemo = RequestMemo<List<SourceSearchResult>>(cacheScope, CARD_MEMO_TTL_MS)
+    private val relatedMemo = RequestMemo<com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse>(cacheScope, CARD_MEMO_TTL_MS)
 
     /**
      * AGORA: objevovací procházení zdrojů. [country] = cz|us|gb|au, [mode] = active|new|az|popular,
@@ -175,6 +188,12 @@ class PodcastSourcesRepository @Inject constructor(
     suspend fun browseRelated(
         title: String, author: String? = null, people: List<String> = emptyList(), ref: String? = null, kids: Boolean = false,
     ): com.github.jankoran90.showlyfin.data.uploader.model.RelatedResponse =
+        // Karty 2026-12-21: detail knihy (verze z katalogu) a police Související chtějí totéž souběžně → jeden dotaz.
+        relatedMemo.get(listOf(baseUrl, title, author, people.joinToString(","), ref, kids).joinToString("|")) {
+            loadRelated(title, author, people, ref, kids)
+        }
+
+    private suspend fun loadRelated(title: String, author: String?, people: List<String>, ref: String?, kids: Boolean) =
         remote.browseRelated(baseUrl, cookie, title, author, people, ref, kids).let { r ->
             r.copy(
                 free = r.free.map { it.copy(thumbnail = it.thumbnail.httpsUrl()) },

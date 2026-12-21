@@ -112,7 +112,26 @@ class AutorViewModel @Inject constructor(
                 launch { publish(loading = true, forumFailed = !loadForum(name)) },
             ).joinAll()
             publish(loading = false)
+            prefetchBooks()
         }
+    }
+
+    /**
+     * Karty 2026-12-21 (user „karty do 3 s“, vzor audioman: předehřátí z hledání): karta knihy čeká hlavně na
+     * YouTube hledání názvu (za studena 3–13 s). Po doběhnutí autora se postupně (ne naráz) nahřeje pro prvních
+     * [PREFETCH_BOOKS] dostupných knih ve výchozím řazení (rok) — sdílená paměť v repu ([PodcastSourcesRepository.search])
+     * pak kartu knihy obslouží hotovým nebo už běžícím dotazem. Stav karty autora se nemění; odchod z karty
+     * nahřívání ukončí.
+     */
+    private suspend fun prefetchBooks() {
+        _state.value.books.filter { it.available }
+            .sortedBy { it.year ?: Int.MAX_VALUE }
+            .take(PREFETCH_BOOKS)
+            .forEach { k -> if (k.seed.title.isNotBlank()) safe { sources.search(k.seed.title, "books") } }
+    }
+
+    private companion object {
+        const val PREFETCH_BOOKS = 3
     }
 
     /** N57: Zkusit znovu jen fórum (ostatní zdroje už odpověděly). */

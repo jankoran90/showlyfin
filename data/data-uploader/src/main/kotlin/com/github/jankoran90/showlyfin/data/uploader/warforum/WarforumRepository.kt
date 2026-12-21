@@ -2,7 +2,11 @@ package com.github.jankoran90.showlyfin.data.uploader.warforum
 
 import android.content.SharedPreferences
 import com.github.jankoran90.showlyfin.data.uploader.api.UploaderAuthInterceptor
+import com.github.jankoran90.showlyfin.data.uploader.CARD_MEMO_TTL_MS
+import com.github.jankoran90.showlyfin.data.uploader.RequestMemo
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,11 +45,19 @@ class WarforumRepository @Inject constructor(
     private fun base(): String = prefs.getString("uploader_base_url", "").orEmpty().trim().trimEnd('/')
     private fun cookie(): String = prefs.getString("uploader_session_cookie", "").orEmpty()
 
+    /**
+     * Karty 2026-12-21: karta autora a z ní otevřená karta knihy hledají totéž příjmení → jeden dotaz a výsledek
+     * na [CARD_MEMO_TTL_MS] ([RequestMemo]); selhání (null) se nepamatuje.
+     */
     suspend fun search(query: String): List<WfRecording>? =
-        call("/api/warforum/search?q=${enc(query)}", null)?.let { o ->
-            val arr = o.optJSONArray("items") ?: JSONArray()
-            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseRecording) }
+        searchMemo.get("${base()}|${query.trim().lowercase()}", keep = { it != null }) {
+            call("/api/warforum/search?q=${enc(query)}", null)?.let { o ->
+                val arr = o.optJSONArray("items") ?: JSONArray()
+                (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseRecording) }
+            }
         }
+
+    private val searchMemo = RequestMemo<List<WfRecording>?>(CoroutineScope(SupervisorJob() + Dispatchers.IO), CARD_MEMO_TTL_MS)
 
     /**
      * Jedna nahrávka podle `wf:…` (user 20. 12. „vše musí být s vazbou, jako album pod umělcem“): autor, čtenář
