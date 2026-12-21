@@ -153,7 +153,8 @@ class KnihaDetailViewModel @Inject constructor(
         _state.update { st ->
             st.copy(
                 description = d.description?.takeIf { it.isNotBlank() } ?: st.description,
-                year = d.publishedYear ?: st.year,
+                // Tester 2.0.19 (P3): rok díla ze seznamu (první vydání) má přednost před rokem nahrávky v ABS (1932 × 2012).
+                year = st.year ?: d.publishedYear,
                 genres = st.genres.ifEmpty { d.book.copy(genres = d.genres).zanry() },
                 cover = st.cover ?: d.book.coverUrl,
                 book = d,
