@@ -25,7 +25,9 @@ class OwnAudiobookLibrary @Inject constructor(
 
     /** null = nelze bezpečně určit (bez profilu, bez spojení, profil bez vlastní knihovny). */
     suspend fun resolve(): Target? {
-        val active = profiles.activeProfile.value ?: return null
+        // Revize: profil a jeho nastavení z jedné hodnoty (dva samostatné toky se při přepnutí míjejí).
+        val (active, config) = profiles.activeProfileWithConfig.value
+        if (active == null) return null
         val owner = active.profileUuid.takeIf { it.isNotBlank() } ?: return null
         val kidsLibs = runCatching {
             profiles.getAll().filterNot { it.isAdmin }
@@ -37,7 +39,7 @@ class OwnAudiobookLibrary @Inject constructor(
         val lib = if (active.isAdmin) {
             libs.firstOrNull { it.id !in kidsLibs }
         } else {
-            val own = profiles.activeConfig.value.absLibraryWhitelist.orEmpty()
+            val own = config.absLibraryWhitelist.orEmpty()
             libs.firstOrNull { it.id in own }
         }
         // Profil se mezitím přepnul → nic, ať kniha nedostane jiného majitele, než kdo ji přidal.

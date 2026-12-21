@@ -76,6 +76,9 @@ class AudiobookUploadManager @Inject constructor(
         coverUri: Uri? = null,
         /** false = proces drží na popředí volající (dovoz z Audioteky má vlastní notifikaci celého řetězce). */
         startService: Boolean = true,
+        /** Majitel určený spolu s knihovnou ([com.github.jankoran90.showlyfin.feature.listen.OwnAudiobookLibrary]);
+         *  null = přihlášený profil (dovoz z Audioteky). */
+        owner: String? = null,
     ): Long {
         if (uris.isEmpty()) return 0
         if (!running.compareAndSet(false, true)) return 0 // jeden upload v jednu chvíli (0 = nespuštěno, jinak id nahrávání)
@@ -89,7 +92,7 @@ class AudiobookUploadManager @Inject constructor(
             runCatching {
                 // PROFIL (2026-08-16) — nová audiokniha je zpočátku vidět jen tomu, kdo ji nahrál
                 // (viz ProfileConfig.sharedAudiobookIds pro explicitní sdílení ostatním profilům).
-                val addedBy = profileRepository.activeProfile.value?.profileUuid
+                val addedBy = owner ?: profileRepository.activeProfile.value?.profileUuid
                 // User 21. 12.: kniha bez majitele je vidět všem dospělým a smazat ji smí kdokoli → bez profilu nenahrávat.
                 if (addedBy.isNullOrBlank()) error("Není přihlášený profil, kniha by neměla majitele")
                 val sid = uploaderRepo.startUploadSession(libraryId, title, author, autoMatch, addedBy)

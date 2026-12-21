@@ -73,8 +73,17 @@ internal fun WarforumDialogs(vm: WarforumSearchViewModel, libraryFor: WfRecordin
     LaunchedEffect(message) {
         message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); vm.consumeMessage() }
     }
-    // User 21. 12. 06:25: bez výběru knihovny — kniha jde rovnou do knihovny přihlášeného profilu.
-    LaunchedEffect(libraryFor) { libraryFor?.let { vm.addToOwnLibrary(it); onLibraryDone() } }
+    // User 21. 12. 06:25: bez výběru knihovny — kniha jde do knihovny přihlášeného profilu. Jen potvrzení
+    // (revize: ikona stojí vedle ▶ a opakované přidání po dokončení by knihu zdvojilo).
+    libraryFor?.let { rec ->
+        AlertDialog(
+            onDismissRequest = onLibraryDone,
+            title = { Text("Přidat do knihovny") },
+            text = { Text("„${rec.title}“ se stáhne z fóra a uloží do tvé knihovny.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { vm.addToOwnLibrary(rec); onLibraryDone() }) { Text("Přidat") } },
+            dismissButton = { TextButton(onClick = onLibraryDone) { Text("Zrušit") } },
+        )
+    }
 
     prep?.let { p ->
         AlertDialog(

@@ -132,15 +132,19 @@ class UploadAudiobookViewModel @Inject constructor(
      * Upload běží v manageru + foreground službě (přežije přepnutí appky).
      */
     fun upload(uris: List<Uri>, title: String?, author: String?, autoMatch: Boolean, coverUri: Uri? = null) {
-        val libraryId = _state.value.selectedLibraryId ?: run {
-            _state.update { it.copy(error = "Knihovna tvého profilu se nenačetla, zkus to znovu.") }
-            return
-        }
         if (uris.isEmpty()) {
             _state.update { it.copy(error = "Nejsou vybrány žádné soubory.") }
             return
         }
-        uploadManager.upload(uris, libraryId, title, author, autoMatch, coverUri)
+        // Revize: knihovna i majitel se určí znovu až teď a spolu (mezitím jiný profil / výpadek při otevření).
+        viewModelScope.launch {
+            val own = ownLibrary.resolve() ?: run {
+                _state.update { it.copy(error = "Knihovna tvého profilu se nenačetla, zkus to znovu.") }
+                return@launch
+            }
+            _state.update { it.copy(libraries = listOf(own.library), selectedLibraryId = own.library.id) }
+            uploadManager.upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner)
+        }
     }
 
     fun consumeError() = _state.update { it.copy(error = null) }
