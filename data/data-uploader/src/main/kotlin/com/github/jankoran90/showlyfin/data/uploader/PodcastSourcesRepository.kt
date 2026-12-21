@@ -402,9 +402,13 @@ class PodcastSourcesRepository @Inject constructor(
                     )
                 }
             } else {
-                loadEpisodes(source, limit = 500)
-                    .filter { matchesQuery(query, it.title, it.description) }
-                    .map { it.copy(sourceKey = "${source.type}:${source.ref}") }
+                val all = loadEpisodes(source, limit = 500)
+                // N63 (tester 2.0.17, ANR): normalizace názvů a popisů stovek dílů běžela na hlavním vlákně
+                // volajícího (viewModelScope) → filtr na Default.
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    all.filter { matchesQuery(query, it.title, it.description) }
+                        .map { it.copy(sourceKey = "${source.type}:${source.ref}") }
+                }
             }
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it

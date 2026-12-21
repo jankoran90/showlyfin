@@ -318,6 +318,8 @@ fun UnifiedSearchScreen(
         val headKey = listOf(top?.toString(), serieHits.isNotEmpty(), catBooks.isNotEmpty(), catAuthors.isNotEmpty(),
             catPeople.isNotEmpty(), vsFailed, vsLoading).joinToString()
         LaunchedEffect(headKey) { if (!userScrolled) resultsState.scrollToItem(0) }
+        // Tester 2.0.17 P2: „Vše ›“ (a návrat na Vše) otevře skupinu od začátku, ne posunutou jako přehled.
+        LaunchedEffect(group) { resultsState.scrollToItem(0) }
         val nothing = spoken.isEmpty() && !spokenState.loading && myBooks.isEmpty() && mySources.isEmpty() && epState.results.isEmpty() &&
             atBooks.isEmpty() && newShows.isEmpty() && albums.isEmpty() && !episodesLoading && !atLoading &&
             !showsState.searching && !albumsLoading && forum.isEmpty() && !forumLoading && serieHits.isEmpty() &&

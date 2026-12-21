@@ -80,7 +80,7 @@ internal fun NewShowRow(result: SourceSearchResult, onOpen: () -> Unit, onFollow
             coverUrl = result.thumbnail,
             meta = listOfNotNull(
                 result.category,
-                result.episodeCount?.takeIf { it > 0 }?.let { "$it dílů" },
+                result.episodeCount?.takeIf { it > 0 }?.let { czCount(it, "díl", "díly", "dílů") },
             ).joinToString(" · ").ifBlank { null },
             placeholder = Icons.Rounded.Podcasts,
         ),
