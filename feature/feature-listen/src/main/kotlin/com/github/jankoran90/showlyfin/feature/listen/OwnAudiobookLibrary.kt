@@ -97,8 +97,13 @@ class OwnAudiobookLibrary @Inject constructor(
             }
             Recipient.Kids -> {
                 // Přihlášené dítě → jeho vlastní knihovna (jako dosud); dospělý → první dětská knihovna.
-                val lib = if (active.isAdmin) libs.firstOrNull { it.id in kidsLibs }
-                else libs.firstOrNull { it.id in config.absLibraryWhitelist.orEmpty() }
+                // Revize 2.0.19: přednost má knihovna, kterou mají VŠECHNY dětské profily (slib „společně“).
+                val lib = if (active.isAdmin) {
+                    val common = kidsCommonLibraries(all)
+                    libs.firstOrNull { it.id in common }
+                        ?: libs.firstOrNull { it.id in kidsLibs }
+                            ?.also { Timber.w("[KNIHY] žádná dětská knihovna společná všem dětem, beru ${it.name}") }
+                } else libs.firstOrNull { it.id in config.absLibraryWhitelist.orEmpty() }
                 lib?.let { Target(it, me) }
             }
         }
@@ -113,6 +118,15 @@ class OwnAudiobookLibrary @Inject constructor(
             .flatMap { ProfileConfig.fromJson(it.configJson).absLibraryWhitelist.orEmpty() }
             .toSet()
     }.getOrElse { Timber.w(it, "[KNIHY] neznám dětské knihovny, neukládám"); null }
+
+    /** Knihovny, které má ve whitelistu každý dětský profil s nastavenými knihovnami (průnik); chyba = prázdno. */
+    private fun kidsCommonLibraries(all: List<ProfileEntity>): Set<String> = runCatching {
+        all.filterNot { it.isAdmin }
+            .map { ProfileConfig.fromJson(it.configJson).absLibraryWhitelist.orEmpty().toSet() }
+            .filter { it.isNotEmpty() }
+            .reduceOrNull { a, b -> a intersect b }
+            .orEmpty()
+    }.getOrElse { emptySet() }
 
     companion object {
         const val KIDS_LABEL = "Děti (společně)"
