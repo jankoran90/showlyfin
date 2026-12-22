@@ -46,6 +46,7 @@ fun AudiobookPlayerConnection.playDirect(
     clearEndTimers()
     if (episode != null) queueOrRefresh(episode)
     _chapters.value = emptyList()
+    ytChaptersShown = null
     bookTitle = title
     bookAuthor = author
     _state.update {
@@ -112,6 +113,8 @@ private const val YT_CHAPTERS_MIN_SEC = 20 * 60
  * (server je kontroluje, radši žádné než špatné). Patří jen k dílu, který mezitím pořád hraje.
  */
 private fun AudiobookPlayerConnection.loadYtChapters(mediaId: String, durationSec: Double) {
+    // Revize N80 (P2): neznámá délka (0) ještě není rozhodnutí — [ensureYtChapters] to zkusí, až ji přehrávač zjistí.
+    if (durationSec <= 0.0) return
     ytChaptersFor = mediaId
     if (!mediaId.startsWith("yt:") || durationSec < YT_CHAPTERS_MIN_SEC) return
     val gen = startGen
@@ -122,6 +125,7 @@ private fun AudiobookPlayerConnection.loadYtChapters(mediaId: String, durationSe
         _chapters.value = k.mapIndexed { i, c ->
             com.github.jankoran90.showlyfin.data.abs.model.Chapter(i, c.title, c.startSec, c.endSec)
         }
+        ytChaptersShown = mediaId
         pushState()
     }
 }
@@ -132,9 +136,12 @@ private fun AudiobookPlayerConnection.loadYtChapters(mediaId: String, durationSe
  */
 internal fun AudiobookPlayerConnection.ensureYtChapters(c: MediaController) {
     val id = c.currentMediaItem?.mediaId ?: return
-    if (!id.startsWith("yt:") || id == ytChaptersFor) return
     // Čeká se na vlastní přepnutí ([playDirect]/[playBook]) — hraje ještě odcházející díl, ten kapitoly nechce.
     if (ownSwitchSince != 0L) return
+    // Revize N80 (P1): přehrávač přešel jinou cestou (Auto, znovupřipojení) na jiný díl → kapitoly
+    // předchozího dílu z YouTube zahodit, jinak by ⏮⏭ skákaly po jeho časech.
+    if (ytChaptersShown != null && id != ytChaptersShown) { _chapters.value = emptyList(); ytChaptersShown = null }
+    if (!id.startsWith("yt:") || id == ytChaptersFor) return
     val extrasDur = c.currentMediaItem?.mediaMetadata?.extras?.getDouble(AudiobookPlayerService.KEY_DURATION_SEC) ?: 0.0
     val dur = extrasDur.takeIf { it > 0 } ?: (c.duration.takeIf { it > 0 }?.div(1000.0) ?: return)
     loadYtChapters(id, dur)

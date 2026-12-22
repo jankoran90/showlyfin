@@ -124,6 +124,9 @@ class AudiobookPlayerConnection @Inject constructor(
     /** N80: díl z YouTube, pro který už se kapitoly načítaly ([ensureYtChapters] je nechce znovu). */
     internal var ytChaptersFor: String? = null
 
+    /** Revize N80 (P1): díl z YouTube, jehož kapitoly jsou právě v [_chapters] (null = žádné z YouTube). */
+    internal var ytChaptersShown: String? = null
+
     /** Fronta podcastových epizod. Naplní se reaktivně (viz init) — per profil, ne natvrdo při konstrukci. */
     internal val _queue = MutableStateFlow<List<QueuedEpisode>>(emptyList())
     val queue = _queue.asStateFlow()
@@ -170,6 +173,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = null
         _chapters.value = emptyList()
         ytChaptersFor = null
+        ytChaptersShown = null
         _state.value = PlayerState()
     }
 
@@ -182,6 +186,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = null
         _chapters.value = emptyList()
         ytChaptersFor = null
+        ytChaptersShown = null
         _state.value = PlayerState()
     }
 
@@ -307,6 +312,7 @@ class AudiobookPlayerConnection @Inject constructor(
         if (episode != null) queueOrRefresh(episode)
         _chapters.value = pb.chapters
         ytChaptersFor = null
+        ytChaptersShown = null
         bookTitle = pb.title
         bookAuthor = pb.author
         _state.update {
@@ -540,6 +546,7 @@ class AudiobookPlayerConnection @Inject constructor(
         currentEpisode = null
         _chapters.value = emptyList()
         ytChaptersFor = null
+        ytChaptersShown = null
         setQueue(emptyList())
         _state.value = PlayerState()
     }
