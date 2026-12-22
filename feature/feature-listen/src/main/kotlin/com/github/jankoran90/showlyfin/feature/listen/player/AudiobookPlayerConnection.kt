@@ -36,8 +36,10 @@ import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Nejdelší pauza tiku, když nic nehraje (N79): stav se jinak obnoví hned událostí přehrávače. */
-private const val IDLE_TICK_MS = 30_000L
+/** Nejdelší pauza tiku, když nic nehraje a appka není vidět (N79): stav se jinak obnoví hned událostí přehrávače. */
+private const val IDLE_TICK_MS = 5_000L
+/** Po konci hraní ještě chvíli rychlý tik (revize N79 P2): dožene uložení pozice za 4s throttlem. */
+private const val AFTER_PLAY_FAST_MS = 6_000L
 
 /**
  * Most mezi UI a [AudiobookPlayerService]. Drží jeden [MediaController] (sdílený fullscreen
@@ -83,10 +85,18 @@ class AudiobookPlayerConnection @Inject constructor(
     private var connecting = false
     private var pollJob: Job? = null
     /**
-     * N79 (moto g32 21. 12. PRILIS_ZDROJU: 7,9 s CPU za 5 min v uspané appce): tik po 500 ms jen při hraní
-     * nebo načítání; jinak smyčka čeká na událost přehrávače (nejdéle [IDLE_TICK_MS]).
+     * N79 (moto g32 21. 12. PRILIS_ZDROJU: 7,9 s CPU za 5 min v uspané appce): tik po 500 ms při hraní,
+     * načítání, chvíli po pauze a vždy, když je appka vidět (nastavení, zesílení, banner „Vrátit“ jdou jen
+     * přes tik — revize P2). Jinak smyčka čeká na událost přehrávače (nejdéle [IDLE_TICK_MS]).
      */
     private val activeTick = MutableStateFlow(false)
+    private var lastActiveAt = 0L
+    private val memInfo = android.app.ActivityManager.RunningAppProcessInfo()
+
+    private fun appVisible(): Boolean = runCatching {
+        android.app.ActivityManager.getMyMemoryState(memInfo)
+        memInfo.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    }.getOrDefault(true)
     /** AMPHORA F4: minutový spánek se ztišením, otřesem a „usnul jsi v…“. */
     internal var lastFailedItem: String? = null
     private val sleep = SleepTimerEngine(context, scope, listenPrefs, sleepHost())
@@ -254,7 +264,9 @@ class AudiobookPlayerConnection @Inject constructor(
             while (true) {
                 pushState()
                 controller?.let { c -> activeTick.value = c.isPlaying || c.playbackState == Player.STATE_BUFFERING }
-                if (activeTick.value) delay(500)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (activeTick.value) lastActiveAt = now
+                if (activeTick.value || now - lastActiveAt < AFTER_PLAY_FAST_MS || appVisible()) delay(500)
                 else withTimeoutOrNull(IDLE_TICK_MS) { activeTick.first { it } }
             }
         }
