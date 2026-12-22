@@ -153,15 +153,15 @@ fun SlovoLibrarySection() {
         )
         // FOLIANT ZD3: nahrávka z fóra se po N min poslechu sama uloží do knihovny Audiobookshelf (s pozicí).
         var autoSaveMin by remember { mutableStateOf(ForumAutoSavePrefs.minutes(ctx)) }
+        var workSaveMin by remember { mutableStateOf(WorkAutoSavePrefs.minutes(ctx)) }
         SettingChips(
             label = "Knihu z fóra přidat do knihovny po poslechu (natrvalo na server)",
             options = ForumAutoSavePrefs.OPTIONS,
             selected = autoSaveMin,
             labelOf = { if (it == 0) "nikdy" else "$it min" },
-            onSelect = { ForumAutoSavePrefs.setMinutes(ctx, it); autoSaveMin = it },
+            onSelect = { ForumAutoSavePrefs.setMinutes(ctx, it); autoSaveMin = it; workSaveMin = WorkAutoSavePrefs.minutes(ctx) },
         )
         // N85: audiokniha z YouTube a dílo Rozhlasu taky (bez vlastní volby platí stejná jako u fóra).
-        var workSaveMin by remember { mutableStateOf(WorkAutoSavePrefs.minutes(ctx)) }
         SettingChips(
             label = "Audioknihu z YouTube a dílo Rozhlasu přidat do knihovny po poslechu (server je stáhne)",
             options = WorkAutoSavePrefs.OPTIONS,

@@ -47,6 +47,9 @@ class WorkAutoSave @Inject constructor(
     private val running = mutableSetOf<String>()
     private val mirrorJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
+    /** Revize N85 (P1): stav i odposlouchané minuty patří profilu (dva dospělí v jednom telefonu se nepletou). */
+    private fun k(prefix: String, ref: String, uuid: String? = profiles.activeProfile.value?.profileUuid) = prefix + (uuid ?: "") + "|" + ref
+
     /** Volá přehrávač každý tik s právě hranou položkou fronty (null = nic nehraje nebo ABS kniha). */
     fun tick(episode: QueuedEpisode?, playing: Boolean) {
         val now = SystemClock.elapsedRealtime()
@@ -64,13 +67,13 @@ class WorkAutoSave @Inject constructor(
     private fun flush() {
         val ref = pendingRef ?: return
         if (pendingMs <= 0L) return
-        val total = prefs.getLong(LISTENED + ref, 0L) + pendingMs
+        val total = prefs.getLong(k(LISTENED, ref), 0L) + pendingMs
         pendingMs = 0L
-        prefs.edit().putLong(LISTENED + ref, total).apply()
+        prefs.edit().putLong(k(LISTENED, ref), total).apply()
         val minutes = WorkAutoSavePrefs.minutes(context)
         if (minutes <= 0 || total < minutes * 60_000L) return
-        if (prefs.getString(STATE + ref, null) == SAVED || ref in running) return
-        if (prefs.getInt(ATTEMPTS + ref, 0) >= MAX_ATTEMPTS) return
+        if (prefs.getString(k(STATE, ref), null) == SAVED || ref in running) return
+        if (prefs.getInt(k(ATTEMPTS, ref), 0) >= MAX_ATTEMPTS) return
         if (profiles.activeProfile.value?.isAdmin == false) return
         val profileUuid = profiles.activeProfile.value?.profileUuid   // profil, který poslouchal
         running += ref
@@ -96,10 +99,10 @@ class WorkAutoSave @Inject constructor(
         val lib = target.library
         // Proces mohl zemřít během minulého ukládání → nejdřív se zeptat serveru (hotovo = jen dokončit, běží = čekat).
         var st = server.status(ref, lib.id) ?: run { Timber.w("[N85] %s: bez signálu", ref); return }
-        val alreadyDone = st.state == "hotovo"
         if (st.state == null || st.state == "chyba") {
+            // Revize (P2): pokus se počítá i když server odmítne (4xx) — jinak by se zkoušel po každých 30 s navždy.
+            prefs.edit().putInt(k(ATTEMPTS, ref, profileUuid), prefs.getInt(k(ATTEMPTS, ref, profileUuid), 0) + 1).apply()
             st = server.add(ref, lib.id, profileUuid) ?: run { Timber.w("[N85] %s: server odmítl nebo není signál", ref); return }
-            prefs.edit().putInt(ATTEMPTS + ref, prefs.getInt(ATTEMPTS + ref, 0) + 1).apply()
             toast("Přidávám do knihovny ${lib.name}, stahuju díly…")
         }
         var rounds = 0
@@ -110,11 +113,11 @@ class WorkAutoSave @Inject constructor(
             delay(POLL_MS)
             st = server.status(ref, lib.id) ?: st
         }
-        prefs.edit().putString(STATE + ref, SAVED).putString(LIB + ref, lib.id).apply()
-        rememberParts(ref, st.parts)
-        val itemId = st.itemId?.also { prefs.edit().putString(ITEM + ref, it).apply() }
+        prefs.edit().putString(k(STATE, ref, profileUuid), SAVED).putString(k(LIB, ref, profileUuid), lib.id).apply()
+        rememberParts(ref, st.parts, profileUuid)
+        val itemId = st.itemId?.also { prefs.edit().putString(k(ITEM, ref, profileUuid), it).apply() }
         if (itemId != null && profiles.activeProfile.value?.profileUuid == profileUuid) {
-            takeOverPosition(itemId, st.parts, tries = PROGRESS_TRIES, checkNewer = alreadyDone)
+            takeOverPosition(itemId, st.parts, tries = PROGRESS_TRIES, checkNewer = true)   // revize P2: i úloha z dřívějška
         }
         val download = itemId != null && ForumAutoSavePrefs.downloadAfter(context)
         if (download) downloads.download(itemId!!, st.title ?: "Audiokniha", author = null, coverUrl = null, libraryId = lib.id)
@@ -123,9 +126,9 @@ class WorkAutoSave @Inject constructor(
 
     /** Uložené dílo: pozice z proudu (YouTube / Rozhlas) se při pauze a odchodu zrcadlí do knihovní knihy. */
     private fun mirror(ref: String, now: Boolean = false) {
-        if (prefs.getString(STATE + ref, null) != SAVED) return
-        if (profiles.activeProfile.value?.isAdmin == false) return
         val profileUuid = profiles.activeProfile.value?.profileUuid
+        if (prefs.getString(k(STATE, ref, profileUuid), null) != SAVED) return
+        if (profiles.activeProfile.value?.isAdmin == false) return
         mirrorJobs[ref]?.let { if (!now && it.isActive) return else it.cancel() }
         mirrorJobs[ref] = scope.launch {
             try {
@@ -133,14 +136,14 @@ class WorkAutoSave @Inject constructor(
                     delay(MIRROR_DELAY_MS)   // přehrávač ukládá pozici až po tiku → počkat na čerstvou značku
                     if (pendingRef != ref) return@launch
                 }
-                var itemId = prefs.getString(ITEM + ref, null)
-                var parts = parts(ref)
+                var itemId = prefs.getString(k(ITEM, ref, profileUuid), null)
+                var parts = parts(ref, profileUuid)
                 if (itemId == null || parts.isEmpty()) {
                     // Server knihu dohledal až po skenu ABS → dotaz jednou za čas (bez signálu tiše příště).
-                    val lib = prefs.getString(LIB + ref, null) ?: return@launch
+                    val lib = prefs.getString(k(LIB, ref, profileUuid), null) ?: return@launch
                     val st = server.status(ref, lib)?.takeIf { it.state == "hotovo" } ?: return@launch
-                    itemId = st.itemId?.also { prefs.edit().putString(ITEM + ref, it).apply() } ?: return@launch
-                    parts = st.parts.also { rememberParts(ref, it) }
+                    itemId = st.itemId?.also { prefs.edit().putString(k(ITEM, ref, profileUuid), it).apply() } ?: return@launch
+                    parts = st.parts.also { rememberParts(ref, it, profileUuid) }
                 }
                 if (profiles.activeProfile.value?.profileUuid != profileUuid) return@launch
                 takeOverPosition(itemId, parts, tries = 1, checkNewer = true)
@@ -152,14 +155,14 @@ class WorkAutoSave @Inject constructor(
         }
     }
 
-    private fun rememberParts(ref: String, parts: List<ZdrojDil>) {
+    private fun rememberParts(ref: String, parts: List<ZdrojDil>, uuid: String?) {
         if (parts.isNotEmpty() && parts.all { it.durationSec > 0.0 }) {
-            prefs.edit().putString(PARTS + ref, parts.joinToString("\n") { "${it.key}\t${it.durationSec}" }).apply()
+            prefs.edit().putString(k(PARTS, ref, uuid), parts.joinToString("\n") { "${it.key}\t${it.durationSec}" }).apply()
         }
     }
 
-    private fun parts(ref: String): List<ZdrojDil> =
-        prefs.getString(PARTS + ref, null)?.lines()?.mapNotNull { l ->
+    private fun parts(ref: String, uuid: String?): List<ZdrojDil> =
+        prefs.getString(k(PARTS, ref, uuid), null)?.lines()?.mapNotNull { l ->
             val (k, d) = l.split('\t').takeIf { it.size == 2 } ?: return@mapNotNull null
             d.toDoubleOrNull()?.let { ZdrojDil(k, it) }
         }.orEmpty()
@@ -171,7 +174,9 @@ class WorkAutoSave @Inject constructor(
         val last = parts.indices.mapNotNull { i -> marks[parts[i].key]?.let { i to it } }
             .maxByOrNull { it.second.updatedAt } ?: return false
         if (checkNewer) {   // knihovní kniha poslouchaná později se nepřepisuje
-            val lib = runCatching { abs.bookProgressByItem()[itemId]?.lastUpdate }.getOrNull()
+            // Revize (P1): průběh z ABS nejde načíst → radši nic nezapsat, než přepsat novější pozici.
+            val progress = runCatching { abs.bookProgressByItem() }.getOrNull() ?: return false
+            val lib = progress[itemId]?.lastUpdate
             if (lib != null && lib > last.second.updatedAt) return true
         }
         val pos = parts.take(last.first).sumOf { it.durationSec } +
@@ -199,7 +204,7 @@ class WorkAutoSave @Inject constructor(
         private const val LIB = "lib:"
         private const val PARTS = "parts:"
         private const val MIRROR_DELAY_MS = 2_000L
-        private const val MAX_ATTEMPTS = 2
+        private const val MAX_ATTEMPTS = 3
         private const val MAX_GAP_MS = 5_000L
         private const val FLUSH_MS = 30_000L
         private const val POLL_MS = 10_000L
