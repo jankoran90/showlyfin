@@ -92,6 +92,8 @@ class KnihyDbRepository @Inject constructor(
             detske = o.optBoolean("detske", false),
             hodnoceni = if (o.isNull("hodnoceni")) null else o.optDouble("hodnoceni").takeIf { !it.isNaN() && it > 0 },
             hodnoceniPocet = if (o.isNull("hodnoceni_pocet")) null else o.optInt("hodnoceni_pocet").takeIf { it > 0 },
+            puvodniNazev = o.str("puvodni_nazev"),
+            svetovaSerie = o.str("svetova_serie"),
         )
     }
 
@@ -143,4 +145,7 @@ data class KnihaMeta(
     val detske: Boolean,
     val hodnoceni: Double?,
     val hodnoceniPocet: Int?,
+    /** Původní název cizí knihy a světová série z Wikidat (server N77); null = není nebo je stejný jako český. */
+    val puvodniNazev: String? = null,
+    val svetovaSerie: String? = null,
 )

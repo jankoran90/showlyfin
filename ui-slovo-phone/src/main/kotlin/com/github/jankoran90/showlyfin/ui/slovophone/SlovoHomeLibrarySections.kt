@@ -310,6 +310,13 @@ fun SlovoSearchSettingsSection() {
             checked = rating,
             onCheckedChange = { SearchPrefs.setShowRating(ctx, it); rating = it },
         )
+        var original by remember { mutableStateOf(SearchPrefs.showOriginal(ctx)) }
+        SettingSwitchRow(
+            title = "Původní název a světová série",
+            subtitle = "V detailu cizí knihy řádek „Originál: Good Omens · Série: …“ z Wikidat",
+            checked = original,
+            onCheckedChange = { SearchPrefs.setShowOriginal(ctx, it); original = it },
+        )
         SettingChips(
             label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",
             options = SearchPrefs.shelfChoices,

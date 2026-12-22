@@ -69,6 +69,9 @@ class KnihaDetailViewModel @Inject constructor(
         /** Fáze DK: hodnocení čtenářů Databáze knih (0–5) a jejich počet; null = kniha v katalogu není. */
         val rating: Double? = null,
         val ratingCount: Int? = null,
+        /** Původní název cizí knihy a světová série z Wikidat (přes náš katalog); null = není. */
+        val originalTitle: String? = null,
+        val worldSeries: String? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -227,6 +230,8 @@ class KnihaDetailViewModel @Inject constructor(
                 year = seed.year?.toString() ?: m.rok ?: st.year,
                 rating = m.hodnoceni?.takeIf { (m.hodnoceniPocet ?: 0) >= MIN_RATINGS },
                 ratingCount = m.hodnoceniPocet,
+                originalTitle = m.puvodniNazev?.takeIf { !it.equals(st.title, ignoreCase = true) },
+                worldSeries = m.svetovaSerie,
             )
         }
     }

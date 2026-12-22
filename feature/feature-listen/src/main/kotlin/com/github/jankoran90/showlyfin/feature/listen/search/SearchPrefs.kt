@@ -56,6 +56,10 @@ object SearchPrefs {
     fun showRating(ctx: Context) = p(ctx).getBoolean("show_dk_rating", true)
     fun setShowRating(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_dk_rating", v).apply()
 
+    /** Původní název a světová série cizí knihy (Wikidata přes náš katalog) v detailu knihy. */
+    fun showOriginal(ctx: Context) = p(ctx).getBoolean("show_original_title", true)
+    fun setShowOriginal(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("show_original_title", v).apply()
+
     // ── FOLIANT F7 Hledat všude (user 2026-12-18 17:14) ──────────────────────────────────────────────
     /** Nejlepší shoda nahoře (autor / série / kniha / herec). */
     fun showTop(ctx: Context) = p(ctx).getBoolean("show_top", true)

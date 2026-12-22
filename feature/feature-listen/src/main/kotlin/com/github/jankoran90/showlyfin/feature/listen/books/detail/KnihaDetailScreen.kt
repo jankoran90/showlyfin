@@ -189,6 +189,7 @@ fun KnihaDetailScreen(
     val playingChapter = playerState.currentChapterIndex?.takeIf { playerState.isActive && playerState.currentItemId == bookId }
     val ctx = LocalContext.current
     val showRating = remember { com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs.showRating(ctx) }
+    val showOriginal = remember { com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs.showOriginal(ctx) }
     // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
     // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
     val otherVersions = if (versions.size > 1) versions else emptyList()
@@ -233,6 +234,17 @@ fun KnihaDetailScreen(
                         if (meta.isNotEmpty()) Text(
                             meta.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        // Původní název a světová série z Wikidat („Good Omens · Zeměplocha“), dá-li je katalog
+                        val puvod = listOfNotNull(
+                            st.originalTitle?.let { "Originál: $it" },
+                            st.worldSeries?.let { "Série: $it" },
+                        ).takeIf { showOriginal }
+                        if (!puvod.isNullOrEmpty()) Text(
+                            puvod.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
