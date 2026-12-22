@@ -87,7 +87,11 @@ internal fun PlayerTransportRow(
         val byChapters = chapters.isNotEmpty()
         val canSkipPrev = state.isPodcastEpisode || byChapters
         IconButton(
-            onClick = { if (byChapters) viewModel.prevChapter() else viewModel.playPrevInQueue() },
+            // Revize N11 (P2): na začátku první kapitoly dílu z fronty ◀ vrací na předchozí díl jako dřív.
+            onClick = {
+                val atStart = (state.currentChapterIndex ?: 0) == 0 && state.positionMs <= 3_000L
+                if (byChapters && !(state.isPodcastEpisode && atStart)) viewModel.prevChapter() else viewModel.playPrevInQueue()
+            },
             enabled = canSkipPrev,
             modifier = Modifier.size(44.dp),
         ) {

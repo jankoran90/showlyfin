@@ -217,15 +217,38 @@ internal fun ColumnScope.PlayerBottomList(
     onOpenSource: (ListenSourceTarget) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    // N11: díl z YouTube s kapitolami ukáže kapitoly, dokud fronta nemá další díly (jinak zůstává Fronta).
-    val queueFirst = state.isPodcastEpisode && (queue.size > 1 || (queue.isNotEmpty() && chapters.isEmpty()))
+    // N11: díl z YouTube s kapitolami a frontou s dalšími díly → přepínač Fronta | Kapitoly (revize P2: kapitoly
+    // nesmí zůstat schované za frontou); jediný díl ve frontě = rovnou kapitoly.
+    val queueAvail = state.isPodcastEpisode && queue.isNotEmpty()
+    val both = queueAvail && chapters.isNotEmpty() && queue.size > 1
+    var wantChapters by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val queueFirst = queueAvail && (chapters.isEmpty() || (both && !wantChapters))
     val otherList = when {
         queueFirst -> "Fronta"
         chapters.isNotEmpty() -> "Kapitoly"
         else -> null
     }
-    val bookmarksShown = !audioOnly && itemBookmarks.isNotEmpty() && (showBookmarks || otherList == null)
-    if (!audioOnly && itemBookmarks.isNotEmpty()) {
+    val hasBookmarks = !audioOnly && itemBookmarks.isNotEmpty()
+    val bookmarksShown = hasBookmarks && (showBookmarks || otherList == null)
+    if (both) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(vertical = com.github.jankoran90.showlyfin.core.ui.tokens.Spacing.xxs),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(com.github.jankoran90.showlyfin.core.ui.tokens.Spacing.s),
+        ) {
+            androidx.compose.material3.FilterChip(
+                selected = !bookmarksShown && !wantChapters, label = { Text("Fronta") },
+                onClick = { wantChapters = false; onShowBookmarks(false) },
+            )
+            androidx.compose.material3.FilterChip(
+                selected = !bookmarksShown && wantChapters, label = { Text("Kapitoly") },
+                onClick = { wantChapters = true; onShowBookmarks(false) },
+            )
+            if (hasBookmarks) androidx.compose.material3.FilterChip(
+                selected = bookmarksShown, onClick = { onShowBookmarks(true) },
+                label = { Text("Záložky (${itemBookmarks.size})") }, leadingIcon = { BookmarkChipIcon() },
+            )
+        }
+    } else if (hasBookmarks) {
         PlayerListToggle(otherList, itemBookmarks.size, bookmarksShown, onShowBookmarks)
     }
     if (bookmarksShown) {
