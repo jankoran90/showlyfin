@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -315,6 +316,23 @@ fun UnifiedSearchScreen(
         LaunchedEffect(resultsState) {
             resultsState.interactionSource.interactions.collect {
                 if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
+            }
+        }
+        // Tester 2.0.32 (P1): první návrat z karty po novém dotazu skončil nahoře — výsledky se při návratu načtou
+        // znovu, seznam se na chvíli zkrátí a pozici ztratí. Poslední pozici z userova posunu si proto pamatujeme
+        // a po návratu ji vrátíme, jakmile je seznam zase dost dlouhý (jednou, a jen když user mezitím neposunul).
+        var savedPos by rememberSaveable(q) { mutableStateOf<String?>(null) }
+        LaunchedEffect(resultsState) {
+            androidx.compose.runtime.snapshotFlow {
+                Triple(resultsState.firstVisibleItemIndex, resultsState.firstVisibleItemScrollOffset, resultsState.isScrollInProgress)
+            }.collect { (i, o, moving) -> if (moving) savedPos = "$i,$o" }
+        }
+        LaunchedEffect(Unit) {
+            val p = savedPos?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: return@LaunchedEffect
+            androidx.compose.runtime.snapshotFlow { resultsState.layoutInfo.totalItemsCount }.first { it > p[0] }
+            if (!resultsState.isScrollInProgress && resultsState.firstVisibleItemIndex < p[0]) {
+                userScrolled = true
+                resultsState.scrollToItem(p[0], p[1])
             }
         }
         val headKey = listOf(top?.toString(), serieHits.isNotEmpty(), catBooks.isNotEmpty(), catAuthors.isNotEmpty(),
