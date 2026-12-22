@@ -27,16 +27,21 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Nejdelší pauza tiku, když nic nehraje (N79): stav se jinak obnoví hned událostí přehrávače. */
+private const val IDLE_TICK_MS = 30_000L
+
 /**
  * Most mezi UI a [AudiobookPlayerService]. Drží jeden [MediaController] (sdílený fullscreen
- * playerem i mini-playerem), publikuje [PlayerState] (poll 500 ms + Player listener) a
+ * playerem i mini-playerem), publikuje [PlayerState] (poll 500 ms při hraní + Player listener) a
  * forwarduje příkazy. Kapitoly aktuální knihy drží zvlášť pro skip ◀▶ a název kapitoly.
  * Pro podcasty drží frontu epizod (auto-advance + auto mark-finished na konci).
  */
@@ -77,6 +82,11 @@ class AudiobookPlayerConnection @Inject constructor(
     private val pending = mutableListOf<(MediaController) -> Unit>()
     private var connecting = false
     private var pollJob: Job? = null
+    /**
+     * N79 (moto g32 21. 12. PRILIS_ZDROJU: 7,9 s CPU za 5 min v uspané appce): tik po 500 ms jen při hraní
+     * nebo načítání; jinak smyčka čeká na událost přehrávače (nejdéle [IDLE_TICK_MS]).
+     */
+    private val activeTick = MutableStateFlow(false)
     /** AMPHORA F4: minutový spánek se ztišením, otřesem a „usnul jsi v…“. */
     internal var lastFailedItem: String? = null
     private val sleep = SleepTimerEngine(context, scope, listenPrefs, sleepHost())
@@ -202,6 +212,7 @@ class AudiobookPlayerConnection @Inject constructor(
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            activeTick.value = player.isPlaying || player.playbackState == Player.STATE_BUFFERING
             pushState()
             if (player.playbackState == Player.STATE_ENDED) onPlaybackEnded()
         }
@@ -242,7 +253,9 @@ class AudiobookPlayerConnection @Inject constructor(
         pollJob = scope.launch {
             while (true) {
                 pushState()
-                delay(500)
+                controller?.let { c -> activeTick.value = c.isPlaying || c.playbackState == Player.STATE_BUFFERING }
+                if (activeTick.value) delay(500)
+                else withTimeoutOrNull(IDLE_TICK_MS) { activeTick.first { it } }
             }
         }
     }
