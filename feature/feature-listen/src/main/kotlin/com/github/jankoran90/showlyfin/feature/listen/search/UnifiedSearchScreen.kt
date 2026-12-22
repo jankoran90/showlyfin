@@ -321,10 +321,12 @@ fun UnifiedSearchScreen(
             catPeople.isNotEmpty(), vsFailed, vsLoading).joinToString()
         LaunchedEffect(headKey) { if (!userScrolled) resultsState.scrollToItem(0) }
         // Tester 2.0.17 P2: „Vše ›“ (a návrat na Vše) otevře skupinu od začátku, ne posunutou jako přehled.
-        var scrolledGroup by rememberSaveable(q) { mutableStateOf(group.name) }
-        LaunchedEffect(group) {
-            if (scrolledGroup != group.name) {
-                scrolledGroup = group.name
+        // Klíč dotaz + skupina (revize P2): nový dotaz z posunuté skupiny taky vrátí seznam nahoru.
+        var scrolledFor by rememberSaveable { mutableStateOf("$q|${group.name}") }
+        LaunchedEffect(q, group) {
+            val key = "$q|${group.name}"
+            if (scrolledFor != key) {
+                scrolledFor = key
                 resultsState.scrollToItem(0)
             }
         }
