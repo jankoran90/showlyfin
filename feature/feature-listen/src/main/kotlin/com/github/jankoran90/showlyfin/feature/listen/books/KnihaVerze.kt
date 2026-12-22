@@ -216,7 +216,8 @@ fun SourceSearchResult.toVerze(seed: KnihaSeed): KnihaVerze {
         zdroj = if (type == "youtube" || ref.startsWith("ytkniha:")) VerzeZdroj.YOUTUBE else VerzeZdroj.ROZHLAS,
         people = (cast ?: reader ?: people)?.takeIf { it.isNotBlank() && yearOf(it) == null },
         year = year ?: yearOf(subtitle),
-        durationSec = parseDurationLabel(bits.lastOrNull()),
+        // Dozor 22. 12. (Babička 53 min před 10 h): poslední část bývá „+6 nahrávek“ → délka = poslední, co se dá přečíst.
+        durationSec = bits.asReversed().firstNotNullOfOrNull(::parseDurationLabel),
         cover = thumbnail,
         description = anotace(about) ?: anotace(summary),
         complete = !PARTIAL.containsMatchIn("$title ${summary.orEmpty()}"),
