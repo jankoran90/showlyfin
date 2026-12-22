@@ -101,6 +101,27 @@ fun AudiobookPlayerConnection.playDirect(
         c.setPlaybackSpeed(startSpeed(podcast = true))
         c.playWhenReady = play
     }
+    loadYtChapters(mediaId, durationSec)
+}
+
+/** Kratší YouTube díl kapitoly nepotřebuje (a dotaz stojí serveru plnou extrakci videa). */
+private const val YT_CHAPTERS_MIN_SEC = 20 * 60
+
+/**
+ * N11 (dozor 22. 12.): dlouhá audiokniha z YouTube dostane kapitoly podle časových značek v popisu videa
+ * (server je kontroluje, radši žádné než špatné). Patří jen k dílu, který mezitím pořád hraje.
+ */
+private fun AudiobookPlayerConnection.loadYtChapters(mediaId: String, durationSec: Double) {
+    if (!mediaId.startsWith("yt:") || durationSec < YT_CHAPTERS_MIN_SEC) return
+    val gen = startGen
+    scope.launch {
+        val k = ytKapitoly.kapitoly(mediaId.removePrefix("yt:")) ?: return@launch
+        if (k.isEmpty() || startGen != gen || mediaId !in ownedMediaIds) return@launch
+        _chapters.value = k.mapIndexed { i, c ->
+            com.github.jankoran90.showlyfin.data.abs.model.Chapter(i, c.title, c.startSec, c.endSec)
+        }
+        pushState()
+    }
 }
 
 /** L2b: ulož resume pozici odcházející DIRECT epizody (RSS/YT). `mediaId` = `episodeKey` z VM. */

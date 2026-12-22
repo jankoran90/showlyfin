@@ -71,6 +71,8 @@ class AudiobookPlayerConnection @Inject constructor(
     internal val forumAutoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
     /** User 14:12: po návratu signálu poslat stav poslechu, i když už nehraje. */
     networkReturnSync: NetworkReturnSync,
+    /** N11: kapitoly dlouhé audioknihy z YouTube podle časových značek v popisu videa. */
+    internal val ytKapitoly: com.github.jankoran90.showlyfin.data.uploader.YtKapitolyRepository,
 ) {
     // Internal (ne private) = čtou/píší je extension funkce fronty v AudiobookPlayerQueue.kt.
     internal val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -436,7 +438,7 @@ class AudiobookPlayerConnection @Inject constructor(
     fun nextChapter() = withController { c ->
         val posSec = bookPosMs(c) / 1000.0
         val next = _chapters.value.firstOrNull { it.startSec > posSec + 1.0 }
-        if (next != null) seekBook(c, (next.startSec * 1000).toLong())
+        if (next != null) { seekBook(c, (next.startSec * 1000).toLong()); persistManualSeek(c) }
     }
 
     fun prevChapter() = withController { c ->
@@ -449,10 +451,11 @@ class AudiobookPlayerConnection @Inject constructor(
             _chapters.value.lastOrNull { it.startSec < (current?.startSec ?: posSec) - 0.1 }?.startSec ?: 0.0
         }
         seekBook(c, (target * 1000).toLong())
+        persistManualSeek(c)   // N11: kapitoly YouTube dílu — posun hned uložit (jinak by ho Play vrátil)
     }
 
     /** Skok na konkrétní kapitolu (čas celé knihy). Pro seznam kapitol v playeru. */
-    fun seekToChapter(startSec: Double) = withController { seekBook(it, (startSec * 1000).toLong()) }
+    fun seekToChapter(startSec: Double) = withController { seekBook(it, (startSec * 1000).toLong()); persistManualSeek(it) }
 
     fun setSpeed(speed: Float) = withController { c ->
         val s = speed.coerceIn(0.5f, 3.5f)

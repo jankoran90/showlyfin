@@ -217,9 +217,11 @@ internal fun ColumnScope.PlayerBottomList(
     onOpenSource: (ListenSourceTarget) -> Unit,
     onClearAll: () -> Unit,
 ) {
+    // N11: díl z YouTube s kapitolami ukáže kapitoly, dokud fronta nemá další díly (jinak zůstává Fronta).
+    val queueFirst = state.isPodcastEpisode && (queue.size > 1 || (queue.isNotEmpty() && chapters.isEmpty()))
     val otherList = when {
-        state.isPodcastEpisode && queue.isNotEmpty() -> "Fronta"
-        !state.isPodcastEpisode && chapters.isNotEmpty() -> "Kapitoly"
+        queueFirst -> "Fronta"
+        chapters.isNotEmpty() -> "Kapitoly"
         else -> null
     }
     val bookmarksShown = !audioOnly && itemBookmarks.isNotEmpty() && (showBookmarks || otherList == null)
@@ -234,7 +236,7 @@ internal fun ColumnScope.PlayerBottomList(
             onDelete = { viewModel.deleteBookmark(it.id) },
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
-    } else if (state.isPodcastEpisode && queue.isNotEmpty()) {
+    } else if (queueFirst) {
         InlineQueueList(
             modifier = Modifier.fillMaxWidth().weight(1f),
             queue = queue,

@@ -83,15 +83,17 @@ internal fun PlayerTransportRow(
         }
 
         // Kniha bez kapitol: Předchozí/Další kapitola nemají kam skočit → neaktivní (tester P3).
-        val canSkipPrev = state.isPodcastEpisode || chapters.isNotEmpty()
+        // N11: díl z YouTube s kapitolami (časové značky) skáče po kapitolách; za poslední kapitolou další díl fronty.
+        val byChapters = chapters.isNotEmpty()
+        val canSkipPrev = state.isPodcastEpisode || byChapters
         IconButton(
-            onClick = { if (state.isPodcastEpisode) viewModel.playPrevInQueue() else viewModel.prevChapter() },
+            onClick = { if (byChapters) viewModel.prevChapter() else viewModel.playPrevInQueue() },
             enabled = canSkipPrev,
             modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 Icons.Rounded.SkipPrevious,
-                contentDescription = if (state.isPodcastEpisode) "Předchozí epizoda z fronty" else "Předchozí kapitola",
+                contentDescription = if (byChapters) "Předchozí kapitola" else "Předchozí epizoda z fronty",
                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipPrev) 1f else 0.3f),
                 modifier = Modifier.size(28.dp),
             )
@@ -116,17 +118,17 @@ internal fun PlayerTransportRow(
 
         // Prohlídka 2026-12-19: hraný díl poslední ve frontě → ▶▶ nemá kam (playNextInQueue nic neudělá).
         val queueIdx = queue.indexOfFirst { it.episodeId == state.currentEpisodeId }
-        val canSkipNext = if (state.isPodcastEpisode) {
-            if (queueIdx >= 0) queueIdx < queue.lastIndex else queue.isNotEmpty()
-        } else chapters.isNotEmpty()
+        val nextInQueue = if (queueIdx >= 0) queueIdx < queue.lastIndex else queue.isNotEmpty()
+        val nextChapter = byChapters && (!state.isPodcastEpisode || (state.currentChapterIndex ?: -1) < chapters.lastIndex)
+        val canSkipNext = nextChapter || (state.isPodcastEpisode && nextInQueue)
         IconButton(
-            onClick = { if (state.isPodcastEpisode) viewModel.playNextInQueue() else viewModel.nextChapter() },
+            onClick = { if (nextChapter) viewModel.nextChapter() else viewModel.playNextInQueue() },
             enabled = canSkipNext,
             modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 Icons.Rounded.SkipNext,
-                contentDescription = if (state.isPodcastEpisode) "Další epizoda z fronty" else "Další kapitola",
+                contentDescription = if (nextChapter) "Další kapitola" else "Další epizoda z fronty",
                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipNext) 1f else 0.3f),
                 modifier = Modifier.size(28.dp),
             )
