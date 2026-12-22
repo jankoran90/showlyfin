@@ -2,6 +2,7 @@ package com.github.jankoran90.showlyfin.feature.listen.audioteka
 
 import com.github.jankoran90.showlyfin.core.data.ProfileRepository
 import com.github.jankoran90.showlyfin.core.domain.ProfileConfig
+import com.github.jankoran90.showlyfin.data.abs.AbsRepository
 import com.github.jankoran90.showlyfin.data.uploader.AudiobookOwnershipRepository
 import com.github.jankoran90.showlyfin.data.uploader.audioteka.AtBook
 import com.github.jankoran90.showlyfin.data.uploader.audioteka.AtRelated
@@ -15,9 +16,13 @@ import javax.inject.Inject
 class AudiotekaOwnedFilter @Inject constructor(
     private val ownership: AudiobookOwnershipRepository,
     private val profiles: ProfileRepository,
+    private val abs: AbsRepository,
 ) {
     suspend fun apply(items: List<AtBook>, refresh: Boolean = true): List<AtBook> {
         if (items.none { it.inLibrary != null }) return items
+        // Profil bez přihlášení ke knihovně audioknih (ABS) knihu neotevře → karta byla prázdná (tester 22. 12.,
+        // profil Test). Pak to není „V knihovně“, ale kniha ke koupi s ukázkou.
+        if (!abs.isConfigured) return items.map { if (it.inLibrary == null) it else it.copy(inLibrary = null, inLibraryLib = null) }
         val active = profiles.activeProfile.value ?: return items
         val cfg = profiles.activeConfig.value
         val kidsIds = profiles.getAll().filterNot { it.isAdmin }

@@ -27,6 +27,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SpokenBrowseViewModel @Inject constructor(
     private val repo: PodcastSourcesRepository,
+    private val owned: com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaOwnedFilter,
 ) : ViewModel() {
 
     data class Home(
@@ -200,6 +201,8 @@ class SpokenBrowseViewModel @Inject constructor(
                     actor = c.actor, category = c.kind, kids = kids, decade = c.decade,
                     yearFrom = c.yearFrom, yearTo = c.yearTo, forKids = c.forKids && !kids,
                 )
+                // „V knihovně“ jen u knih, které profil opravdu otevře (jako Hledat; tester 22. 12. prázdná karta).
+                val atBooks = if (kids) emptyList() else owned.apply(r.audioteka.map { b -> b.toAtBook() })
                 _category.update {
                     if (it.id != id) it else it.copy(
                         loading = false, title = if (it.searchFallback) it.title else r.title.ifBlank { it.title },
@@ -208,7 +211,7 @@ class SpokenBrowseViewModel @Inject constructor(
                         // čip Kategorie z lišty zmizel. Jednou nabídnuté kategorie téže stránky zůstávají.
                         kinds = r.categories.ifEmpty { it.kinds },
                         forKidsCount = r.forKidsCount,
-                        audioteka = if (kids) emptyList() else r.audioteka.map { b -> b.toAtBook() },
+                        audioteka = atBooks,
                     )
                 }
             } catch (e: CancellationException) {

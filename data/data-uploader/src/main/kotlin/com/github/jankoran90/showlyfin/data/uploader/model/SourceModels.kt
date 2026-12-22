@@ -88,6 +88,8 @@ data class SourceSearchResult(
     @SerializedName("hraji") val cast: String? = null,
     @SerializedName("cte") val reader: String? = null,
     @SerializedName("rok") val year: String? = null,
+    /** Hledat › knihy (`ytkniha:`): jiné nahrávky téže knihy — karta knihy je ukáže mezi verzemi (dozor 22. 12.). */
+    val alternatives: List<SourceSearchResult>? = null,
 )
 
 data class SourceSearchResponse(

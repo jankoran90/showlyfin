@@ -191,7 +191,12 @@ class KnihaDetailViewModel @Inject constructor(
      */
     private suspend fun loadYoutubeBooks(seed: KnihaSeed) {
         val hits = safe("YouTube") { sources.search(seed.title, "books") } ?: return
-        hits.filter { it.isCompleteYtBook() && seed.matches(it.title, it.autor()) }.forEach { add(it.toVerze(seed)) }
+        // Dozor 22. 12.: jiné nahrávky téže knihy (album jich ukazovalo 6, karta knihy jen hlavní) jsou taky verze.
+        // Server je skládá podle názvu a autora hlavní karty → stačí, že sedí hlavní karta (jiné bývají bez autora).
+        hits.filter { seed.matches(it.title, it.autor()) }
+            .flatMap { listOf(it) + it.alternatives.orEmpty() }
+            .filter { it.isCompleteYtBook() }
+            .forEach { add(it.toVerze(seed)) }
         publish()
     }
 
