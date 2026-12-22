@@ -250,7 +250,7 @@ fun YoutubeChannelScreen(
                 description = album.description,
                 completeness = album.uplnost,
                 // Tester F4: Pustit u YouTube verze z detailu knihy — audiokniha z YouTube je album, autoPlay se tu ztrácel.
-                autoPlay = autoPlay,
+                autoPlay = autoPlay && state.channel == channel && !state.isLoading,
                 // Jiné nahrávky + související (herci, police) — dílo z Procházet je album (user 20:01 „Tři spravedliví…
                 // toho dost chybí“: footer se tu dřív zahazoval).
                 footer = run {
@@ -270,7 +270,7 @@ fun YoutubeChannelScreen(
 
     if (!showSearch && SeriesBookGate(
             layout = layout, shelfItems = bookShelfItems, seriesFiltered = if (seriesFilter != null || asBook) bookEpisodes else null,
-            wholeAsBook = asBook, autoPlay = autoPlay,
+            wholeAsBook = asBook, autoPlay = autoPlay && state.channel == channel && !state.isLoading,
             showTitle = state.channelTitle ?: channelTitle, seriesTitleOf = { seriesTitleOf(it.title) },
             keyOf = viewModel::episodeKey,
             chaptersOf = { m -> PodcastEpisodeSeriesGrouping.chapterOrder(m, { it.title }, { it.uploadDate }).map(::chapterOf) },

@@ -86,18 +86,20 @@ internal fun PlayerTransportRow(
         // N11: díl z YouTube s kapitolami (časové značky) skáče po kapitolách; za poslední kapitolou další díl fronty.
         val byChapters = chapters.isNotEmpty()
         val canSkipPrev = state.isPodcastEpisode || byChapters
+        // Na začátku 1. kapitoly jen když ve frontě předchozí díl je (tester 2.0.28: jinak ⏮ = začátek, uložený).
+        val atStart = (state.currentChapterIndex ?: 0) == 0 && state.positionMs <= 3_000L
+        val prevToQueue = state.isPodcastEpisode && atStart && queue.indexOfFirst { it.episodeId == state.currentEpisodeId } > 0
         IconButton(
             // Revize N11 (P2): na začátku první kapitoly dílu z fronty ◀ vrací na předchozí díl jako dřív.
             onClick = {
-                val atStart = (state.currentChapterIndex ?: 0) == 0 && state.positionMs <= 3_000L
-                if (byChapters && !(state.isPodcastEpisode && atStart)) viewModel.prevChapter() else viewModel.playPrevInQueue()
+                if (byChapters && !prevToQueue) viewModel.prevChapter() else viewModel.playPrevInQueue()
             },
             enabled = canSkipPrev,
             modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 Icons.Rounded.SkipPrevious,
-                contentDescription = if (byChapters) "Předchozí kapitola" else "Předchozí epizoda z fronty",
+                contentDescription = if (byChapters && !prevToQueue) "Předchozí kapitola" else "Předchozí epizoda z fronty",
                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (canSkipPrev) 1f else 0.3f),
                 modifier = Modifier.size(28.dp),
             )

@@ -93,6 +93,8 @@ class YoutubeChannelViewModel @Inject constructor(
         val album: com.github.jankoran90.showlyfin.data.uploader.model.YtAlbumMeta? = null,
         /** Jiné nahrávky téže audioknihy z YouTube (prázdné u ostatních zdrojů). */
         val alternatives: List<com.github.jankoran90.showlyfin.data.uploader.model.YtAlbumAlternative> = emptyList(),
+        /** Tester 2.0.28 (P1): kanál / dílo, ke kterému stav patří — Pustit nesmí vzít díly předchozího díla. */
+        val channel: String? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -135,7 +137,7 @@ class YoutubeChannelViewModel @Inject constructor(
         if (loadedFor != channel) _rawEpisodes.value = emptyList()
         loadedFor = channel
         fromOfflineCache = false
-        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null, alternatives = emptyList()) }
+        _state.update { it.copy(isLoading = true, error = null, channelThumbnail = null, album = null, alternatives = emptyList(), channel = channel) }
         viewModelScope.launch {
             val result = runCatching { uploaderDs.getYtFeed(baseUrl, cookie, channel, limit = YoutubeFeedPrefs.limit(prefs)) }
             // VM sdílí všechny detaily kanálu (Jiné nahrávky → zpět dřív, než se načte): opožděná odpověď
