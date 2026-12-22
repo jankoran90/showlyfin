@@ -26,10 +26,15 @@ class SpokenSearchViewModel @Inject constructor(private val repo: PodcastSources
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
+    private var last: Pair<String, Boolean>? = null   // dotaz + dětský profil posledního hotového / běžícího hledání
 
     fun setQuery(q: String, kids: Boolean) {
-        job?.cancel()
         val query = q.trim()
+        // Tester 2.0.33 (P1): návrat z karty volá setQuery znovu se stejným dotazem → výsledky se smazaly, řádek
+        // „Hry a četba“ na chvíli zmizel a seznam se ukotvil o sekci dál (+695 px). Stejný dotaz = nic nedělat.
+        if (last == (query to kids) && (job?.isActive == true || _state.value.results.isNotEmpty())) return
+        last = query to kids
+        job?.cancel()
         if (query.length < 2) {
             _state.value = State()
             return
