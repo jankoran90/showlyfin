@@ -217,7 +217,8 @@ fun SourceSearchResult.toVerze(seed: KnihaSeed): KnihaVerze {
         people = (cast ?: reader ?: people)?.takeIf { it.isNotBlank() && yearOf(it) == null },
         year = year ?: yearOf(subtitle),
         // Dozor 22. 12. (Babička 53 min před 10 h): poslední část bývá „+6 nahrávek“ → délka = poslední, co se dá přečíst.
-        durationSec = bits.asReversed().firstNotNullOfOrNull(::parseDurationLabel),
+        // Délka ze serveru (sekundy); jen starší karty bez ní se čtou z textu podtitulku (dozor 22. 12.: křehké).
+        durationSec = durationSec?.takeIf { it > 0 } ?: bits.asReversed().firstNotNullOfOrNull(::parseDurationLabel),
         cover = thumbnail,
         description = anotace(about) ?: anotace(summary),
         complete = !PARTIAL.containsMatchIn("$title ${summary.orEmpty()}"),
@@ -294,6 +295,11 @@ fun anotace(text: String?): String? =
 private val ORPHAN_TAIL = Regex("(?<=[.!?…])\\s+a\\s+další(ch)?\\s*[.…]*\\s*$", RegexOption.IGNORE_CASE)
 
 fun delkaLabel(sec: Double): String {
+    // Dozor 22. 12.: „10 h 0“ → „10 h“, jinak „9 h 47 min“.
     val min = (sec / 60).toInt()
-    return if (min >= 60) "${min / 60} h ${min % 60}" else "$min min"
+    return when {
+        min < 60 -> "$min min"
+        min % 60 == 0 -> "${min / 60} h"
+        else -> "${min / 60} h ${min % 60} min"
+    }
 }

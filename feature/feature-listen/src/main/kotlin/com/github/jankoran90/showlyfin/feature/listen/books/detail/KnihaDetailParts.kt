@@ -152,7 +152,8 @@ internal fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, o
         Column(Modifier.weight(1f).padding(start = Spacing.m)) {
             Text(
                 // Kdo čte („namluvil …“ / „hrají …“); neuvádí-li to zdroj, název nahrávky
-                v.peopleLabel() ?: when (v.zdroj) {
+                // Dozor 22. 12.: verze z YouTube se jmenovaly všechny stejně → kanál, který ji nahrál
+                v.peopleLabel() ?: v.work?.uploader?.takeIf { it.isNotBlank() }?.let { "nahrál $it" } ?: when (v.zdroj) {
                     // Tester 2.0.3: kniha z knihovny se žánrem dramatizace (ABS „Rozhlasová dramatizace…“)
                     // je v záložce Dramatizace s ikonou masek — popisek nesmí tvrdit „Audiokniha“.
                     VerzeZdroj.KNIHOVNA -> if (v.druh == KnihaDruh.DRAMA) "Dramatizace z knihovny" else "Audiokniha z knihovny"

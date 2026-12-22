@@ -90,6 +90,10 @@ data class SourceSearchResult(
     @SerializedName("rok") val year: String? = null,
     /** Hledat › knihy (`ytkniha:`): jiné nahrávky téže knihy — karta knihy je ukáže mezi verzemi (dozor 22. 12.). */
     val alternatives: List<SourceSearchResult>? = null,
+    /** Délka celé nahrávky v sekundách (dozor 22. 12.: ne z textu podtitulku); null = server ji nezná. */
+    @SerializedName("delka") val durationSec: Double? = null,
+    /** Kdo nahrávku nahrál na YouTube (kanál) — rozliší stejnojmenné verze na kartě knihy. */
+    @SerializedName("nahral") val uploader: String? = null,
 )
 
 data class SourceSearchResponse(
