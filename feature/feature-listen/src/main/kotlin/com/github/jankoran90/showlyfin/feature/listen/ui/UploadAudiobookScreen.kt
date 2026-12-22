@@ -82,6 +82,9 @@ fun UploadAudiobookScreen(
         viewModel.syncFromManager()
         viewModel.refreshUploaded()
     }
+    LaunchedEffect(Unit) {
+        viewModel.notices.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
 
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var firstFileName by remember { mutableStateOf<String?>(null) }

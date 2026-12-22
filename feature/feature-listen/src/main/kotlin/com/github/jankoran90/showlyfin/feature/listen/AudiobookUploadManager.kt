@@ -15,7 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -64,6 +66,13 @@ class AudiobookUploadManager @Inject constructor(
     private val lastId = java.util.concurrent.atomic.AtomicLong(0)
 
     /**
+     * Odmítnutý pokus o nahrání (revize 2.0.25): jednorázová hláška MIMO [state] — stav patří běžícímu nahrávání
+     * (třeba dovozu z Audioteky) a odmítnutý pokus ho nesmí přepsat.
+     */
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val notices = _notices.asSharedFlow()
+
+    /**
      * Spustí upload (pokud žádný neběží): nahodí foreground službu a v [scope] pošle [uris] na
      * uploader backend po kouscích (session → chunky → finish per soubor → finalize).
      * Průběh 0..1 do [state]; výsledek/chyba do [state].
@@ -82,12 +91,15 @@ class AudiobookUploadManager @Inject constructor(
         recipient: OwnAudiobookLibrary.Recipient? = null,
     ) {
         scope.launch {
+            if (running.get()) { _notices.tryEmit(BUSY); return@launch }
             val own = (recipient ?: ownLibrary.defaultRecipient())?.let { ownLibrary.resolve(it) }
             if (own == null) {
-                _state.value = UploadState(isUploading = false, error = "Knihovnu pro zvoleného majitele se nepodařilo určit, zkus to znovu.")
+                val msg = "Knihovnu pro zvoleného majitele se nepodařilo určit, zkus to znovu."
+                // Mezitím se rozběhlo jiné nahrávání → jeho stav nepřepisuj (P1 revize 2.0.25).
+                if (running.get()) _notices.tryEmit(msg) else _state.value = UploadState(isUploading = false, error = msg)
                 return@launch
             }
-            upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner)
+            if (upload(uris, own.library.id, title, author, autoMatch, coverUri, owner = own.owner) == 0L) _notices.tryEmit(BUSY)
         }
     }
 
@@ -262,5 +274,6 @@ class AudiobookUploadManager @Inject constructor(
         private const val CHUNK_SIZE = 4 * 1024 * 1024
         private const val MAX_CHUNK_RETRIES = 5
         private val RETRY_DELAYS_MS = listOf(1000L, 2000L, 4000L, 8000L, 16000L)
+        private const val BUSY = "Už se nahrává jiná kniha. Počkej, až doběhne, a zkus to znovu."
     }
 }

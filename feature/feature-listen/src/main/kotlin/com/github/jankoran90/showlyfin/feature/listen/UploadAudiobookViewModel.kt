@@ -143,6 +143,9 @@ class UploadAudiobookViewModel @Inject constructor(
         uploadManager.uploadToOwnLibrary(uris, title, author, autoMatch, coverUri, _state.value.owner)
     }
 
+    /** Odmítnuté pokusy o nahrání (běží jiné nahrávání) — obrazovka je ukáže jako hlášku. */
+    val notices = uploadManager.notices
+
     fun selectOwner(owner: OwnAudiobookLibrary.Recipient) = _state.update { it.copy(owner = owner) }
 
     fun consumeError() = _state.update { it.copy(error = null) }
