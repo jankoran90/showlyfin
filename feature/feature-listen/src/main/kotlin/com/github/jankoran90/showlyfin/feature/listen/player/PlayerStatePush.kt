@@ -90,6 +90,7 @@ internal fun AudiobookPlayerConnection.pushState() {
     lastFailedItem = failedItem
 
     forumAutoSave.tick(currentEpisode?.episodeId, c.isPlaying)
+    workAutoSave.tick(currentEpisode, c.isPlaying)
 
     // Prohlídka (P1): aktivní profil se už přepnul, ale zastavení přehrávání ještě nedoběhlo → pozice
     // patří starému posluchači a nesmí se zapsat novému profilu.

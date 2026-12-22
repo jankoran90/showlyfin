@@ -69,6 +69,8 @@ class AudiobookPlayerConnection @Inject constructor(
     internal val listenStats: com.github.jankoran90.showlyfin.feature.listen.stats.ListenStatsStore,
     /** FOLIANT ZD3: nahrávka z fóra se po N min poslechu sama uloží do knihovny. */
     internal val forumAutoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
+    /** N85: audiokniha z YouTube a dílo Rozhlasu se po N min poslechu samy přidají do knihovny. */
+    internal val workAutoSave: com.github.jankoran90.showlyfin.feature.listen.books.parovani.WorkAutoSave,
     /** User 14:12: po návratu signálu poslat stav poslechu, i když už nehraje. */
     networkReturnSync: NetworkReturnSync,
     /** N11: kapitoly dlouhé audioknihy z YouTube podle časových značek v popisu videa. */

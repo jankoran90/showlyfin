@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 import com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSavePrefs
+import com.github.jankoran90.showlyfin.feature.listen.books.parovani.WorkAutoSavePrefs
 import com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookFilter
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookSort
@@ -159,7 +160,16 @@ fun SlovoLibrarySection() {
             labelOf = { if (it == 0) "nikdy" else "$it min" },
             onSelect = { ForumAutoSavePrefs.setMinutes(ctx, it); autoSaveMin = it },
         )
-        if (autoSaveMin > 0) {
+        // N85: audiokniha z YouTube a dílo Rozhlasu taky (bez vlastní volby platí stejná jako u fóra).
+        var workSaveMin by remember { mutableStateOf(WorkAutoSavePrefs.minutes(ctx)) }
+        SettingChips(
+            label = "Audioknihu z YouTube a dílo Rozhlasu přidat do knihovny po poslechu (server je stáhne)",
+            options = WorkAutoSavePrefs.OPTIONS,
+            selected = workSaveMin,
+            labelOf = { if (it == 0) "nikdy" else "$it min" },
+            onSelect = { WorkAutoSavePrefs.setMinutes(ctx, it); workSaveMin = it },
+        )
+        if (autoSaveMin > 0 || workSaveMin > 0) {
             var autoDownload by remember { mutableStateOf(ForumAutoSavePrefs.downloadAfter(ctx)) }
             SettingChips(
                 label = "Po přidání do knihovny knihu stáhnout i do telefonu (poslech bez signálu)",

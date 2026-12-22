@@ -161,7 +161,7 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
         "Knihovna", Icons.AutoMirrored.Rounded.LibraryBooks, SlovoSettingsCategory.LIBRARY,
         // Tester 2.0.3: „fora“ ani „server“ volbu „Knihu z fóra přidat do knihovny“ nenašly.
         "knihy pořady řazení filtr seznam mřížka obalů velikost řádku náhledu ukázat sloupců " +
-            "fórum fóra z fóra nahrávka přidat do knihovny uložit po poslechu natrvalo server audiobookshelf stáhnout do telefonu",
+            "fórum fóra z fóra nahrávka přidat do knihovny uložit po poslechu natrvalo server audiobookshelf stáhnout do telefonu youtube rozhlas audiokniha dílo",
         adultOnly = false,
     ) { SlovoLibrarySection() },
     SlovoSettingEntry(
