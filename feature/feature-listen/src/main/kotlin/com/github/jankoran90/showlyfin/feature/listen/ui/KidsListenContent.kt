@@ -235,6 +235,9 @@ fun KidsListenContent(
                             .map { (src, slug, t) -> KidsShelfItem.SeriesItem(src, slug, t) } +
                         episodeItems + workCards
                     ).sortedWith(compareBy(collator) { it.sortKey })
+                    // Pád Matyho telefonu 16. 12. (1.0.140): dva zdroje bez id i klíče = dvakrát „src_src:“ → mřížka padá
+                    // dokola. Zdvojený klíč nesmí shodit obrazovku — ponech první výskyt.
+                    .distinctBy { it.itemKey }
             }
             // Dlouhý stisk na pořadu/sérii → „Stáhnout všechny díly" (user 2026-10-12; od 2026-11-21 bez fronty).
             val shelfMessage by shelfActions.message.collectAsStateWithLifecycle()

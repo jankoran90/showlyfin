@@ -143,6 +143,8 @@ fun FollowingContent(
                     )
                 }
             }
+            // Zdvojený klíč karty (zdroj bez id, stejná skupina dvakrát) by shodil LazyColumn (pád 16. 12.).
+            .distinctBy { it.itemKey }
     }
     val hasContent = libraryCards.isNotEmpty()
 
