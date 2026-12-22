@@ -316,13 +316,11 @@ fun UnifiedSearchScreen(
         // (LaunchedEffect(resultsState), běží dál) psaly posun do stavu PŘEDCHOZÍHO dotazu → první návrat z karty
         // po novém dotazu nenašel nic a skočil nahoru. Jeden stav pro všechny dotazy; nový dotaz ho jen vynuluje.
         var userScrolled by rememberSaveable { mutableStateOf(false) }
-        var savedPos by rememberSaveable { mutableStateOf<String?>(null) }
         var posFor by rememberSaveable { mutableStateOf(q) }
         LaunchedEffect(q) {
             if (posFor != q) {
                 posFor = q
                 userScrolled = false
-                savedPos = null
             }
         }
         LaunchedEffect(resultsState) {
@@ -330,22 +328,10 @@ fun UnifiedSearchScreen(
                 if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
             }
         }
-        // Tester 2.0.32 (P1): první návrat z karty po novém dotazu skončil nahoře — výsledky se při návratu načtou
-        // znovu, seznam se na chvíli zkrátí a pozici ztratí. Poslední pozici z userova posunu si proto pamatujeme
-        // a po návratu ji vrátíme, jakmile je seznam zase dost dlouhý (jednou, a jen když user mezitím neposunul).
-        LaunchedEffect(resultsState) {
-            androidx.compose.runtime.snapshotFlow {
-                Triple(resultsState.firstVisibleItemIndex, resultsState.firstVisibleItemScrollOffset, resultsState.isScrollInProgress)
-            }.collect { (i, o, moving) -> if (moving) savedPos = "$i,$o" }
-        }
-        LaunchedEffect(Unit) {
-            val p = savedPos?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: return@LaunchedEffect
-            androidx.compose.runtime.snapshotFlow { resultsState.layoutInfo.totalItemsCount }.first { it > p[0] }
-            if (!resultsState.isScrollInProgress && resultsState.firstVisibleItemIndex < p[0]) {
-                userScrolled = true
-                resultsState.scrollToItem(p[0], p[1])
-            }
-        }
+        // Tester 2.0.33: dřívější obnova „poslední pozice z posunu“ (savedPos) posouvala seznam o sekci vedle — pozice
+        // se brala jen během tahu, a když se pak nad ní doplnila / zmenšila skupina, index už neseděl. Log HLEDAT_POS
+        // ukázal, že se seznam při návratu nezkracuje (first=13, total=23) a pozici drží sám rememberLazyListState;
+        // stačí, aby ho efekt „nahoru“ nepřepsal (userScrolled přežije odchod na kartu).
         val headKey = listOf(top?.toString(), serieHits.isNotEmpty(), catBooks.isNotEmpty(), catAuthors.isNotEmpty(),
             catPeople.isNotEmpty(), vsFailed, vsLoading).joinToString()
         LaunchedEffect(headKey) { if (!userScrolled) resultsState.scrollToItem(0) }
