@@ -25,7 +25,8 @@ data class QueuedEpisode(
 ) {
     /** Název ve frontě: díl knihy s číslem kapitoly (díly NaVýbornou mají stejný název, user 19. 12.). */
     val queueTitle: String
-        get() = if (bookChapter > 0) "Kap. $bookChapter/$bookChapters · $title" else title
+        // N80: kniha v jednom dílu (dlouhé video z YouTube) nemá „Kap. 1/1“ — kapitoly má vlastní, uvnitř dílu.
+        get() = if (bookChapter > 0 && bookChapters > 1) "Kap. $bookChapter/$bookChapters · $title" else title
 }
 
 /** Přímý audio zdroj (RSS enclosure nebo náš YouTube proxy) pro frontu/přehrávač bez ABS. */

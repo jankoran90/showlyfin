@@ -240,7 +240,8 @@ fun KnihaDetailScreen(
                         // Původní název a světová série z Wikidat („Good Omens · Zeměplocha“), dá-li je katalog
                         val puvod = listOfNotNull(
                             st.originalTitle?.let { "Originál: $it" },
-                            st.worldSeries?.let { "Série: $it" },
+                            // N80: má-li kniha pod sebou blok Série, druhý řádek „Série:“ by se jen opakoval (Cizinec).
+                            st.worldSeries?.takeIf { serieSt.serie == null || onOpenSerie == null }?.let { "Série: $it" },
                         ).takeIf { showOriginal }
                         if (!puvod.isNullOrEmpty()) Text(
                             puvod.joinToString(" · "),

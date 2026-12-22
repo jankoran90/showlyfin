@@ -112,16 +112,32 @@ private const val YT_CHAPTERS_MIN_SEC = 20 * 60
  * (server je kontroluje, radši žádné než špatné). Patří jen k dílu, který mezitím pořád hraje.
  */
 private fun AudiobookPlayerConnection.loadYtChapters(mediaId: String, durationSec: Double) {
+    ytChaptersFor = mediaId
     if (!mediaId.startsWith("yt:") || durationSec < YT_CHAPTERS_MIN_SEC) return
     val gen = startGen
     scope.launch {
         val k = ytKapitoly.kapitoly(mediaId.removePrefix("yt:")) ?: return@launch
-        if (k.isEmpty() || startGen != gen || mediaId !in ownedMediaIds) return@launch
+        val playing = mediaId in ownedMediaIds || controller?.currentMediaItem?.mediaId == mediaId
+        if (k.isEmpty() || startGen != gen || !playing || ytChaptersFor != mediaId) return@launch
         _chapters.value = k.mapIndexed { i, c ->
             com.github.jankoran90.showlyfin.data.abs.model.Chapter(i, c.title, c.startSec, c.endSec)
         }
         pushState()
     }
+}
+
+/**
+ * N80: díl z YouTube, který se do přehrávače dostal jinou cestou než [playDirect] (Android Auto, sluchátka,
+ * znovupřipojení appky k běžící službě), dostane kapitoly taky — jednou na díl, ne při každé události.
+ */
+internal fun AudiobookPlayerConnection.ensureYtChapters(c: MediaController) {
+    val id = c.currentMediaItem?.mediaId ?: return
+    if (!id.startsWith("yt:") || id == ytChaptersFor) return
+    // Čeká se na vlastní přepnutí ([playDirect]/[playBook]) — hraje ještě odcházející díl, ten kapitoly nechce.
+    if (ownSwitchSince != 0L) return
+    val extrasDur = c.currentMediaItem?.mediaMetadata?.extras?.getDouble(AudiobookPlayerService.KEY_DURATION_SEC) ?: 0.0
+    val dur = extrasDur.takeIf { it > 0 } ?: (c.duration.takeIf { it > 0 }?.div(1000.0) ?: return)
+    loadYtChapters(id, dur)
 }
 
 /** L2b: ulož resume pozici odcházející DIRECT epizody (RSS/YT). `mediaId` = `episodeKey` z VM. */

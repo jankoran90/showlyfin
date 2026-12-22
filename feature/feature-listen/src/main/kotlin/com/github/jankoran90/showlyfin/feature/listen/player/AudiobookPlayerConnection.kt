@@ -121,6 +121,9 @@ class AudiobookPlayerConnection @Inject constructor(
     internal val _chapters = MutableStateFlow<List<Chapter>>(emptyList())
     val chapters = _chapters.asStateFlow()
 
+    /** N80: díl z YouTube, pro který už se kapitoly načítaly ([ensureYtChapters] je nechce znovu). */
+    internal var ytChaptersFor: String? = null
+
     /** Fronta podcastových epizod. Naplní se reaktivně (viz init) — per profil, ne natvrdo při konstrukci. */
     internal val _queue = MutableStateFlow<List<QueuedEpisode>>(emptyList())
     val queue = _queue.asStateFlow()
@@ -166,6 +169,7 @@ class AudiobookPlayerConnection @Inject constructor(
         withController { c -> c.stop(); c.clearMediaItems() }
         currentEpisode = null
         _chapters.value = emptyList()
+        ytChaptersFor = null
         _state.value = PlayerState()
     }
 
@@ -177,6 +181,7 @@ class AudiobookPlayerConnection @Inject constructor(
         withController { c -> c.clearMediaItems(); c.stop() }
         currentEpisode = null
         _chapters.value = emptyList()
+        ytChaptersFor = null
         _state.value = PlayerState()
     }
 
@@ -226,6 +231,7 @@ class AudiobookPlayerConnection @Inject constructor(
         override fun onEvents(player: Player, events: Player.Events) {
             activeTick.value = player.isPlaying || player.playbackState == Player.STATE_BUFFERING
             pushState()
+            controller?.let { ensureYtChapters(it) }
             if (player.playbackState == Player.STATE_ENDED) onPlaybackEnded()
         }
     }
@@ -246,6 +252,7 @@ class AudiobookPlayerConnection @Inject constructor(
             pending.clear()
             blocks.forEach { it(c) }
             pushState()
+            ensureYtChapters(c)
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -299,6 +306,7 @@ class AudiobookPlayerConnection @Inject constructor(
         // odejde až přirozeným dohráním. Když ve frontě ještě není (spuštěná z detailu), přidej ji nahoru.
         if (episode != null) queueOrRefresh(episode)
         _chapters.value = pb.chapters
+        ytChaptersFor = null
         bookTitle = pb.title
         bookAuthor = pb.author
         _state.update {
@@ -531,6 +539,7 @@ class AudiobookPlayerConnection @Inject constructor(
         }
         currentEpisode = null
         _chapters.value = emptyList()
+        ytChaptersFor = null
         setQueue(emptyList())
         _state.value = PlayerState()
     }
