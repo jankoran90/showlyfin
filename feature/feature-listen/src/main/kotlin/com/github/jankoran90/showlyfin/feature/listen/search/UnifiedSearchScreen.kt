@@ -312,7 +312,19 @@ fun UnifiedSearchScreen(
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
         // Dozor 22. 12. (tester 14:49): po návratu z karty se efekty níž pouštěly znovu a vracely seznam nahoru →
         // „posunul“ i poslední skupina přežijí odchod na kartu (uložený stav), nahoru jen při skutečné změně.
-        var userScrolled by rememberSaveable(q) { mutableStateOf(false) }
+        // Tester 2.0.32 (log HLEDAT_POS): rememberSaveable(q) dával s novým dotazem NOVÝ stav, ale sběrače níž
+        // (LaunchedEffect(resultsState), běží dál) psaly posun do stavu PŘEDCHOZÍHO dotazu → první návrat z karty
+        // po novém dotazu nenašel nic a skočil nahoru. Jeden stav pro všechny dotazy; nový dotaz ho jen vynuluje.
+        var userScrolled by rememberSaveable { mutableStateOf(false) }
+        var savedPos by rememberSaveable { mutableStateOf<String?>(null) }
+        var posFor by rememberSaveable { mutableStateOf(q) }
+        LaunchedEffect(q) {
+            if (posFor != q) {
+                posFor = q
+                userScrolled = false
+                savedPos = null
+            }
+        }
         LaunchedEffect(resultsState) {
             resultsState.interactionSource.interactions.collect {
                 if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
@@ -321,7 +333,6 @@ fun UnifiedSearchScreen(
         // Tester 2.0.32 (P1): první návrat z karty po novém dotazu skončil nahoře — výsledky se při návratu načtou
         // znovu, seznam se na chvíli zkrátí a pozici ztratí. Poslední pozici z userova posunu si proto pamatujeme
         // a po návratu ji vrátíme, jakmile je seznam zase dost dlouhý (jednou, a jen když user mezitím neposunul).
-        var savedPos by rememberSaveable(q) { mutableStateOf<String?>(null) }
         LaunchedEffect(resultsState) {
             androidx.compose.runtime.snapshotFlow {
                 Triple(resultsState.firstVisibleItemIndex, resultsState.firstVisibleItemScrollOffset, resultsState.isScrollInProgress)
