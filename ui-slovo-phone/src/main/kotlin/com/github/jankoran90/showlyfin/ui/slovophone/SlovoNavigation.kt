@@ -74,7 +74,7 @@ val KidsBarSections = listOf(SlovoSection.DOMU, SlovoSection.POSLECH, SlovoSecti
 
 /**
  * AMPHORA F1 / KO1 — nabídka Víc pod avatarem (nahradila postranní menu): nahoře profil (ťuk = Profil,
- * přepnutí), pak Objevit · Zdroje · Stahování · Katalog (pořadí a skrytí v Nastavení), dole Nastavení.
+ * přepnutí), pak Stažené · Záložky · Statistiky · Zdroje a účty (pořadí a skrytí v Nastavení), dole Nastavení.
  * Dítě (otevře jen rodič podržením rohu): Profil + Nastavení.
  */
 @OptIn(ExperimentalMaterial3Api::class)

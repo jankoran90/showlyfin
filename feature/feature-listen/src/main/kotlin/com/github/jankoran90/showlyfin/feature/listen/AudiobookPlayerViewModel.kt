@@ -27,6 +27,7 @@ import com.github.jankoran90.showlyfin.feature.listen.player.dismissWakeMark
 import com.github.jankoran90.showlyfin.feature.listen.player.returnToWakeMark
 import com.github.jankoran90.showlyfin.feature.listen.player.setShowBoost
 import com.github.jankoran90.showlyfin.feature.listen.player.setSkipSilence
+import com.github.jankoran90.showlyfin.feature.listen.player.preview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -239,6 +240,8 @@ class AudiobookPlayerViewModel @Inject constructor(
         startSec: Double? = null,
         episodeId: String? = null,
         asKid: Boolean = false,
+        /** false = jen připravit (klep na mini přehrávač s poslední položkou), nepřehrávat. */
+        play: Boolean = true,
     ) {
         val kid = asKid && episodeId == null
         val key = (if (kid) "kid:" else "") + if (episodeId != null) "$itemId/$episodeId" else itemId
@@ -258,7 +261,7 @@ class AudiobookPlayerViewModel @Inject constructor(
             }
             // Tester ZD3 (2026-12-18): „Pokračovat“ u načtené POZASTAVENÉ knihy jen otevřel přehrávač.
             // Volající chce poslouchat → rozjeď ji (opakovaný vstup na obrazovku hlídá rememberSaveable v UI).
-            if (!s.isPlaying) connection.play()
+            if (play && !s.isPlaying) connection.play()
             return
         }
         openedFor = key
@@ -316,7 +319,7 @@ class AudiobookPlayerViewModel @Inject constructor(
                     val ep = if (episodeId != null) {
                         QueuedEpisode(itemId, episodeId, pb.title, pb.coverUrl)
                     } else null
-                    connection.playBook(pb, fromStart, startSec, ep, itemId, localProgress = kidPb == null)
+                    connection.playBook(pb, fromStart, startSec, ep, itemId, play = play, localProgress = kidPb == null)
                 }
                 .onFailure {
                     Timber.w(it, "[Listen] startPlayback selhal")
@@ -396,6 +399,23 @@ class AudiobookPlayerViewModel @Inject constructor(
 
     // ──────── Fronta (podcast epizody) ────────
     fun playQueued(episode: QueuedEpisode) = connection.playQueued(episode)
+
+    /** Katalog #25 OP1: naposledy přehrávaná položka (mini přehrávač po studeném startu). */
+    val lastPlayed = connection.lastPlayed
+
+    /** Obal knihy podle ABS id — přehrávač ho ukáže hned, ještě před startem (OP2). */
+    fun coverFor(itemId: String): String = repo.coverUrl(itemId)
+
+    /** Pustí ([play]) nebo jen připraví poslední položku; název a obal se v přehrávači ukážou hned. */
+    fun resumeLast(play: Boolean) {
+        val last = connection.lastPlayed.value ?: return
+        connection.preview(last.title, last.author, last.narrator, last.coverUrl)
+        val ep = last.episode
+        when {
+            ep != null -> if (play) connection.playQueued(ep) else connection.prepareQueued(ep)
+            last.itemId != null -> open(last.itemId, fromStart = false, asKid = last.asKid, play = play)
+        }
+    }
     fun prepareQueued(episode: QueuedEpisode) = connection.prepareQueued(episode)
     fun playNextInQueue() = connection.playNextInQueue()
     fun playPrevInQueue() = connection.playPrevInQueue()

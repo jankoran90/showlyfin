@@ -87,6 +87,28 @@ class ListenPlayerPrefs @Inject constructor(
         get() = prefs.getBoolean("slovo_chip_silence", false)
         set(v) = prefs.edit { putBoolean("slovo_chip_silence", v) }
 
+    // ── Katalog #25 OP2 (PR1): řada čipů 1,2× · Spánek · Kapitoly · Záložka · Verze pod ovládáním ──
+
+    /** Rychlost, spánek a záložka jako čipy pod ovládáním (vypnuto = ikony v řadě ovládání a záložka u názvu jako dřív). */
+    var chipRow: Boolean
+        get() = prefs.getBoolean("slovo_player_chip_row", true)
+        set(v) = prefs.edit { putBoolean("slovo_player_chip_row", v) }
+
+    /** Čip Kapitoly (seznam kapitol v panelu), jen má-li položka kapitoly. */
+    var chipChapters: Boolean
+        get() = prefs.getBoolean("slovo_chip_chapters", true)
+        set(v) = prefs.edit { putBoolean("slovo_chip_chapters", v) }
+
+    /** Čip Verze (karta knihy s jinými nahrávkami), jen u knihy. */
+    var chipVersions: Boolean
+        get() = prefs.getBoolean("slovo_chip_versions", true)
+        set(v) = prefs.edit { putBoolean("slovo_chip_versions", v) }
+
+    /** Značky kapitol pod časovou osou přehrávače. */
+    var chapterMarks: Boolean
+        get() = prefs.getBoolean("slovo_chapter_marks", true)
+        set(v) = prefs.edit { putBoolean("slovo_chapter_marks", v) }
+
     /** Po záložce z přehrávače se hned zeptat na poznámku (jinak jen potvrzení s tlačítkem Poznámka). */
     var bookmarkAskNote: Boolean
         get() = prefs.getBoolean("slovo_bookmark_ask_note", false)

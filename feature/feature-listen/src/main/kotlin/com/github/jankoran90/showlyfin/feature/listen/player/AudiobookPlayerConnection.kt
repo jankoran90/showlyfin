@@ -75,6 +75,7 @@ class AudiobookPlayerConnection @Inject constructor(
     networkReturnSync: NetworkReturnSync,
     /** N11: kapitoly dlouhé audioknihy z YouTube podle časových značek v popisu videa. */
     internal val ytKapitoly: com.github.jankoran90.showlyfin.data.uploader.YtKapitolyRepository,
+    internal val lastPlayedStore: LastPlayedStore,
 ) {
     // Internal (ne private) = čtou/píší je extension funkce fronty v AudiobookPlayerQueue.kt.
     internal val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -133,6 +134,10 @@ class AudiobookPlayerConnection @Inject constructor(
     internal val _queue = MutableStateFlow<List<QueuedEpisode>>(emptyList())
     val queue = _queue.asStateFlow()
 
+    /** Katalog #25 OP1: poslední položka profilu pro mini přehrávač (LastPlayedTracking.kt). */
+    internal val _lastPlayed = MutableStateFlow<LastPlayed?>(null)
+    val lastPlayed = _lastPlayed.asStateFlow()
+
     /** Profil, jehož frontu [_queue] právě drží — [setQueue]/persistQueue z AudiobookPlayerQueue.kt
      * potřebují vědět, do kterého per-profil slotu zapsat (internal = čtou ho extension funkce). */
     internal var queueProfileUuid: String? = null
@@ -143,6 +148,7 @@ class AudiobookPlayerConnection @Inject constructor(
 
     init {
         networkReturnSync.start()
+        trackLastPlayed()
         // PROFIL (2026-08-16, user „vse per profile") — fronta přehrávání byla GLOBÁLNÍ napříč
         // profily (Nel by po přepnutí uviděla rozehrané věci Honzy). AudiobookPlayerConnection je
         // @Singleton (přežije i re-create Activity při přepnutí profilu), takže se sama nepřenačte —
@@ -159,7 +165,10 @@ class AudiobookPlayerConnection @Inject constructor(
                 // „Pamatovat frontu“ by z úložiště přišla prázdná a fronta by za běhu zmizela.
                 val sameProfile = queueProfileUuid == uuid
                 queueProfileUuid = uuid
-                if (!sameProfile) _queue.value = loadPersistedQueue(prefs, uuid, profile.isDefault)
+                if (!sameProfile) {
+                    _queue.value = loadPersistedQueue(prefs, uuid, profile.isDefault)
+                    _lastPlayed.value = lastPlayedStore.load(uuid)
+                }
             }
         }
     }
@@ -183,6 +192,7 @@ class AudiobookPlayerConnection @Inject constructor(
      * záměrně OPAČNÉ než výš: služba při zastavení ukládá pozici (onIsPlayingChanged → syncNow) —
      * s už prázdným playerem nemá co uložit, takže nevrátí právě ukončenou položku do „Pokračovat". */
     internal fun ejectCurrent() {
+        forgetLastPlayed()
         cancelSleepTimers()
         withController { c -> c.clearMediaItems(); c.stop() }
         currentEpisode = null
@@ -537,6 +547,7 @@ class AudiobookPlayerConnection @Inject constructor(
 
     /** Vymaže CELOU frontu včetně aktuálně přehrávaného → přehrávač zůstane prázdný (neaktivní). */
     fun clearAll() {
+        forgetLastPlayed()
         cancelSleepTimers()
         startGen++
         ownedMediaIds = emptySet()

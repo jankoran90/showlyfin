@@ -57,7 +57,7 @@ internal fun PlayerState.wideCover(): Boolean =
 
 /** Obal; ťuk = karta pořadu / knihy (PERCH SHW-69). Velikost dává [modifier]. */
 @Composable
-internal fun PlayerCover(state: PlayerState, onOpen: () -> Unit, modifier: Modifier) {
+internal fun PlayerCover(state: PlayerState, onOpen: () -> Unit, modifier: Modifier, coverUrl: String? = state.coverUrl) {
     val wide = state.wideCover()
     Box(
         modifier
@@ -66,9 +66,9 @@ internal fun PlayerCover(state: PlayerState, onOpen: () -> Unit, modifier: Modif
             .clickable(onClick = onOpen),
         contentAlignment = Alignment.Center,
     ) {
-        if (state.coverUrl != null) {
+        if (coverUrl != null) {
             AsyncImage(
-                model = state.coverUrl,
+                model = coverUrl,
                 contentDescription = state.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = if (wide) ContentScale.Crop else ContentScale.Fit,
@@ -88,6 +88,8 @@ internal fun PlayerInfo(
     onOpenPerson: ((String, String) -> Unit)?,
     onOpenVersions: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)?,
     onPlayVideo: (url: String, title: String, posterUrl: String?) -> Unit,
+    /** Katalog #25 OP2: název dřív, než položka opravdu hraje (start z karty knihy). */
+    titleOverride: String? = null,
 ) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Host jako poutač nad titulkem i v now-playing (když je rozpoznán a zapnuto).
@@ -108,11 +110,13 @@ internal fun PlayerInfo(
         val isEpisode = state.isPodcastEpisode && state.currentEpisodeId != null
         val isFav = isEpisode && favs.any { it.episodeId == state.currentEpisodeId }
         // User 19. 12. 22:00: Záložka vlevo jako zrcadlo srdíčka vpravo (Nastavení › Záložky); prázdné místo drží název uprostřed.
-        val showBookmark = !audioOnly && viewModel.playerPrefs.transportBookmark
+        // Katalog #25 OP2: v řadě čipů (PR1) je Záložka čipem, tlačítko u názvu odpadá.
+        val chipRow = viewModel.playerPrefs.chipRow
+        val showBookmark = !audioOnly && viewModel.playerPrefs.transportBookmark && !chipRow
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (showBookmark) PlayerBookmarkButton(viewModel) else if (isEpisode) Spacer(Modifier.size(48.dp))
             Text(
-                state.title.ifBlank { "Načítám…" },
+                (titleOverride ?: state.title).ifBlank { "Načítám…" },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -130,14 +134,14 @@ internal fun PlayerInfo(
         }
         // Kniha z fóra (user 20. 12. „vše musí být s vazbou“): autor, čtenář a karta knihy ze serveru.
         val forum by viewModel.forumBook.collectAsStateWithLifecycle()
+        val versions = rememberVersions(state, viewModel, onOpenVersions)
+        // Katalog #25 OP2: Verze je čip pod ovládáním → ve štítku jen série.
+        val versionsInChip = chipRow && viewModel.playerPrefs.chipVersions && versions != null
         PlayerBookCredits(
-            state, onOpenPerson, forum = forum,
-            onOpenVersions = onOpenVersions?.let { open ->
-                forum?.let { r -> { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(r)) } }
-                    ?: (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)?.let { t ->
-                        { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(state.title, state.author, bookId = t.itemId, cover = state.coverUrl)) }
-                    }
-            },
+            if (titleOverride != null) state.copy(author = null, narrator = null, seriesName = null) else state,
+            onOpenPerson, forum = forum,
+            onOpenVersions = versions?.second?.takeIf { !versionsInChip },
+            sourceInChip = versionsInChip,
         )
         state.currentChapterTitle?.let {
             Text(
@@ -172,6 +176,8 @@ internal fun PlayerSeekAndControls(
     viewModel: AudiobookPlayerViewModel,
     audioOnly: Boolean,
     itemBookmarks: List<Bookmark>,
+    /** Katalog #25 OP2: čip Verze (zdroj + proklik), null = bez čipu. */
+    versions: Pair<String, () -> Unit>? = null,
 ) {
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf(0f) }
@@ -185,6 +191,8 @@ internal fun PlayerSeekAndControls(
             onValueChangeFinished = { viewModel.seekTo(scrubMs.toLong()); scrubbing = false },
             valueRange = 0f..dur.toFloat(),
         )
+        // Katalog #25 OP2 (PR1): kapitoly vyznačené na ose (Nastavení › Přehrávač).
+        if (viewModel.playerPrefs.chapterMarks) ChapterMarks(chapters, state.durationMs)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmt(sliderValue.toLong()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val rightLabel = if (state.showRemainingTime) {
@@ -195,7 +203,7 @@ internal fun PlayerSeekAndControls(
         Spacer(Modifier.height(6.dp))
         PlayerTransportRow(state, chapters, queue, viewModel)
         // AMPHORA F4 / PR1: Zesílit hlas · tento pořad, Ticho pryč, nabídka po spánku.
-        PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly)
+        PlayerExtrasRow(state, viewModel, canBookmark = !audioOnly, chapters = chapters, versions = versions)
     }
 }
 
@@ -288,4 +296,24 @@ internal fun ColumnScope.PlayerBottomList(
             onSeek = { viewModel.seekToChapter(it) },
         )
     }
+}
+
+/**
+ * Proklik „Verze“ (karta knihy s jinými nahrávkami) a zdroj právě hrané nahrávky; null = není kniha
+ * nebo není kam (dětský profil, díl pořadu).
+ */
+@Composable
+internal fun rememberVersions(
+    state: PlayerState,
+    viewModel: AudiobookPlayerViewModel,
+    onOpenVersions: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)?,
+): Pair<String, () -> Unit>? {
+    val forum by viewModel.forumBook.collectAsStateWithLifecycle()
+    val open = onOpenVersions ?: return null
+    val action: () -> Unit = forum?.let { r -> { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(r)) } }
+        ?: (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)?.let { t ->
+            { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(state.title, state.author, bookId = t.itemId, cover = state.coverUrl)) }
+        }
+        ?: return null
+    return playerSourceOnly(state, fromForum = forum != null) to action
 }
