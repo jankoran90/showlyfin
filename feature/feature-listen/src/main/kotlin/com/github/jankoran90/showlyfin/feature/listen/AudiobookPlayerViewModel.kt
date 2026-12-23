@@ -15,6 +15,7 @@ import com.github.jankoran90.showlyfin.feature.listen.bookmarks.addAt
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.currentBookmarkKey
 import com.github.jankoran90.showlyfin.feature.listen.bookmarks.currentBookmarkTarget
 import com.github.jankoran90.showlyfin.feature.listen.player.AudiobookPlayerConnection
+import com.github.jankoran90.showlyfin.feature.listen.player.clearPreviewIfIdle
 import com.github.jankoran90.showlyfin.feature.listen.player.clearQueue
 import com.github.jankoran90.showlyfin.feature.listen.player.moveQueueItem
 import com.github.jankoran90.showlyfin.feature.listen.player.moveToFront
