@@ -43,9 +43,15 @@ class HledatVsudeViewModel @Inject constructor(private val repo: HledatRepositor
         _state.value = State(query = query, loading = true)
         job = viewModelScope.launch {
             delay(pauseMs)
-            val res = repo.search(query)
+            // Katalog #25 OP6 (tester: „Autoři, knihy a lidé se teď nenačetli“ při prvním hledání): první dotaz po
+            // startu narazí na studený server / síť → jednou tiše znovu, teprve pak hláška se Zkusit znovu.
+            val res = repo.search(query) ?: run { delay(RETRY_MS); repo.search(query) }
             if (_state.value.query == query) _state.value = State(query = query, result = res, failed = res == null)
         }
+    }
+
+    private companion object {
+        const val RETRY_MS = 1_500L
     }
 
     /** Revize F7: po chybě (bez sítě, 5xx) znovu týž dotaz bez pauzy. */

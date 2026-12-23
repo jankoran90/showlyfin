@@ -75,6 +75,7 @@ class AutorRepository @Inject constructor(
                     n.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } }.orEmpty()
                 }
             }.orEmpty(),
+            playableCount = if (o.has("k_poslechu") && !o.isNull("k_poslechu")) o.optInt("k_poslechu") else null,
         )
     }
 
@@ -95,6 +96,8 @@ data class AutorInfo(
     val id: String? = null,
     /** FOLIANT F5: ID knihy → ID nahrávek z fóra, které k ní server jistě spároval. */
     val recordings: Map<String, List<String>> = emptyMap(),
+    /** Katalog #25 OP6: „N knih k poslechu“ ze serveru — týž výpočet jako autor v Hledat; null = starší server. */
+    val playableCount: Int? = null,
 )
 
 /** Kniha z bibliografie; [year] = rok prvního vydání originálu. */

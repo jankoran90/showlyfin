@@ -49,11 +49,12 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.bookModel
  * (vodorovný pruh + „Vše ›"), chip skupiny = jen ta skupina celá pod sebou.
  */
 internal enum class SearchGroup(val label: String) {
-    // Chip = stejné jméno jako police a říká zdroj (user 2026-12-15 15:14 „nerozumím názvům chipů a polic“)
-    // Pořadí = pořadí polic (F7 Hledat všude, user 2026-12-18): knihovna, katalog, pak zdroje ke stažení a ke koupi.
-    ALL("Vše"), MINE("Moje knihovna"), KNIHY("Knihy"), AUTORI("Autoři"), LIDE("Čtou a hrají"), SERIE("Série"),
-    SPOKEN("Hry a četba"), NEW("Podcasty"), EPISODES("Díly mých pořadů"), FORUM("Ke stažení z fóra"),
-    BOOKS("Knihy z YouTube"), ALBUMS("Desky z YouTube Music"), AUDIOTEKA("Ke koupi"),
+    // Chip = stejné jméno jako skupina (user 2026-12-15 15:14 „nerozumím názvům chipů a polic“).
+    // Katalog #25 OP6/RB1: skupiny Knihy · Čtou a hrají · Díly (a Ke koupi). Knihy = knihovna, katalog, Procházet,
+    // fórum i YouTube v jednom seznamu se štítkem zdroje (dřív zvlášť „Hry a četba“, „Ke stažení z fóra“,
+    // „Knihy z YouTube“, „Moje knihovna“). Autoři a Čtou a hrají jsou kruhy nahoře.
+    ALL("Vše"), AUTORI("Autoři"), LIDE("Čtou a hrají"), KNIHY("Knihy"), SERIE("Série"), EPISODES("Díly"),
+    MINE("Moje pořady"), NEW("Podcasty"), AUDIOTEKA("Ke koupi"), ALBUMS("Hudba"),
 }
 
 /** Audiokniha z YouTube (složená z dílů, `ytkniha:`) vs. album YouTube Music — obojí z `AlbumSearchViewModel`. */

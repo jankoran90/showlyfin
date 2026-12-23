@@ -84,6 +84,9 @@ object SearchPrefs {
 
     fun shelfSize(ctx: Context) = p(ctx).getInt("shelf_size", 20)
     fun setShelfSize(ctx: Context, v: Int) = p(ctx).edit().putInt("shelf_size", v).apply()
+    /** Katalog #25 RB1: řádků skupiny (Knihy, Díly, Podcasty, Ke koupi…) ve „Vše“; zbytek pod „Vše ›“. */
+    fun rowsInAll(ctx: Context) = p(ctx).getInt("rows_in_all", 6).coerceIn(3, 20)
+    fun setRowsInAll(ctx: Context, v: Int) = p(ctx).edit().putInt("rows_in_all", v.coerceIn(3, 20)).apply()
 
     fun rememberRecent(ctx: Context) = p(ctx).getBoolean("remember_recent", true)
     fun setRememberRecent(ctx: Context, v: Boolean) {
