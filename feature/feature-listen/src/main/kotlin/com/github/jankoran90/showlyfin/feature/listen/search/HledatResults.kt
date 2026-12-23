@@ -62,8 +62,13 @@ internal fun SearchThumb(url: String?, circle: Boolean, placeholder: ImageVector
 internal fun czCount(n: Int, one: String, few: String, many: String) =
     "$n " + when { n == 1 -> one; n in 2..4 -> few; else -> many }
 
-/** Podtitul autora: „4 knihy k poslechu · 19 děl v Procházet“ (nuly vynechá). */
-internal fun HledatAutor.countLine(): String = listOfNotNull(
+/**
+ * Podtitul autora: „11 knih k poslechu“ — katalog #25 OP6: totéž číslo jako na stránce autora (server [HledatAutor.kPoslechu]);
+ * starší server: „4 knihy k poslechu · 19 her a četby“ (nuly vynechá).
+ */
+internal fun HledatAutor.countLine(): String = kPoslechu?.let { n ->
+    if (n > 0) czCount(n, "kniha k poslechu", "knihy k poslechu", "knih k poslechu") else roky ?: "Autor"
+} ?: listOfNotNull(
     pocet.takeIf { it > 0 }?.let { czCount(it, "kniha k poslechu", "knihy k poslechu", "knih k poslechu") },
     del.takeIf { it > 0 }?.let { czCount(it, "hra a četba", "hry a četba", "her a četby") },
 ).joinToString(" · ").ifBlank { roky ?: "Autor" }
@@ -119,20 +124,43 @@ internal fun TopMatchCard(top: HledatTop, inLibrary: Boolean, serieCover: String
     }
 }
 
-/** Police autorů (kruhové fotky) do „Vše“. */
+/**
+ * Police autorů (kruhové fotky) do „Vše“. Katalog #25 RB1: autoři a čtenáři zůstávají jako MENŠÍ kruhy nahoře
+ * (dohoda 18. 12.: menší na výšku), knihy a nahrávky jsou pod nimi řádky.
+ */
 @Composable
-internal fun AuthorShelf(authors: List<HledatAutor>, onOpen: (HledatAutor) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-        items(authors, key = { "au-" + it.jmeno }) { a ->
+internal fun AuthorShelf(authors: List<HledatAutor>, onOpen: (HledatAutor) -> Unit) =
+    PersonCircles(authors, key = { "au-" + it.jmeno }, photo = { it.foto }, name = { it.jmeno },
+        sub = { it.countLine().substringBefore(" · ") }, placeholder = Icons.Rounded.Person, onOpen = onOpen)
+
+/** Čtou a hrají jako kruhy (Vše); celá skupina po čipu je seznam [PeopleRow]. */
+@Composable
+internal fun PeopleShelf(people: List<HledatClovek>, onOpen: (HledatClovek) -> Unit) =
+    PersonCircles(people, key = { "pe-" + it.jmeno }, photo = { null }, name = { it.jmeno },
+        sub = { czCount(it.pocet, "dílo", "díla", "děl") }, placeholder = Icons.Rounded.RecordVoiceOver, onOpen = onOpen)
+
+@Composable
+private fun <T> PersonCircles(
+    items: List<T>,
+    key: (T) -> String,
+    photo: (T) -> String?,
+    name: (T) -> String,
+    sub: (T) -> String,
+    placeholder: ImageVector,
+    onOpen: (T) -> Unit,
+) {
+    val size = CoverSize.row + Spacing.l
+    LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        items(items, key = key) { p ->
             Column(
-                Modifier.width(CoverSize.card - Spacing.xl).clickable { onOpen(a) },
+                Modifier.width(size + Spacing.xl).clickable { onOpen(p) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                SearchThumb(a.foto, circle = true, placeholder = Icons.Rounded.Person, size = CoverSize.card - Spacing.xl)
-                Text(a.jmeno, style = MaterialTheme.typography.bodyMedium, maxLines = 2, textAlign = TextAlign.Center,
+                SearchThumb(photo(p), circle = true, placeholder = placeholder, size = size)
+                Text(name(p), style = MaterialTheme.typography.bodySmall, maxLines = 2, textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xs))
-                Text(a.countLine().replace(" · ", "\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                Text(sub(p), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
         }
     }

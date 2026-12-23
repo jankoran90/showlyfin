@@ -6,26 +6,25 @@ import com.github.jankoran90.showlyfin.core.domain.normalizeForSearch
 import com.github.jankoran90.showlyfin.data.abs.model.Audiobook
 import com.github.jankoran90.showlyfin.data.uploader.hledat.HledatTop
 import com.github.jankoran90.showlyfin.data.uploader.serie.Serie
-import com.github.jankoran90.showlyfin.data.uploader.warforum.WfRecording
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.SerieResultRow
 
 /**
  * Pořadí skupin výsledků Hledat a skupiny vyčleněné z [UnifiedSearchScreen] (strop velikosti souboru).
  *
  * User 2026-12-18: pořadí ve „Vše“ podle toho, co dotaz trefil. Je-li nejlepší shoda autor (nebo kniha / série),
- * jdou napřed jeho knihy, série a nahrávky k poslechu; cizí pořady o něm (Podcasty k odběru, díly pořadů)
- * až za nimi. Jinak (herec, nic) zůstává dosavadní pořadí polic = pořadí [SearchGroup].
+ * jdou napřed jeho knihy, série a Ke koupi; cizí pořady o něm (Podcasty, díly pořadů) až za nimi. Jinak (herec,
+ * nic) pořadí [SearchGroup]. Katalog #25 RB1: Autoři a Čtou a hrají jsou vždy nahoře jako kruhy (mimo toto pořadí).
  */
 internal fun groupOrder(top: HledatTop?): List<SearchGroup> = when (top) {
     is HledatTop.Autor, is HledatTop.Kniha, is HledatTop.Serie -> BOOKS_FIRST
     else -> DEFAULT_ORDER
 }
 
-private val DEFAULT_ORDER = SearchGroup.entries.filter { it != SearchGroup.ALL }
+private val DEFAULT_ORDER = SearchGroup.entries.filter { it != SearchGroup.ALL && it != SearchGroup.AUTORI && it != SearchGroup.LIDE }
 
 private val BOOKS_FIRST = listOf(
-    SearchGroup.MINE, SearchGroup.KNIHY, SearchGroup.SERIE, SearchGroup.FORUM, SearchGroup.BOOKS, SearchGroup.SPOKEN,
-    SearchGroup.AUDIOTEKA, SearchGroup.AUTORI, SearchGroup.LIDE, SearchGroup.NEW, SearchGroup.EPISODES, SearchGroup.ALBUMS,
+    SearchGroup.KNIHY, SearchGroup.SERIE, SearchGroup.AUDIOTEKA, SearchGroup.EPISODES, SearchGroup.MINE, SearchGroup.NEW,
+    SearchGroup.ALBUMS,
 )
 
 /**
@@ -61,22 +60,6 @@ internal fun LazyListScope.serieGroup(
     if (series.isEmpty()) return
     item(key = "h-serie") { ShelfHeader("Série", total, false, onMore) }
     items(series, key = { "serie-" + it.id }) { s -> SerieResultRow(s, serieCover(s, library)) { onOpen(s) } }
-}
-
-internal fun LazyListScope.forumGroup(
-    forum: List<WfRecording>,
-    total: Int,
-    loading: Boolean,
-    onMore: (() -> Unit)?,
-    onOpen: (WfRecording) -> Unit,
-    onAddToLibrary: (WfRecording) -> Unit,
-    onPlay: ((WfRecording) -> Unit)? = null,
-) {
-    if (!loading && forum.isEmpty()) return
-    item(key = "h-forum") { ShelfHeader("Ke stažení z fóra", total.takeIf { !loading }, loading, onMore) }
-    items(forum, key = { "wf" + it.id }) { rec ->
-        WarforumRow(rec, onOpen = { onOpen(rec) }, onAddToLibrary = { onAddToLibrary(rec) }, onPlay = onPlay?.let { p -> { p(rec) } })
-    }
 }
 
 /** Shoda autora: aspoň jedno slovo jména (≥ 3 znaky, bez diakritiky) společné; bez autora shoda není. */

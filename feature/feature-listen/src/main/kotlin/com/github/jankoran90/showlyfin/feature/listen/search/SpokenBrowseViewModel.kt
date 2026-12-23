@@ -108,7 +108,11 @@ class SpokenBrowseViewModel @Inject constructor(
         _home.value = h.copy(loading = true, failed = false)
         homeJob = viewModelScope.launch {
             _home.value = try {
-                repo.browseSpokenCategories(kids).let { Home(categories = it.categories, actors = it.actors, loadingMore = it.loadingMore) }
+                // Katalog #25 RC1: Rozhlasové hry (cesta = Knihy › Dramatizace) a Humor (žánr) v úvodu Procházet ne
+                // — server je už neposílá, tohle drží i se starším serverem.
+                repo.browseSpokenCategories(kids).let { r ->
+                    Home(categories = r.categories.filterNot { it.id in HIDDEN_HOME }, actors = r.actors, loadingMore = r.loadingMore)
+                }
                     .also { fresh ->
                         // Server ještě doplňuje (YouTube, Panáček) → za půl minuty znovu, nejvýš 20× (revize P2)
                         if (fresh.loadingMore && morePolls < MAX_MORE_POLLS) viewModelScope.launch {
@@ -240,6 +244,8 @@ class SpokenBrowseViewModel @Inject constructor(
         private const val DEBOUNCE_MS = 400L
         private const val MORE_POLL_MS = 30_000L
         private const val MAX_MORE_POLLS = 20
+        /** Katalog #25 RC1: kategorie, které úvod Procházet nenabízí (druh, ne žánr). */
+        private val HIDDEN_HOME = setOf(SavedWorksStore.KAT_HRY, SavedWorksStore.KAT_HUMOR)
         const val ACTOR_PREFIX = "herec:"
         const val AUTHOR_PREFIX = "autor:"
         /** Pseudo-kategorie: rejstřík herců. */

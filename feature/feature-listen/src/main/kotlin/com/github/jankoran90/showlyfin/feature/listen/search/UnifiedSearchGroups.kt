@@ -72,7 +72,7 @@ internal fun SourceResultRow(source: PodcastSource, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun NewShowRow(result: SourceSearchResult, onOpen: () -> Unit, onFollow: () -> Unit) {
+internal fun NewShowRow(result: SourceSearchResult, onOpen: () -> Unit, onFollow: (() -> Unit)?) {
     SlovoMediaRow(
         model = SlovoMediaModel(
             title = result.title,
@@ -85,10 +85,12 @@ internal fun NewShowRow(result: SourceSearchResult, onOpen: () -> Unit, onFollow
             placeholder = Icons.Rounded.Podcasts,
         ),
         onClick = onOpen,
-        trailing = {
-            FilledTonalButton(onClick = onFollow, contentPadding = PaddingValues(horizontal = Spacing.m)) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(Spacing.l))
-                Text("Sledovat", Modifier.padding(start = Spacing.xs))
+        trailing = onFollow?.let { follow ->
+            {
+                FilledTonalButton(onClick = follow, contentPadding = PaddingValues(horizontal = Spacing.m)) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(Spacing.l))
+                    Text("Sledovat", Modifier.padding(start = Spacing.xs))
+                }
             }
         },
     )

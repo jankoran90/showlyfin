@@ -70,7 +70,10 @@ class HledatRepository @Inject constructor(
     }
 
     private fun parseAutor(o: JSONObject): HledatAutor? = o.str("jmeno")?.let {
-        HledatAutor(it, o.str("autor_id"), o.str("foto")?.https(), o.str("roky"), o.optInt("pocet"), o.optInt("del"))
+        HledatAutor(
+            it, o.str("autor_id"), o.str("foto")?.https(), o.str("roky"), o.optInt("pocet"), o.optInt("del"),
+            kPoslechu = if (o.has("k_poslechu") && !o.isNull("k_poslechu")) o.optInt("k_poslechu") else null,
+        )
     }
 
     private fun parseKniha(o: JSONObject): SourceSearchResult? {
@@ -100,7 +103,11 @@ data class HledatResult(
     val lide: List<HledatClovek>,
 )
 
-/** Autor; [pocet] = knih k poslechu (Databáze knih), [del] = děl v Procházet (rozhlas, Panáček). */
+/**
+ * Autor; [pocet] = knih k poslechu (Databáze knih), [del] = děl v Procházet (rozhlas, Panáček).
+ * [kPoslechu] = katalog #25 OP6: jedno číslo „knih k poslechu“ stejné jako stránka autora (server ho počítá jednou);
+ * null = starší server (pak [pocet] a [del]).
+ */
 data class HledatAutor(
     val jmeno: String,
     val autorId: String?,
@@ -108,6 +115,7 @@ data class HledatAutor(
     val roky: String?,
     val pocet: Int,
     val del: Int,
+    val kPoslechu: Int? = null,
 ) {
     val celkem: Int get() = pocet + del
 }
