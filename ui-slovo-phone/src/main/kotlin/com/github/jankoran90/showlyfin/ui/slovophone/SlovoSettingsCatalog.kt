@@ -164,6 +164,12 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
             "fórum fóra z fóra nahrávka přidat do knihovny uložit po poslechu natrvalo server audiobookshelf stáhnout do telefonu youtube rozhlas audiokniha dílo",
         adultOnly = false,
     ) { SlovoLibrarySection() },
+    // Katalog #25 RA3 (user 2026-12-23 18:00): řady nahoře v Knihách, každá zvlášť.
+    SlovoSettingEntry(
+        "Řady v Knihách", Icons.AutoMirrored.Rounded.LibraryBooks, SlovoSettingsCategory.LIBRARY,
+        "rozposlouchané autoři čtenáři uložení lidé řady knihy nahoře",
+        adultOnly = false,
+    ) { com.github.jankoran90.showlyfin.feature.listen.books.KnihyRowsSettingsSection() },
     SlovoSettingEntry(
         "Řazení zdrojů", Icons.Rounded.Sort, SlovoSettingsCategory.LIBRARY,
         "pořadí knihoven audioknihy podcasty zobrazit první audiobookshelf",
