@@ -45,8 +45,10 @@ data class KnihaSeed(
     companion object {
         fun of(b: Audiobook) = KnihaSeed(b.title, b.author, bookId = b.id, cover = b.coverUrl)
         fun of(w: SourceSearchResult) = KnihaSeed(w.title, w.autor(), work = w, cover = w.thumbnail)
+        // Katalog #25 RD3: rok nahrávky z fóra (O myších a lidech 1995) NENÍ rok díla (1937) → do semínka ne,
+        // patří jen k verzi („nahráno 1995“).
         fun of(r: WfRecording) = KnihaSeed(r.bookTitle ?: r.title, r.author, forum = r, cover = r.bookCover ?: r.cover,
-            year = r.year?.take(4)?.toIntOrNull(), knihaId = r.kniha)
+            knihaId = r.kniha)
     }
 }
 
@@ -263,14 +265,17 @@ fun rankVerze(all: List<KnihaVerze>, preferDruh: KnihaDruh?): List<KnihaVerze> {
 }
 
 /**
- * „namluvil Vladimír Čech“ / „hrají …“ — kdo nahrávku čte, pod Pustit i u každé verze (role čtenáře = Namluvil,
- * user 13:58 a 2026-12-18); null = zdroj to neuvádí.
+ * „čte Vladimír Čech“ / „hrají …“ — kdo nahrávku čte, u každé verze (katalog #25 KD1: „Čte“ všude, slovník
+ * z 18. 12.); null = zdroj to neuvádí.
  */
 fun KnihaVerze.peopleLabel(): String? = people?.let(::realPeople)?.let {
-    (if (druh == KnihaDruh.DRAMA) "hrají " else if (it.contains(", ")) "namluvili " else "namluvil ") + shortPeople(it)
+    (if (druh == KnihaDruh.DRAMA) "hrají " else "čte ") + shortPeople(it)
 }
 
-/** Tester 2.0.3: YouTube dával jako čtenáře typ nahrávky („namluvil Audiokniha“) → jen skutečná jména. */
+/** Skutečná jména čtenářů / herců verze (bez „Audiokniha“, „YouTube“…), pro klikací řádek Čte / Hrají. */
+fun KnihaVerze.peopleNames(): List<String> = people?.let(::realPeople)?.split(", ")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+
+/** Tester 2.0.3: YouTube dával jako čtenáře typ nahrávky („čte Audiokniha“) → jen skutečná jména. */
 private val NOT_PEOPLE = setOf("audiokniha", "audioknihy", "kniha", "cetba", "četba", "rozhlas", "cesky rozhlas", "český rozhlas",
     "mluvene slovo", "mluvené slovo", "neznamy", "neznámý", "unknown", "various", "ruzni", "různí", "youtube")
 

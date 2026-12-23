@@ -174,12 +174,27 @@ class KnihyViewModel @Inject constructor(
     private val _available = MutableStateFlow<List<SourceSearchResult>>(emptyList())
     val available: StateFlow<List<SourceSearchResult>> = _available.asStateFlow()
     private var availableJob: Job? = null
+    private val _availableState = MutableStateFlow(AvailableState.IDLE)
+    /**
+     * Katalog #25 OP4: stav načítání „Vše dostupné“. Dřív bez něj — první ťuk ukázal „0“ bez spinneru, dokud
+     * server (~2000 knih) neodpověděl, a selhání (null) zůstalo prázdnem, dokud se čip nepřepnul znovu.
+     */
+    val availableState: StateFlow<AvailableState> = _availableState.asStateFlow()
 
-    fun loadAvailable() {
+    /** [force] = znovu i po úspěchu (Zkusit znovu po chybě jde vždy). */
+    fun loadAvailable(force: Boolean = false) {
         if (availableJob?.isActive == true) return
-        availableJob = viewModelScope.launch { knihyDb.available()?.let { _available.value = it } }
+        if (!force && _availableState.value == AvailableState.READY) return
+        _availableState.value = AvailableState.LOADING
+        availableJob = viewModelScope.launch {
+            val list = knihyDb.available()
+            if (list != null) _available.value = list
+            _availableState.value = if (list != null) AvailableState.READY else AvailableState.FAILED
+        }
     }
 }
+
+enum class AvailableState { IDLE, LOADING, READY, FAILED }
 
 private const val MATY_LIVE_MS = 90_000L
 private const val EPISODES_FULL_MS = 10 * 60_000L

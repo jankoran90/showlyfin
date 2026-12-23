@@ -65,6 +65,7 @@ import com.github.jankoran90.showlyfin.feature.listen.books.KnihaVerze
 import com.github.jankoran90.showlyfin.feature.listen.books.VerzeZdroj
 import com.github.jankoran90.showlyfin.feature.listen.books.delkaLabel
 import com.github.jankoran90.showlyfin.feature.listen.books.peopleLabel
+import com.github.jankoran90.showlyfin.feature.listen.books.peopleNames
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieBlock
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieMenu
 import com.github.jankoran90.showlyfin.feature.listen.books.serie.KnihaSerieViewModel
@@ -89,8 +90,23 @@ internal fun badges(versions: List<KnihaVerze>): String? {
     return listOfNotNull(a.takeIf { it > 0 }?.let { "🎧 $it" }, d.takeIf { it > 0 }?.let { "🎭 $it" }).joinToString(" · ").ifBlank { null }
 }
 
+/** „Audiokniha · fórum“ — druh a zdroj verze (katalog #25 RD3: první řádek verze i pod Pustit). */
+internal fun KnihaVerze.druhZdroj(): String =
+    (if (druh == KnihaDruh.DRAMA) "Dramatizace" else "Audiokniha") + " · " + zdroj.label
+
+/** „nahráno 1995 · 3 h 47 min“ (RD3: rok nahrávky jen u verze, rok díla je v hlavičce). */
+internal fun KnihaVerze.nahranoDelka(): List<String> =
+    listOfNotNull(year?.takeIf { it.isNotBlank() }?.let { "nahráno $it" }, durationSec?.let(::delkaLabel))
+
 @Composable
-internal fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit, onFromStart: (() -> Unit)?) {
+internal fun PlayBlock(
+    best: KnihaVerze?,
+    searching: Boolean,
+    onPlay: () -> Unit,
+    onFromStart: (() -> Unit)?,
+    /** Katalog #25 OP7 (C1): čtenář / herci jsou odkaz na stránku člověka; null = jen text (dětský profil). */
+    onOpenPerson: ((cid: String, name: String) -> Unit)? = null,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m), horizontalAlignment = Alignment.CenterHorizontally) {
         when {
             best != null -> {
@@ -106,9 +122,7 @@ internal fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit
                 }
                 Text(
                     // User 17:21 (Ignis fatuus): u Pustit vidět, jestli hraje audiokniha, nebo dramatizace
-                    listOfNotNull(if (best.druh == KnihaDruh.DRAMA) "Dramatizace" else "Audiokniha", best.zdroj.label, best.year,
-                        best.durationSec?.let(::delkaLabel))
-                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    (listOf(best.druhZdroj()) + best.nahranoDelka()).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Spacing.xs),
@@ -116,10 +130,15 @@ internal fun PlayBlock(best: KnihaVerze?, searching: Boolean, onPlay: () -> Unit
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // User 2026-12-18: kdo knihu čte, na vlastním řádku pod „Audiokniha · fórum“
-                best.peopleLabel()?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                // OP7 (C1, user 2026-12-18): „Čte Vladimír Čech“ na vlastním řádku, jméno = stránka čtenáře.
+                val names = best.peopleNames()
+                if (names.isNotEmpty()) CreditsLine(
+                    if (best.druh == KnihaDruh.DRAMA) CreditRole.CAST else CreditRole.READS,
+                    if (names.size > 3) names.take(3) else names,
+                    onOpenPerson,
+                    textAlign = TextAlign.Center,
+                    trailing = " a další".takeIf { names.size > 3 },
+                )
             }
             searching -> {
                 Text("Hledám, kde je kniha k poslechu…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -150,32 +169,23 @@ internal fun VerzeRow(v: KnihaVerze, recommended: Boolean, onPlay: () -> Unit, o
             modifier = Modifier.size(Spacing.xl),
         )
         Column(Modifier.weight(1f).padding(start = Spacing.m)) {
-            Text(
-                // Kdo čte („namluvil …“ / „hrají …“); neuvádí-li to zdroj, název nahrávky
-                // Dozor 22. 12.: verze z YouTube se jmenovaly všechny stejně → kanál, který ji nahrál
-                v.peopleLabel() ?: v.work?.uploader?.takeIf { it.isNotBlank() }?.let { "nahrál $it" } ?: when (v.zdroj) {
-                    // Tester 2.0.3: kniha z knihovny se žánrem dramatizace (ABS „Rozhlasová dramatizace…“)
-                    // je v záložce Dramatizace s ikonou masek — popisek nesmí tvrdit „Audiokniha“.
-                    VerzeZdroj.KNIHOVNA -> if (v.druh == KnihaDruh.DRAMA) "Dramatizace z knihovny" else "Audiokniha z knihovny"
-                    VerzeZdroj.FORUM -> v.forum?.title ?: "Nahrávka"
-                    else -> v.work?.title ?: "Nahrávka"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Katalog #25 RD3: „Audiokniha · fórum“, pod tím „čte X · nahráno 1995 · 3 h 47 min“.
+            Text(v.druhZdroj(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val tags = listOfNotNull(
                 "doporučeno".takeIf { recommended },
                 v.takeIf { it.inProgress }?.let { "rozposlouchané ${(it.progress * 100).toInt()}\u00A0%" },
                 "dohráno".takeIf { v.finished },
                 "úryvek".takeIf { !v.complete },
             )
+            // Kdo čte / hrají; neuvádí-li to zdroj, kanál YouTube (dozor 22. 12.: verze se jmenovaly stejně) nebo název nahrávky
+            val who = v.peopleLabel() ?: v.work?.uploader?.takeIf { it.isNotBlank() }?.let { "nahrál $it" }
+                ?: (v.forum?.title ?: v.work?.title)?.takeIf { v.zdroj != VerzeZdroj.KNIHOVNA }
             Text(
-                (listOf(v.year, v.durationSec?.let(::delkaLabel), v.zdroj.label) + tags)
-                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                (listOfNotNull(who) + v.nahranoDelka() + tags).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (recommended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Box {

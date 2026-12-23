@@ -20,7 +20,7 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewMod
  */
 enum class CreditRole(val label: String, val prefix: String) {
     AUTHOR("Autor", SpokenBrowseViewModel.AUTHOR_PREFIX),
-    READS("Namluvil", SpokenBrowseViewModel.ACTOR_PREFIX),
+    READS("Čte", SpokenBrowseViewModel.ACTOR_PREFIX),
     CAST("Hrají", SpokenBrowseViewModel.ACTOR_PREFIX),
     DIRECTOR("Režie", SpokenBrowseViewModel.ACTOR_PREFIX),
 }

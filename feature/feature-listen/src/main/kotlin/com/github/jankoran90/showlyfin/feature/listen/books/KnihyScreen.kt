@@ -62,7 +62,6 @@ import com.github.jankoran90.showlyfin.feature.listen.ui.BookActionSheetHost
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookFilter
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookShelfItem
 import com.github.jankoran90.showlyfin.feature.listen.ui.BookSort
-import com.github.jankoran90.showlyfin.feature.listen.ui.CenteredMessage
 import com.github.jankoran90.showlyfin.feature.listen.ui.LibraryPrefs
 import com.github.jankoran90.showlyfin.feature.listen.ui.SeriesCard
 import com.github.jankoran90.showlyfin.feature.listen.ui.SeriesVolumesSheet
@@ -94,11 +93,16 @@ fun KnihyScreen(
     onOpenPerson: ((String, String) -> Unit)? = null,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
+    val ctx = LocalContext.current
+    // RA3: řady nahoře (každá vypínatelná v Nastavení › Řady v Knihách); po návratu z Nastavení znovu přečíst.
+    var showContinueRow by remember { mutableStateOf(KnihyPrefs.showContinue(ctx)) }
+    var showPeopleRow by remember { mutableStateOf(KnihyPrefs.showPeople(ctx)) }
     LifecycleResumeEffect(Unit) {
         viewModel.reloadBooksQuietly()
+        showContinueRow = KnihyPrefs.showContinue(ctx)
+        showPeopleRow = KnihyPrefs.showPeople(ctx)
         onPauseOrDispose { }
     }
-    val ctx = LocalContext.current
     val worksVm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
     val knihyVm: KnihyViewModel = hiltViewModel()
     val playerVm: com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel = hiltViewModel()
@@ -143,17 +147,22 @@ fun KnihyScreen(
     val books = if (maty) matyBooks else state.books.filter { it.libraryId !in kidsLibs }
     // FOLIANT F5 (KN1): Vše dostupné = i knihy, které nemám, ale jsou spárované na fóru (obal z Databáze knih).
     val dostupne = !maty && bar.value(KnihyKeys.DOSTUPNE) == TOGGLE_ON
-    LaunchedEffect(dostupne) { if (dostupne) knihyVm.loadAvailable() }
+    // Katalog #25 OP4: katalog dostupných knih se načte hned (i pro „Moje“ — obaly knih místo fotek autorů),
+    // ne až ťukem na čip; po chybě ho čip zkusí znovu.
+    LaunchedEffect(dostupne) { knihyVm.loadAvailable() }
     val available by knihyVm.available.collectAsStateWithLifecycle()
+    val availableState by knihyVm.availableState.collectAsStateWithLifecycle()
+    val coveredWorks = remember(works, available) { withBookCovers(works, available) }
+    val coveredMaty = remember(matyWorks, available) { withBookCovers(matyWorks, available) }
     val shownWorks = when {
-        maty -> matyWorks
-        dostupne -> remember(works, books, available) {
-            works + available.filter { a ->
+        maty -> coveredMaty
+        dostupne -> remember(coveredWorks, books, available) {
+            coveredWorks + available.filter { a ->
                 books.none { titleMatches(it.title, a.title) && authorMatches(it.author, a.author) } &&
                     works.none { titleMatches(it.title, a.title) && authorMatches(it.autor(), a.author) }
             }
         }
-        else -> works
+        else -> coveredWorks
     }
     val ownRefs = remember(works, maty) { if (maty) emptySet() else works.mapTo(HashSet()) { it.ref } }
     val filter = KnihyFilter(
@@ -170,9 +179,11 @@ fun KnihyScreen(
     val chips = buildList {
         // Zapamatovaný zapnutý čip musí jít vypnout, i když Matyho police zrovna není (revize P2).
         if (maty || kidsLibs.isNotEmpty() || matyWorks.isNotEmpty()) add(FilterChipSpec(KnihyKeys.MATY, "Maty", toggle = true))
-        if (!maty) add(FilterChipSpec(KnihyKeys.DOSTUPNE, "Vše dostupné", toggle = true))
-        add(FilterChipSpec(KnihyKeys.AUTOR, "Autor", shelf.autorFacets))
-        add(FilterChipSpec(KnihyKeys.ZANR, "Žánr", shelf.zanrFacets))
+        // Katalog #25 OP5 (KN1): rozsah Moje / Vše dostupné jako dva sousední čipy (dřív jeden přepínač).
+        if (!maty) add(FilterChipSpec(KnihyKeys.DOSTUPNE, "Rozsah", choices = listOf(null to "Moje", TOGGLE_ON to "Vše dostupné")))
+        // OP4: Autor a Žánr vždy (dřív se schovaly, když police neměla žádný žánr — tj. mimo čip Maty).
+        add(FilterChipSpec(KnihyKeys.AUTOR, "Autor", shelf.autorFacets, hideWhenEmpty = false, footer = emptyFacet(shelf.autorFacets, "Autoři")))
+        add(FilterChipSpec(KnihyKeys.ZANR, "Žánr", shelf.zanrFacets, hideWhenEmpty = false, footer = emptyFacet(shelf.zanrFacets, "Žánry")))
         add(FilterChipSpec(KnihyKeys.STAV, "Stav", BookFilter.entries.drop(1).map { BrowseFacet(it.label) }, multi = false))
         // Tester F4: „Seskupit: Série“ (samotné „Autor“ se pletlo s filtrem Autor), bez nesmyslného „Vše“.
         add(FilterChipSpec(KnihyKeys.GROUP, "Seskupit", KnihyGroup.entries.map { BrowseFacet(it.label) }, multi = false, showLabel = true, allowAll = false))
@@ -227,16 +238,39 @@ fun KnihyScreen(
         val matyLoaded by knihyVm.matyLoaded.collectAsStateWithLifecycle()
         // Před prvním načtením Matyho police spinner, ne „nic tu není“ (revize P3).
         val loading = (if (maty) matyLoading || !matyLoaded else state.isLoading) && books.isEmpty()
+        val continueBooks = remember(books, filter, showContinueRow) { if (showContinueRow) rozposlouchane(books, filter) else emptyList() }
+        // N58: s čipem Maty ne (jeho police), jinak řada autorů a čtenářů nad knihami
+        val shownPeople = if (maty || onOpenPerson == null || !showPeopleRow) emptyList() else people
+        // OP4: prázdná police má VŽDY hlášku — i pod řadami Rozposlouchané / Autoři a čtenáři.
+        val empty: KnihyEmpty? = if (shelf.items.isNotEmpty()) null else when {
+            !state.isConfigured && !maty -> KnihyEmpty("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
+            dostupne && availableState == AvailableState.LOADING && available.isEmpty() -> KnihyEmpty("Načítám knihy k poslechu…", loading = true)
+            dostupne && availableState == AvailableState.FAILED && available.isEmpty() ->
+                KnihyEmpty("Knihy k poslechu se nepodařilo načíst.", "Zkusit znovu", { knihyVm.loadAvailable(force = true) })
+            state.error != null && books.isEmpty() && shownWorks.isEmpty() -> KnihyEmpty(state.error)
+            books.isEmpty() && shownWorks.isEmpty() -> when {
+                maty -> KnihyEmpty("Maty zatím nemá na polici žádnou knihu ani hru.")
+                state.isOffline -> KnihyEmpty("Jsi offline a nemáš žádné stažené audioknihy.")
+                else -> KnihyEmpty(
+                    "V Moje zatím nic není. Audioknihy přibudou v knihovně, rozhlasovou hru nebo humor uložíš v Hledat podržením karty.",
+                    "Ukázat vše dostupné", { bar.set(KnihyKeys.DOSTUPNE, TOGGLE_ON) },
+                )
+            }
+            bar.value(KnihyKeys.DRUH) == KnihyKeys.DRUH_DRAMA && !shelf.hasDrama ->
+                KnihyEmpty("Žádnou dramatizaci tu zatím nemáš. Rozhlasové hry uložíš v Hledat › Procházet.")
+            // Tester F4: „Zruš ho ✕ v liště“ lhalo, když byl řádek Pamatuju si vypnutý → tlačítko přímo tady.
+            else -> KnihyEmpty("Nic neodpovídá filtrům.", "Zrušit filtry", bar::clear)
+        }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             // Revize N58 P2: uložení autoři a čtenáři i bez knih na polici (prázdný profil, filtr bez výsledku).
-            shelf.items.isNotEmpty() || (!maty && onOpenPerson != null && people.isNotEmpty()) -> KnihyItems(
+            shelf.items.isNotEmpty() || continueBooks.isNotEmpty() || shownPeople.isNotEmpty() -> KnihyItems(
                 items = shelf.items,
                 listMode = listMode,
                 rowSize = rowSize,
                 // Katalog #20 KN1: odznaky 🎧/🎭 jen ve Vše a jen když je na polici i dramatizace (jinak samé 🎧).
                 showDruh = filter.druh == null && shelf.hasDrama,
-                continueBooks = remember(books, filter) { rozposlouchane(books, filter) },
+                continueBooks = continueBooks,
                 state = state,
                 playingId = playerState.currentItemId.takeIf { playerState.isActive },
                 // MA2 (katalog #20): s čipem Maty ťuk pustí knihu pro Matyho (jeho účet a pozice), detail v ⋮.
@@ -249,27 +283,12 @@ fun KnihyScreen(
                 onOpenWork = onOpenWork,
                 onWorkActions = { actionWork = it },
                 onOpenAuthor = { a -> onOpenAuthorPage?.invoke(a) ?: bar.set(KnihyKeys.AUTOR, a) },
-                // N58: s čipem Maty ne (jeho police), jinak řada autorů a čtenářů nad knihami
-                people = if (maty || onOpenPerson == null) emptyList() else people,
+                people = shownPeople,
                 onOpenPerson = { p -> onOpenPerson?.invoke(p.cid, p.name) },
                 onRemovePerson = { removePerson = it },
+                empty = empty,
             )
-            !state.isConfigured && !maty -> CenteredMessage("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
-            state.error != null && books.isEmpty() && shownWorks.isEmpty() -> CenteredMessage(state.error)
-            books.isEmpty() && shownWorks.isEmpty() -> CenteredMessage(
-                when {
-                    maty -> "Maty zatím nemá na polici žádnou knihu ani hru."
-                    state.isOffline -> "Jsi offline a nemáš žádné stažené audioknihy."
-                    else -> "Zatím tu nic není. Audioknihy přibudou v knihovně, rozhlasovou hru nebo humor uložíš v Hledat podržením karty."
-                },
-            )
-            bar.value(KnihyKeys.DRUH) == KnihyKeys.DRUH_DRAMA && !shelf.hasDrama ->
-                CenteredMessage("Žádnou dramatizaci tu zatím nemáš. Rozhlasové hry uložíš v Hledat › Procházet.")
-            // Tester F4: „Zruš ho ✕ v liště“ lhalo, když byl řádek Pamatuju si vypnutý → tlačítko přímo tady.
-            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Nic neodpovídá filtrům.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = bar::clear) { Text("Zrušit filtry") }
-            }
+            empty != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KnihyEmptyView(empty) }
         }
     }
 
@@ -369,6 +388,8 @@ private fun KnihyItems(
     people: List<com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson> = emptyList(),
     onOpenPerson: (com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson) -> Unit = {},
     onRemovePerson: (com.github.jankoran90.showlyfin.feature.listen.search.SavedPerson) -> Unit = {},
+    /** OP4: hláška pod řadami, když je police prázdná. */
+    empty: KnihyEmpty? = null,
 ) {
     if (listMode) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
@@ -376,6 +397,7 @@ private fun KnihyItems(
                 RozposlouchaneRow(continueBooks, state.downloadedBookIds, playingId, showDruh, onOpenBook, onBookActions)
             }
             if (people.isNotEmpty()) item(key = "lide") { LideRow(people, onOpenPerson, onRemovePerson) }
+            if (empty != null) item(key = "prazdne") { KnihyEmptyView(empty) }
             items(items, key = { it.key }) { item ->
                 when (item) {
                     is KnihyItem.Shelf -> when (val s = item.item) {
@@ -425,6 +447,7 @@ private fun KnihyItems(
         if (people.isNotEmpty()) item(key = "lide", span = { GridItemSpan(maxLineSpan) }) {
             LideRow(people, onOpenPerson, onRemovePerson)
         }
+        if (empty != null) item(key = "prazdne", span = { GridItemSpan(maxLineSpan) }) { KnihyEmptyView(empty) }
         items(items, key = { it.key }) { item ->
             when (item) {
                 is KnihyItem.Shelf -> when (val s = item.item) {
@@ -460,6 +483,17 @@ private fun KnihyItems(
         }
     }
 }
+
+/** Výběr Autor / Žánr bez voleb (prázdná police): místo prázdného listu vysvětlení. */
+private fun emptyFacet(options: List<BrowseFacet>, what: String): (@Composable (close: () -> Unit) -> Unit)? =
+    if (options.isNotEmpty()) null else ({ _ ->
+        Text(
+            "$what se ukážou, až budou na polici knihy.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+        )
+    })
 
 internal fun knihCz(n: Int): String = when {
     n == 1 -> "1 kniha"

@@ -232,11 +232,12 @@ class AutorViewModel @Inject constructor(
             val cover = g.firstOrNull { it.rank != 1 && it.cover != null }?.cover ?: b?.cover ?: g.firstNotNullOfOrNull { it.cover }
             AutorKniha(
                 title = b?.title ?: best.title,
-                year = b?.year ?: best.seed.year,
+                // Rok díla z bibliografie; bez ní aspoň rok nahrávky z fóra (jen v seznamu autora, ne v semínku — RD3).
+                year = b?.year ?: best.seed.year ?: g.firstNotNullOfOrNull { it.seed.forum?.year?.take(4)?.toIntOrNull() },
                 cover = cover,
                 audio = g.count { it.druh != KnihaDruh.DRAMA },
                 drama = g.count { it.druh == KnihaDruh.DRAMA },
-                seed = best.seed.copy(cover = cover ?: best.seed.cover, year = best.seed.year ?: b?.year,
+                seed = best.seed.copy(cover = cover ?: best.seed.cover, year = b?.year ?: best.seed.year,
                     knihaId = gid ?: b?.id),
             )
         }

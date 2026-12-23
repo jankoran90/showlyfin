@@ -149,7 +149,13 @@ fun AutorScreen(
                         state = bar,
                         // Počet ukazuje lišta vlevo; číslo v čipu se s ním rozcházelo (tester F4: Milne 9 vs 10).
                         // Tester ZD3: „Vše“ vypadalo stejně pro jen dostupné i všechny → čip říká, co přidá.
-                        chips = listOf(FilterChipSpec(VSE, "I nedostupné", toggle = true, hideWhenEmpty = false)),
+                        // Katalog #25 OP5 (AU1): místo přepínače „I nedostupné“ volba Dostupné / Vše ve stejné liště.
+                        chips = listOf(
+                            FilterChipSpec(
+                                VSE, "Rozsah",
+                                choices = listOf(null to "Dostupné", TOGGLE_ON to (if (st.books.size > availableCount) "Vše ${st.books.size}" else "Vše")),
+                            ),
+                        ),
                         sorts = listOf(SortOption(SORT_YEAR, "Rok"), SortOption(SORT_TITLE, "Název")),
                         searchHint = "Hledat v knihách autora",
                         count = shown.size.takeIf { !st.loading || it > 0 },
@@ -199,9 +205,9 @@ fun AutorScreen(
                 if (!st.loading && !st.forumLoading && shown.isEmpty()) item {
                     Text(
                         when {
-                            st.forumFailed && !showAll -> "Mimo fórum nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy."
+                            st.forumFailed && !showAll -> "Mimo fórum nic k poslechu. Čip Vše ukáže všechny jeho knihy."
                             showAll || st.books.isEmpty() -> "Od autora zatím nic nenacházím."
-                            else -> "Nic k poslechu. Čip „I nedostupné“ ukáže všechny jeho knihy."
+                            else -> "Nic k poslechu. Čip Vše ukáže všechny jeho knihy."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
