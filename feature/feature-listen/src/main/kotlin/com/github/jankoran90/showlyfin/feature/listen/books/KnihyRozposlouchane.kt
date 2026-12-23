@@ -68,6 +68,12 @@ fun rozposlouchane(books: List<Audiobook>, f: KnihyFilter): List<Audiobook> {
         .sortedByDescending { it.lastUpdate ?: 0L }
 }
 
+internal fun rozposlouchaneLabel(b: Audiobook): String {
+    val p = b.prubeh()
+    val left = if (b.durationSec > 0) (b.durationSec * (1 - p)).takeIf { it >= 60 }?.let { "zbývá " + delkaLabel(it) } else null
+    return listOfNotNull("${(p * 100).toInt()}\u00A0%", left).joinToString(" · ")
+}
+
 @Composable
 internal fun RozposlouchaneRow(
     books: List<Audiobook>,
@@ -88,15 +94,24 @@ internal fun RozposlouchaneRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
             items(books, key = { "roz_" + it.id }) { b ->
-                AudiobookCard(
-                    book = b,
-                    onClick = { onOpenBook(b.id) },
-                    modifier = Modifier.width(CoverSize.card),
-                    downloaded = b.id in downloaded,
-                    isPlaying = b.id == playingId,
-                    onLongClick = { onBookActions(b) },
-                    badge = if (showDruh) ({ DruhBadge(b.druh()) }) else null,
-                )
+                Column(Modifier.width(CoverSize.card)) {
+                    AudiobookCard(
+                        book = b,
+                        onClick = { onOpenBook(b.id) },
+                        downloaded = b.id in downloaded,
+                        isPlaying = b.id == playingId,
+                        onLongClick = { onBookActions(b) },
+                        badge = if (showDruh) ({ DruhBadge(b.druh()) }) else null,
+                    )
+                    // Katalog #25 RA3: kolik je poslechnuto a kolik zbývá („44 % · zbývá 2 h 10 min“).
+                    Text(
+                        rozposlouchaneLabel(b),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = Spacing.xs),
+                    )
+                }
             }
         }
     }

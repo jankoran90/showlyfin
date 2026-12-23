@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +63,12 @@ data class FilterChipSpec(
     val valueLabel: ((String) -> String)? = null,
     /** Pod volbami ve výběru (Procházet › Období: konkrétní rok nebo rozsah); [close] výběr zavře. */
     val footer: (@Composable (close: () -> Unit) -> Unit)? = null,
+    /**
+     * Katalog #25 OP5 (AU1, KN1): volba rozsahu jako sousední čipy ve stejné liště (Moje / Vše dostupné,
+     * Dostupné / Vše) — dvojice (hodnota, popisek), null = výchozí. Vybraný je světlá pilulka (jako Vše ·
+     * Audioknihy · Dramatizace), ne oranžový filtr; prázdné = obyčejný čip.
+     */
+    val choices: List<Pair<String?, String>> = emptyList(),
 )
 
 data class SortOption(val key: String, val label: String)
@@ -148,8 +155,13 @@ fun SlovoFilterBar(
                 chips.forEach { c ->
                     if (!c.inBar) return@forEach
                     val v = state.value(c.key)
+                    if (c.choices.isNotEmpty()) {
+                        c.choices.forEach { (value, label) -> ChoiceChip(label, selected = v == value) { state.set(c.key, value) } }
+                        return@forEach
+                    }
                     if (c.hideWhenEmpty && !c.toggle && c.options.isEmpty() && v == null) return@forEach
                     val on = v != null && v != state.defaults[c.key]
+                    // Katalog #25 OP5 (FL1): aktivní čip oranžový a ✕ u každého (i u přepínače Maty / V telefonu).
                     FilterChip(
                         selected = on,
                         onClick = {
@@ -166,13 +178,19 @@ fun SlovoFilterBar(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        trailingIcon = if (on && !c.toggle) ({
+                        trailingIcon = if (on) ({
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = "Zrušit ${c.label}",
                                 modifier = Modifier.size(Spacing.l).clickable { state.set(c.key, null) },
                             )
                         }) else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accent,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, selectedBorderColor = accent),
                     )
                 }
             }
@@ -211,6 +229,20 @@ fun SlovoFilterBar(
     }
 }
 
+/** Volba rozsahu ([FilterChipSpec.choices]): vybraná = světlá pilulka. */
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+            selectedLabelColor = MaterialTheme.colorScheme.surface,
+        ),
+    )
+}
+
 /** Klíč výběru řazení pro [SlovoFilterBar] autoOpen. */
 const val OPEN_SORT = "\u0000sort"
 
@@ -223,6 +255,7 @@ private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts:
             add(
                 when {
                     c.toggle -> c.label
+                    c.choices.isNotEmpty() -> c.choices.firstOrNull { it.first == v }?.second ?: v
                     c.valueLabel != null -> c.valueLabel.invoke(v)
                     else -> "${c.label} ${multiLabel(v) ?: v}"
                 },

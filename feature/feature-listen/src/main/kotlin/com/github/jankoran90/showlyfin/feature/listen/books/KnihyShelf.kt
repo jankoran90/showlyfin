@@ -220,6 +220,24 @@ private fun mergeWorks(shelf: List<BookShelfItem>, works: List<SourceSearchResul
     return (shelfItems + workItems).sortedWith(cmp)
 }
 
+/**
+ * Katalog #25 OP4 (KN1): uložená díla z Rozhlasu mají jako obrázek často fotku autora (Jan Drda u „A pak že
+ * nejsou hastrmani“) → obal knihy z katalogu Databáze knih („Vše dostupné“), když sedí název I autor (dva
+ * nezávislé signály, bez autora obal neměníme). Index podle prvního slova názvu, ať se neprochází 2000× vše.
+ */
+fun withBookCovers(works: List<SourceSearchResult>, catalog: List<SourceSearchResult>): List<SourceSearchResult> {
+    if (works.isEmpty() || catalog.isEmpty()) return works
+    fun firstWord(t: String) = bezDiakritiky(t).split(NON_WORD).firstOrNull { it.isNotEmpty() }.orEmpty()
+    val index = catalog.filter { !it.thumbnail.isNullOrBlank() }.groupBy { firstWord(it.title) }
+    return works.map { w ->
+        val author = w.autor() ?: return@map w
+        val hit = index[firstWord(w.title)]?.firstOrNull { titleMatches(it.title, w.title) && authorMatches(it.author, author) }
+        if (hit != null && hit.thumbnail != w.thumbnail) w.copy(thumbnail = hit.thumbnail) else w
+    }
+}
+
+private val NON_WORD = Regex("[^0-9a-z]+")
+
 /** Autoři A–Z; obal = první kniha s obalem (knihy z knihovny mají přednost před díly z rozhlasu). */
 private fun authorCards(books: List<Audiobook>, works: List<SourceSearchResult>, own: Set<String>): List<KnihyItem> {
     val collator = Collator.getInstance(Locale("cs"))

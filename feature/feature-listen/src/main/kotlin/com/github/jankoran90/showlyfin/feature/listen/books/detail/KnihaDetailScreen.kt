@@ -192,11 +192,12 @@ fun KnihaDetailScreen(
     val showOriginal = remember { com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs.showOriginal(ctx) }
     // Záložky jen dvě (neznámý druh = audiokniha). User 17:19 (Ignis fatuus „Audioknihy 0“, přitom audiokniha hraje):
     // čipy počítají VŠECHNY verze včetně té v Pustit (v seznamu „doporučeno“); výchozí záložka = druh jiné verze.
-    val otherVersions = if (versions.size > 1) versions else emptyList()
+    // Katalog #25 OP7 (KD1): řádek verze i u jediné verze (kdo čte, nahráno, délka, zdroj).
+    val otherVersions = versions
     val druhy = versions.filter { it.key != best?.key }.map { it.druh == KnihaDruh.DRAMA }.distinct()
     var tab by rememberSaveable(seed.title) { mutableStateOf<Boolean?>(null) }
     // Revize F7 P3: zvolený čip, jehož druh po přenačtení verzí zmizel (nebo jiná kniha se stejným názvem), neplatí.
-    val shownDrama = tab?.takeIf { t -> versions.any { (it.druh == KnihaDruh.DRAMA) == t } } ?: druhy.firstOrNull() ?: false
+    val shownDrama = tab?.takeIf { t -> versions.any { (it.druh == KnihaDruh.DRAMA) == t } } ?: druhy.firstOrNull() ?: (best?.druh == KnihaDruh.DRAMA)
 
     ListenExpressiveTheme {
         Scaffold(
@@ -263,6 +264,7 @@ fun KnihaDetailScreen(
                         best, st.searching,
                         onPlay = { best?.let { open(it, true) } },
                         onFromStart = libBook?.takeIf { canRestart }?.let { b -> { playBook(b.id, true, null) } },
+                        onOpenPerson = onOpenPerson,
                     )
                 }
                 // User 19. 12. 08:41: kniha jen z fóra (jediná verze → bez řádku verze s menu) neměla „Přidat do knihovny“.
@@ -284,11 +286,12 @@ fun KnihaDetailScreen(
                 val others = otherVersions.filter { (it.druh == KnihaDruh.DRAMA) == shownDrama }
                 if (otherVersions.isNotEmpty()) item {
                     Text(
-                        "Jiné verze",
+                        "Verze",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, top = Spacing.m),
                     )
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    // Čipy druhu až u víc verzí (jedna verze = jen její řádek).
+                    if (otherVersions.size > 1) Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         // Tester 2.0.1 P3: čip s 0 verzemi pryč (zašedlé „Dramatizace 0“ jen překáželo)
                         listOf(false, true).forEach { drama ->
                             val n = otherVersions.count { (it.druh == KnihaDruh.DRAMA) == drama }
@@ -317,6 +320,10 @@ fun KnihaDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                     )
+                }
+                // Katalog #25 OP7 (Z4): Audiotéka jako zdroj „Ke koupi“ s cenou, ne mezi verzemi k poslechu.
+                if (onOpenAudioteka != null && st.title.isNotBlank()) item(key = "ke-koupi") {
+                    KeKoupiBlock(st.title, st.author, onOpenAudioteka)
                 }
                 st.description?.let { d -> item { Annotation(cleanAudiobookDescription(d)) } }
                 if (bookId != null && detail != null) knihovniKapitoly(bookId, detail.chapters, playingChapter) { sec -> playBook(bookId, false, sec) }

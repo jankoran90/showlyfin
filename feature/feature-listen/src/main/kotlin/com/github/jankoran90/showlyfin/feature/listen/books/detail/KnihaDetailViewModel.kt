@@ -47,6 +47,7 @@ class KnihaDetailViewModel @Inject constructor(
     private val forumSaved: com.github.jankoran90.showlyfin.feature.listen.books.parovani.ForumAutoSave,
     private val downloads: AudiobookDownloadManager,
     private val knihyDb: com.github.jankoran90.showlyfin.data.uploader.kniha.KnihyDbRepository,
+    private val autorRepo: com.github.jankoran90.showlyfin.data.uploader.autor.AutorRepository,
 ) : ViewModel() {
 
     data class State(
@@ -98,6 +99,7 @@ class KnihaDetailViewModel @Inject constructor(
         loaded = seed
         this.seed = seed
         found.clear()
+        absYears.clear()
         descRank = Int.MAX_VALUE
         loadedDetailBook = null
         libraryDetailJob?.cancel()
@@ -159,17 +161,20 @@ class KnihaDetailViewModel @Inject constructor(
     }
 
     private var loadedDetailBook: Audiobook? = null
+    /** Katalog #25 RD3: rok z ABS (`publishedYear`) = rok NAHRÁVKY → jen u verze („nahráno 1995“), ne v hlavičce. */
+    private val absYears = HashMap<String, String>()
 
     private suspend fun loadBookDetail(itemId: String, seed: KnihaSeed) {
         // Plan CASTAWAY (převzato ze starého detailu): offline / chyba serveru → detail ze stažené knihy.
         val d = safe("detail") { abs.getAudiobookDetail(itemId) } ?: downloads.downloadRecord(itemId)?.toAudiobookDetail() ?: return
         loadedDetailBook = d.book
-        if (found.keys.none { it == "abs:$itemId" }) add(d.book.toVerze(seed))
+        d.publishedYear?.takeIf { it.isNotBlank() }?.let { y -> absYears[itemId] = y.take(4) }
+        // Verze z knihovny už může být (ze seznamu) bez roku → znovu přidat, ať řádek verze dostane „nahráno …“.
+        found["abs:$itemId"]?.let { add(it) } ?: add(d.book.toVerze(seed))
         describe(d.description, emptyList(), rank = 0)
         _state.update { st ->
             st.copy(
-                // Tester 2.0.19 (P3): rok díla ze seznamu (první vydání) má přednost před rokem nahrávky v ABS (1932 × 2012).
-                year = st.year ?: d.publishedYear,
+                // Katalog #25 RD3: hlavička nese rok DÍLA (katalog / bibliografie), rok z ABS je rok nahrávky → ne sem.
                 genres = st.genres.ifEmpty { d.book.copy(genres = d.genres).zanry() },
                 cover = st.cover ?: d.book.coverUrl,
                 book = d,
@@ -227,7 +232,10 @@ class KnihaDetailViewModel @Inject constructor(
      */
     private suspend fun loadKatalogMeta(seed: KnihaSeed) {
         if (seed.title.isBlank()) return
-        val m = safe("katalog knih") { knihyDb.meta(seed.title, seed.author, seed.knihaId) } ?: return
+        val m = safe("katalog knih") { knihyDb.meta(seed.title, seed.author, seed.knihaId) }
+        // RD3: bez roku z katalogu rok díla z bibliografie autora (stejný zdroj jako stránka autora, 1937).
+        if (seed.year == null && m?.rok == null) bibliographyYear(seed)?.let { y -> _state.update { it.copy(year = y) } }
+        m ?: return
         val zanry = m.zanry.filterNot { it.startsWith("Literatura ") }.ifEmpty { m.zanry }
         describe(m.popis, zanry, rank = 2)
         _state.update { st ->
@@ -241,7 +249,16 @@ class KnihaDetailViewModel @Inject constructor(
         }
     }
 
-    private fun add(v: KnihaVerze) {
+    private suspend fun bibliographyYear(seed: KnihaSeed): String? {
+        val name = seed.author?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val books = safe("bibliografie") { autorRepo.author(name) }?.books ?: return null
+        val b = seed.knihaId?.let { id -> books.firstOrNull { it.id == id } }
+            ?: books.filter { com.github.jankoran90.showlyfin.feature.listen.books.titleMatches(it.title, seed.title) }.minByOrNull { it.year ?: Int.MAX_VALUE }
+        return b?.year?.toString()
+    }
+
+    private fun add(v0: KnihaVerze) {
+        val v = if (v0.book != null && v0.year == null) absYears[v0.book.id]?.let { v0.copy(year = it) } ?: v0 else v0
         // Tester 2.0.3 (Boží trest „Audiokniha“ i „Dramatizace · YouTube“ podle cesty): totéž dílo přijde z katalogu
         // (s kategorií) i z hledání YouTube (bez ní) souběžně — dřív vyhrál ten poslední. Známý druh ze serveru
         // se neztratí: verze bez kategorie nepřepíše druh verze, která ho zná.
