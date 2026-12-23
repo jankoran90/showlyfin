@@ -226,6 +226,8 @@ data class RelatedResponse(
 data class RssFeed(
     val title: String? = null,
     val image: String? = null,
+    /** Autor / stanice pořadu (itunes:author), hlavička detailu (DP1, 2026-12-23); starý server = null. */
+    val author: String? = null,
     val episodes: List<RssEpisode> = emptyList(),
 )
 

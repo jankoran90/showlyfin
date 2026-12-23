@@ -1,7 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,11 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,8 +46,8 @@ import coil3.compose.AsyncImage
  * DP1 (katalog #20, 2026-12-18): JEDEN řádek dílu pro všechny detaily pořadu (RSS, YouTube, ČT,
  * sloučený). Dřív 4 kopie (PodcastEpisodeRow, YoutubeEpisodeRow, CtvProgramScreen.EpisodeRow,
  * MergedEpisodeRow) se stejnou stavbou a jen jiným poměrem obrázku a pořadím tlačítek.
- * Stejné ovládání všude: hlavní tlačítko = poslech (Poslech / Pokračovat / Hraje / Přehrát znovu),
- * vedle Video jen u dílu s video verzí, ⋮ i dlouhý stisk = menu dílu.
+ * Stejné ovládání všude: ▶ vpravo = poslech (Přehrát / Pokračovat / Hraje / Přehrát znovu), ⋮ i dlouhý
+ * stisk = menu dílu, ťuk = rozbalí popis (+ Video a Ukončit poslech). OP8 2026-12-23: jeden řádek.
  *
  * [meta] = předformátovaný řádek „datum · délka" (každý zdroj má jiný formát dat), zbývající čas
  * se připojí sám.
@@ -75,6 +74,8 @@ internal fun ShowEpisodeRow(
     /** Viditelné „ukončit poslech" (user 2026-08-16); null = nezobrazí se. */
     onEndListening: (() -> Unit)? = null,
 ) {
+    // OP8 (katalog #25, 2026-12-23): JEDEN řádek dílu s průběhem — obal, název, „datum · délka“, průběh,
+    // vpravo ▶ a ⋮. Popis, Video a Ukončit poslech až po ťuku na řádek (ťuk nikdy nepouští — dohoda 18. 12.).
     var expanded by remember { mutableStateOf(false) }
     val currentOnMore by rememberUpdatedState(onMore)
     val accent = MaterialTheme.colorScheme.primary
@@ -85,7 +86,9 @@ internal fun ShowEpisodeRow(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(if (emphasized) accent.copy(alpha = 0.12f) else Color.Transparent)
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentOnMore() }) }
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { expanded = !expanded }, onLongPress = { currentOnMore() })
+            }
             .padding(if (emphasized) 6.dp else 0.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -94,26 +97,31 @@ internal fun ShowEpisodeRow(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(if (wideImage) 120.dp else 72.dp)
-                    .height(if (wideImage) 68.dp else 72.dp)
+                    .width(if (wideImage) 96.dp else 56.dp)
+                    .height(if (wideImage) 54.dp else 56.dp)
                     .clip(MaterialTheme.shapes.small),
             )
-            Column(Modifier.padding(start = 12.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = if (emphasized) accent else MaterialTheme.colorScheme.onBackground,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val line = listOfNotNull(meta?.takeIf { it.isNotBlank() }, remainingLabel).joinToString(" · ")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (downloaded) StatusIcon(Icons.Rounded.DownloadDone, "Staženo do telefonu")
                     if (isFinished) StatusIcon(Icons.Rounded.CheckCircle, "Poslechnuto")
+                    if (hasVideo) StatusIcon(Icons.Rounded.OndemandVideo, "Má video")
                     if (line.isNotBlank()) {
                         Text(
                             line,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
@@ -127,54 +135,46 @@ internal fun ShowEpisodeRow(
                     )
                 }
             }
-        }
-        if (!description.isNullOrBlank()) {
-            // Tester 2.0.2: zkrácený popis s prázdnými řádky končil samotným „…“ na novém řádku →
-            // sbalený popis bez zalomení (souvislý text), rozbalený v původní podobě.
-            val collapsed = remember(description) { description.trim().replace(WHITESPACE_RUN, " ") }
-            Text(
-                if (expanded) description.trim() else collapsed,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clickable { expanded = !expanded },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             val (playIcon, playLabel) = when {
                 isCurrent && isPlaying -> Icons.Rounded.GraphicEq to "Hraje"
-                isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"
-                canResume && !isFinished -> Icons.Rounded.PlayArrow to "Pokračovat"
-                isFinished -> Icons.Rounded.Headphones to "Přehrát znovu"
-                else -> Icons.Rounded.Headphones to "Poslech"
+                canResume && !isFinished || isCurrent -> Icons.Rounded.PlayArrow to "Pokračovat"
+                isFinished -> Icons.Rounded.Replay to "Přehrát znovu"
+                else -> Icons.Rounded.PlayArrow to "Přehrát"
             }
-            // Tester 2.0.3: velké písmo zalomilo „Pokračov/at“ → jeden řádek, užší okraje, širší místo pro poslech.
-            val btnPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            FilledTonalButton(onClick = onAudio, modifier = Modifier.weight(1.3f), contentPadding = btnPadding) {
-                Icon(playIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(playLabel, Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            if (hasVideo) {
-                OutlinedButton(onClick = onVideo, modifier = Modifier.weight(1f), contentPadding = btnPadding) {
-                    Icon(Icons.Rounded.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Video", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-            }
-            if (canResume && !isFinished && onEndListening != null) {
-                EndListeningButton(onConfirm = onEndListening)
+            IconButton(onClick = onAudio) {
+                Icon(playIcon, contentDescription = playLabel, tint = accent)
             }
             IconButton(onClick = onMore) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = "Další akce", modifier = Modifier.size(20.dp))
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                if (!description.isNullOrBlank()) {
+                    Text(
+                        description.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                }
+                val showVideo = hasVideo
+                val showEnd = canResume && !isFinished && onEndListening != null
+                if (showVideo || showEnd) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showVideo) {
+                            OutlinedButton(onClick = onVideo) {
+                                Icon(Icons.Rounded.OndemandVideo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("Video", Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                            }
+                        }
+                        if (showEnd) EndListeningButton(onConfirm = onEndListening!!)
+                    }
+                }
             }
         }
     }

@@ -86,6 +86,13 @@ fun SlovoHomeRowsSection() {
             labelOf = { "$it min" },
             onSelect = { HomeRowsPrefs.setShortMinutes(ctx, it); shortMin = it },
         )
+        var shortHidePromos by remember { mutableStateOf(HomeRowsPrefs.shortHidePromos(ctx)) }
+        SettingSwitchRow(
+            title = "Krátké bez reklam",
+            subtitle = "Skryje upoutávky do 2,5 min a díly s reklamou (předplatné, sleva, e-shop…)",
+            checked = shortHidePromos,
+            onCheckedChange = { HomeRowsPrefs.setShortHidePromos(ctx, it); shortHidePromos = it },
+        )
         // Katalog KO1: Nové díly jako pár řádků (výchozí) nebo řada karet
         SettingChips(
             label = "Nové díly",

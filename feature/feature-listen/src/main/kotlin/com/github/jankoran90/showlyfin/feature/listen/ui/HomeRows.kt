@@ -85,6 +85,9 @@ object HomeRowsPrefs {
     fun setListCount(ctx: Context, v: Int) = p(ctx).edit().putInt("list_count", v).apply()
 
     fun shortMinutes(ctx: Context): Int = p(ctx).getInt("short_min", 20)
+    /** Katalog #25 KO1: Krátké bez reklamních dílů a upoutávek (výchozí zapnuto). */
+    fun shortHidePromos(ctx: Context): Boolean = p(ctx).getBoolean("short_hide_promos", true)
+    fun setShortHidePromos(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("short_hide_promos", v).apply()
     fun setShortMinutes(ctx: Context, v: Int) = p(ctx).edit().putInt("short_min", v).apply()
 
     /** Viditelné řady v pořadí (Pokračovat se nikdy neskrývá úplně — jeho karty jsou jádro Domů). */
@@ -120,9 +123,29 @@ fun newEpisodesRow(timeline: List<TimelineItem>, marks: Map<String, DirectResume
     timeline.filter { it.notStarted(marks) }.take(ROW_LIMIT).map { HomeRowItem.Episode(it) }
 
 /** Nespuštěné díly do [maxMinutes] (známá délka), nejnovější první. */
-fun shortEpisodesRow(timeline: List<TimelineItem>, marks: Map<String, DirectResumeStore.Mark>, maxMinutes: Int): List<HomeRowItem> =
+fun shortEpisodesRow(
+    timeline: List<TimelineItem>,
+    marks: Map<String, DirectResumeStore.Mark>,
+    maxMinutes: Int,
+    hidePromos: Boolean = true,
+): List<HomeRowItem> =
     timeline.filter { it.episode.durationSec > 0 && it.episode.durationSec <= maxMinutes * 60 && it.notStarted(marks) }
+        .filter { !hidePromos || !isPromoEpisode(it.episode.title, it.episode.durationSec) }
         .take(ROW_LIMIT).map { HomeRowItem.Episode(it) }
+
+/**
+ * Katalog #25 KO1 (2026-12-23): v Krátkých se objevovaly reklamní díly pořadů („Tip na dárek? Roční
+ * předplatné…“, „Cukrfree Shop je s vámi…“, 1–2 min). Upoutávka = kratší než [PROMO_MAX_SEC], nebo
+ * název s reklamním slovem. Vypínač Nastavení › Domů › „Krátké bez reklam“.
+ */
+internal fun isPromoEpisode(title: String, durationSec: Double): Boolean =
+    durationSec in 0.1..PROMO_MAX_SEC || PROMO_WORDS.containsMatchIn(title)
+
+private const val PROMO_MAX_SEC = 150.0
+private val PROMO_WORDS = Regex(
+    "předplatn|slev(a|y|u|ov)|promo ?kód|slevový kód|tip na dárek|e-?shop|\\bshop\\b|reklam|partner(em|ský|ská)|sponzor|inzerc|black friday|soutěž o",
+    RegexOption.IGNORE_CASE,
+)
 
 /**
  * Další díl série: v sérii je aspoň jeden díl dohraný a za posledním dohraným čeká nezačatý díl
@@ -357,6 +380,7 @@ fun rememberHomeRowsState(
     // Pořadí a délka se čtou při vstupu na Domů (po návratu z Nastavení se projeví).
     val order = remember(enabled) { if (enabled) HomeRowsPrefs.visible(ctx) else listOf(HomeRow.CONTINUE) }
     val shortMin = remember(enabled) { HomeRowsPrefs.shortMinutes(ctx) }
+    val shortHidePromos = remember(enabled) { HomeRowsPrefs.shortHidePromos(ctx) }
     val needsTimeline = HomeRow.NEW_EPISODES in order || HomeRow.SHORT in order
     val needsBooks = HomeRow.NEXT_IN_SERIES in order || HomeRow.RECENT_BOOKS in order
     val knihyVm: com.github.jankoran90.showlyfin.feature.listen.books.KnihyViewModel? =
@@ -403,12 +427,12 @@ fun rememberHomeRowsState(
     val marks by playerVm.directMarks.collectAsStateWithLifecycle()
     val favorites by playerVm.favorites.collectAsStateWithLifecycle()
     val timeline = remember(tl?.buckets) { tl?.buckets?.flatMap { it.items }.orEmpty() }
-    val data = remember(order, timeline, books, marks, shortMin, favorites, matyBooks, matyEpisodes, peopleNews) {
+    val data = remember(order, timeline, books, marks, shortMin, shortHidePromos, favorites, matyBooks, matyEpisodes, peopleNews) {
         order.associateWith { row ->
             when (row) {
                 HomeRow.CONTINUE -> emptyList()
                 HomeRow.NEW_EPISODES -> newEpisodesRow(timeline, marks)
-                HomeRow.SHORT -> shortEpisodesRow(timeline, marks, shortMin)
+                HomeRow.SHORT -> shortEpisodesRow(timeline, marks, shortMin, shortHidePromos)
                 HomeRow.NEXT_IN_SERIES -> nextInSeriesRow(books)
                 HomeRow.RECENT_BOOKS -> recentBooksRow(books)
                 HomeRow.FAVORITES -> favorites.take(ROW_LIMIT).map { HomeRowItem.Favorite(it) }

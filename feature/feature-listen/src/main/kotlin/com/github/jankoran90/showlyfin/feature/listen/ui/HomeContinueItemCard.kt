@@ -35,6 +35,8 @@ internal fun HomeContinueItemCard(
     onShareEpisode: (HomeViewModel.ContinueItem.Episode) -> Unit,
     /** Sledované zdroje „typ:ref“ — video z nesledovaného YouTube kanálu otevře kartu videa, ne kanál. */
     followedSources: Set<String> = emptySet(),
+    /** C2: audiokniha z YouTube → detail knihy (null = dětský profil, chová se jako dřív). */
+    onOpenKniha: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)? = null,
 ) {
         when (item) {
             is HomeViewModel.ContinueItem.Book -> {
@@ -144,7 +146,10 @@ internal fun HomeContinueItemCard(
                         onDismiss = { videoCard = false },
                     )
                 }
-                val onClick = if (opensShow && unfollowedVideo) {
+                val ytBook = remember(item) { if (onOpenKniha != null) homeYtBookOf(item) else null }
+                val onClick = if (ytBook != null && onOpenKniha != null) {
+                    { onOpenKniha(ytBook.seed(item.episode.imageUrl)) }
+                } else if (opensShow && unfollowedVideo) {
                     { videoCard = true }
                 } else if (opensShow) {
                     {
@@ -167,8 +172,8 @@ internal fun HomeContinueItemCard(
                 }
                 if (layout.list) {
                     HomeListCard(
-                        title = bookLabel?.bookTitle ?: item.episode.title,
-                        subtitle = bookLabel?.chapterLine ?: item.sourceTitle,
+                        title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
+                        subtitle = bookLabel?.chapterLine ?: ytBook?.author ?: item.sourceTitle,
                         description = homeDescription(item.episode.description),
                         imageUrl = item.episode.imageUrl,
                         wideImage = item.sourceType == "youtube" || item.sourceType == "ctv",
@@ -192,8 +197,8 @@ internal fun HomeContinueItemCard(
                     val durMs = if (live) playerState.durationMs else item.durMs
                     SlovoMediaCard(
                         model = SlovoMediaModel(
-                            title = bookLabel?.bookTitle ?: item.episode.title,
-                            subtitle = bookLabel?.chapterLine ?: item.sourceTitle,
+                            title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
+                            subtitle = bookLabel?.chapterLine ?: ytBook?.author ?: item.sourceTitle,
                             coverUrl = item.episode.imageUrl,
                             progress = if (live) posMs.toFloat() / durMs else item.progress,
                             meta = remainingLabel(posMs, durMs),

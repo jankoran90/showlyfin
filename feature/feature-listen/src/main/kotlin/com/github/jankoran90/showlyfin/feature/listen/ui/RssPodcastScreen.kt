@@ -389,7 +389,7 @@ fun RssPodcastScreen(
                 // AMPHORA F8 (DS2): obal jako hrdina nad díly.
                 item(key = "source_hero") {
                     ShowHeader(
-                        cover = state.image, title = state.title ?: title, author = null,
+                        cover = state.image, title = state.title ?: title, author = state.author?.takeIf { seriesFilter == null },
                         sources = listOf(sourceLabel("rss")),
                         // Tester 2.0.6: dětská série = počet dílů série, ne celého pořadu (dřív 123 dílů nad prázdným seznamem).
                         meta = episodeCountLabel(if (seriesFilter != null) bookEpisodes.size else state.episodes.size), description = null,

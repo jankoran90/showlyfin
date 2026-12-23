@@ -125,6 +125,7 @@ internal fun SlovoSectionContent(
                 onOpenSourceEpisode = onOpenSourceEpisode,
                 onPlayVideo = playExternalVideo,
                 onPlayJfVideo = playJfVideo,
+                onOpenKniha = { onPush(SlovoDetailEntry.Kniha(it)) },
                 modifier = Modifier.fillMaxSize(),
                 showRows = true,
                 // Celý seznam řady: díly → Podcasty, knihy → Knihy.

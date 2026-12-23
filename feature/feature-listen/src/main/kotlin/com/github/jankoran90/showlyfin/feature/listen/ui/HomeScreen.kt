@@ -63,6 +63,8 @@ fun HomeScreen(
     onShowAllRow: (HomeRow) -> Unit = {},
     /** P209 / N62: řada Novinky autorů a čtenářů — karta díla / knihy z fóra / člověka. */
     peopleNav: PeopleNewsNav? = null,
+    /** Katalog #25 C2: audiokniha z YouTube v Pokračovat → detail knihy; null = jako dřív (dětský profil). */
+    onOpenKniha: ((com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed) -> Unit)? = null,
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val items by vm.items.collectAsStateWithLifecycle()
@@ -111,7 +113,7 @@ fun HomeScreen(
                     item = item, vm = vm, playerVm = playerVm, bookVm = bookVm, playerState = playerState,
                     layout = layout, seriesRules = seriesRules, otherAdultProfiles = otherAdultProfiles,
                     kidsLibraryIds = kidsLibraryIds, onOpenBook = onOpenBook, onOpenSourceEpisode = onOpenSourceEpisode,
-                    followedSources = followedSources,
+                    followedSources = followedSources, onOpenKniha = onOpenKniha,
                     onPlayVideo = onPlayVideo, onPlayJfVideo = onPlayJfVideo,
                     onShareBook = { shareBook = it }, onShareEpisode = { shareEpisode = it },
                 )
@@ -123,7 +125,7 @@ fun HomeScreen(
                     item = item, vm = vm, playerVm = playerVm, bookVm = bookVm, playerState = playerState,
                     layout = tileLayout, seriesRules = seriesRules, otherAdultProfiles = otherAdultProfiles,
                     kidsLibraryIds = kidsLibraryIds, onOpenBook = onOpenBook, onOpenSourceEpisode = onOpenSourceEpisode,
-                    followedSources = followedSources,
+                    followedSources = followedSources, onOpenKniha = onOpenKniha,
                     onPlayVideo = onPlayVideo, onPlayJfVideo = onPlayJfVideo,
                     onShareBook = { shareBook = it }, onShareEpisode = { shareEpisode = it },
                 )

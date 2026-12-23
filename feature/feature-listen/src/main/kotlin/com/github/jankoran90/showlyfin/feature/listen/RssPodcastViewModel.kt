@@ -77,6 +77,8 @@ class RssPodcastViewModel @Inject constructor(
         val error: String? = null,
         val title: String? = null,
         val image: String? = null,
+        /** Autor / stanice pořadu z feedu (DP1). */
+        val author: String? = null,
         val episodes: List<RssEpisode> = emptyList(),
     )
 
@@ -107,7 +109,10 @@ class RssPodcastViewModel @Inject constructor(
     fun load(feedUrl: String) {
         if (loadedFor == feedUrl && _rawEpisodes.value.isNotEmpty()) return
         // Prohlídka 2026-12-19: VM sdílený pro aktivitu → díly předchozího pořadu neukazovat pod jiným (ani po selhání).
-        if (loadedFor != feedUrl) _rawEpisodes.value = emptyList()
+        if (loadedFor != feedUrl) {
+            _rawEpisodes.value = emptyList()
+            _state.update { it.copy(author = null) }
+        }
         loadedFor = feedUrl
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
@@ -116,7 +121,7 @@ class RssPodcastViewModel @Inject constructor(
             result
                 .onSuccess { feed ->
                     _rawEpisodes.value = feed.episodes
-                    _state.update { it.copy(isLoading = false, title = feed.title, image = feed.image) }
+                    _state.update { it.copy(isLoading = false, title = feed.title, image = feed.image, author = feed.author) }
                     // User 2026-10-13 („seznam dílů to ořezává, nejsou vidět první díly, ani celá skupina") —
                     // prvních 50 hned, celá historie feedu (server strop 1000) potichu na pozadí → série/knihy
                     // se složí celé. Selhání = zůstane těch 50.
