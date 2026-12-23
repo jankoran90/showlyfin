@@ -26,8 +26,8 @@ import com.github.jankoran90.showlyfin.core.ui.tokens.Spacing
 
 /**
  * AMPHORA (SHW-124) F1 — Nastavení › Spodní lišta a nabídka Víc (dřív „Pořadí menu“ draweru).
- * Lišta: Domů vždy první; Knihovna, Pořady, Hledat, Fronta jde přeskládat i skrýt. Víc: Objevit,
- * Zdroje, Stahování, Katalog (pořadí + skrytí; Nastavení je v nabídce vždy). Opětovný ťuk na otevřené
+ * Lišta: Domů vždy první; Knihovna, Pořady, Hledat, Fronta jde přeskládat i skrýt. Víc: Stažené,
+ * Záložky, Statistiky, Zdroje (pořadí + skrytí; Nastavení je v nabídce vždy). Opětovný ťuk na otevřené
  * místo = návrat na začátek (vypínatelné). Bez VM — [SlovoShellPrefs] má vlastní SharedPreferences;
  * změna se projeví při příštím přepnutí sekce.
  */

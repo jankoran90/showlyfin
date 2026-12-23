@@ -95,6 +95,8 @@ private fun SlovoShellContent() {
         detailStack = emptyList()
     }
     var showMore by remember { mutableStateOf(false) }
+    // Katalog #25 OP3 (FS1): Fronta jako panel z mini přehrávače.
+    var showQueue by remember { mutableStateOf(false) }
     // AMPHORA F7 (DE1): dětský skrytý vchod (podržení rohu 3 s) → PIN → Pro rodiče (dřív rovnou Víc).
     var showParent by remember { mutableStateOf(false) }
     // Activity-scoped → tytéž instance jako uvnitř ListenScreen/přehrávače (jednotný stav poslechu).
@@ -311,14 +313,16 @@ private fun SlovoShellContent() {
                         }
                     }
                 }
-                // MiniPlayer nad obsahem i detaily (schová se sám, když nic nehraje), v přehrávači ne.
+                // MiniPlayer nad obsahem i detaily, v přehrávači ne. Katalog #25 OP1: dospělý ho vidí všude i po
+                // studeném startu (poslední položka); dítě jako dřív jen frontu na Domů (kiosek beze změny).
                 if (!fullscreen) {
                     MiniPlayer(
                         onExpand = expandMiniPlayer,
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        isListenSection = detailEntry == null && current == SlovoSection.DOMU,
-                        // FOLIANT F2 (FS1): fronta z mini přehrávače; dítě frontu nemá.
-                        onOpenQueue = if (isKidsProfile) null else ({ selectSection(SlovoSection.FRONTA) }),
+                        isListenSection = !isKidsProfile || (detailEntry == null && current == SlovoSection.DOMU),
+                        // FOLIANT F2 / katalog #25 OP3 (FS1): fronta jako panel z mini přehrávače; dítě frontu nemá.
+                        onOpenQueue = if (isKidsProfile) null else ({ showQueue = true }),
+                        useLastPlayed = !isKidsProfile,
                     )
                 }
             }
@@ -331,6 +335,17 @@ private fun SlovoShellContent() {
                 onSelect = { section ->
                     showParent = false
                     selectSection(section)
+                },
+            )
+        }
+        if (showQueue && !isKidsProfile) {
+            val listenState by listenVm.uiState.collectAsStateWithLifecycle()
+            SlovoQueueSheet(
+                onDismiss = { showQueue = false },
+                onOpenPlayer = expandMiniPlayer,
+                onOpenBook = { onPush(knihaEntry(it, listenState.books, isKidsProfile)) },
+                onOpenSourceEpisode = { type, ref, srcTitle, epKey ->
+                    onPush(linkedOrPlain(podcastLinkLookup, type, ref, srcTitle, epKey))
                 },
             )
         }

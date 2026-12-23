@@ -37,8 +37,9 @@ import coil3.compose.AsyncImage
 import com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel
 
 /**
- * Mini-player — kompaktní lišta nad spodní navigací; zobrazí se jen když něco hraje.
- * Klik → fullscreen player. Sdílí stav přes singleton connection (AudiobookPlayerViewModel).
+ * Mini-player — kompaktní lišta nad spodní navigací. Klik → fullscreen player. Sdílí stav přes singleton
+ * connection (AudiobookPlayerViewModel). Katalog #25 OP1: když nic nehraje, nabídne naposledy přehrávanou
+ * položku (i po studeném startu, na všech záložkách); bez ní první díl fronty.
  */
 @Composable
 fun MiniPlayer(
@@ -50,24 +51,54 @@ fun MiniPlayer(
     floating: Boolean = viewModel.playerPrefs.floatingMini,
     /** FOLIANT F2 (FS1): ikona fronty s počtem (fronta už není v liště); null = bez ikony. */
     onOpenQueue: (() -> Unit)? = null,
+    /** OP1: nabízet naposledy přehrávanou položku (Slovo u dospělého; dětský profil a starý shell ne). */
+    useLastPlayed: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
-    // „Resume" režim (nic nehraje, jen uložená fronta) ukazuj JEN v sekci Poslech.
+    val lastPlayed by viewModel.lastPlayed.collectAsStateWithLifecycle()
+    // „Resume" režim = nic nehraje: poslední položka (OP1), jinak uložená fronta jen v sekci Poslech.
     // Aktivní přehrávání ukazuj všude (standardní mini-player).
     val resumeMode = !state.isActive
-    if (resumeMode && (queue.isEmpty() || !isListenSection)) return
+    val last = lastPlayed.takeIf { resumeMode && useLastPlayed }
+    if (resumeMode && last == null && (queue.isEmpty() || !isListenSection)) return
 
     val first = queue.firstOrNull()
-    val cover = if (resumeMode) first?.coverUrl else state.coverUrl
-    val guest = if (resumeMode) first?.guest else state.guest
-    val mainTitle = if (resumeMode) (first?.title ?: "Fronta") else state.title
-    val subLine = if (resumeMode) {
+    val cover = when {
+        last != null -> last.coverUrl
+        resumeMode -> first?.coverUrl
+        else -> state.coverUrl
+    }
+    val guest = when {
+        last != null -> last.episode?.guest
+        resumeMode -> first?.guest
+        else -> state.guest
+    }
+    val mainTitle = when {
+        last != null -> last.title
+        resumeMode -> first?.title ?: "Fronta"
+        else -> state.title
+    }
+    val subLine = when {
+        last != null -> last.subtitle
         // Počet fronty nese odznak u ikony; v textu jen tehdy, když ikona fronty není (tester F4: zdvojené).
-        listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}").joinToString(" · ")
-    } else state.currentChapterTitle
+        resumeMode -> listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}").joinToString(" · ")
+        else -> state.currentChapterTitle ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode }
+    }
     val startOrToggle = {
-        if (resumeMode) first?.let { viewModel.playQueued(it) } else viewModel.playPause()
+        when {
+            last != null -> viewModel.resumeLast(play = true)
+            resumeMode -> first?.let { viewModel.playQueued(it) }
+            else -> viewModel.playPause()
+        }
+    }
+    // Ťuk = otevřít přehrávač; nic nehraje → položku jen připravit (user 2026-12-15: ať se hned nepřehrává).
+    val prepareAndExpand = {
+        when {
+            last != null -> viewModel.resumeLast(play = false)
+            resumeMode -> first?.let { viewModel.prepareQueued(it) }
+        }
+        onExpand()
     }
 
     // BUG (2026-09-29, user „lišta progresu je úplně nahoře, nad názvy sekcí"): Row + progress byly dva
@@ -85,7 +116,7 @@ fun MiniPlayer(
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = { if (resumeMode) first?.let { viewModel.prepareQueued(it) }; onExpand() })
+                    .clickable(onClick = { prepareAndExpand() })
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -170,3 +201,8 @@ fun MiniPlayer(
         }
     }
 }
+
+/** „Autor · čte X“ (bez prázdných částí); null = nic známého. */
+internal fun bookCredits(author: String?, narrator: String?): String? =
+    listOfNotNull(author?.takeIf { it.isNotBlank() }, narrator?.takeIf { it.isNotBlank() }?.let { "čte $it" })
+        .joinToString(" · ").ifBlank { null }

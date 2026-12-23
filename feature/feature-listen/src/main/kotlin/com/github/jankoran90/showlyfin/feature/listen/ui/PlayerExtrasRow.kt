@@ -52,7 +52,15 @@ private const val BOOST_LEVEL = 3
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewModel, canBookmark: Boolean = true) {
+internal fun PlayerExtrasRow(
+    state: PlayerState,
+    viewModel: AudiobookPlayerViewModel,
+    canBookmark: Boolean = true,
+    /** Katalog #25 OP2 (PR1): kapitoly pro čip Kapitoly. */
+    chapters: List<com.github.jankoran90.showlyfin.data.abs.model.Chapter> = emptyList(),
+    /** Čip Verze: zdroj nahrávky a proklik na kartu knihy s jinými verzemi; null = bez čipu. */
+    versions: Pair<String, () -> Unit>? = null,
+) {
     var skipSilence by remember { mutableStateOf(viewModel.playerPrefs.skipSilence) }
     // AMPHORA F5 / PR2: právě uložená záložka (potvrzení) a dialog poznámky.
     var saved by remember { mutableStateOf<Bookmark?>(null) }
@@ -90,7 +98,14 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
         ) {
             // User 19. 12.: pilulky jen zapnuté v Nastavení › Záložky a přehrávač (výchozí vypnuté).
             val pp = viewModel.playerPrefs
-            if (canBookmark && pp.chipBookmark) {
+            // Katalog #25 OP2 (PR1): řada 1,2× · Spánek · Kapitoly · Záložka · Verze (Nastavení › Přehrávač).
+            if (pp.chipRow) {
+                if (state.showSpeedButton) SpeedChip(state, viewModel)
+                if (state.showSleepButton || state.sleepAtEnd || state.sleepMinutesLeft != null) SleepChip(state, viewModel)
+                if (pp.chipChapters && chapters.size > 1) ChaptersChip(state, chapters, viewModel)
+            }
+            // V řadě čipů je Záložka čipem místo tlačítka u názvu (stejná volba „Tlačítko Záložka“).
+            if (canBookmark && (pp.chipBookmark || (pp.chipRow && pp.transportBookmark))) {
                 FilterChip(
                     selected = false,
                     onClick = {
@@ -100,6 +115,7 @@ internal fun PlayerExtrasRow(state: PlayerState, viewModel: AudiobookPlayerViewM
                     leadingIcon = { BookmarkChipIcon() },
                 )
             }
+            if (pp.chipRow && pp.chipVersions) versions?.let { (source, open) -> VersionsChip(source) { if (tapOk() && saved == null) open() } }
             val boosted = (state.showBoost ?: 0) > 0
             if (pp.chipBoost || boosted) FilterChip(
                 selected = boosted,

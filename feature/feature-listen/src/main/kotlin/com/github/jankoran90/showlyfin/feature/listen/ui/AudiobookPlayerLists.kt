@@ -234,7 +234,8 @@ internal fun InlineQueueList(
                                 maxLines = display.titleLines,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            q.podcastTitle?.takeIf { it.isNotBlank() }?.let {
+                            // Tester FS1: podtitul, který jen opakuje název („Babička / Babička“), se nekreslí.
+                            q.podcastTitle?.takeIf { it.isNotBlank() && !it.trim().equals(q.title.trim(), ignoreCase = true) }?.let {
                                 Text(
                                     it,
                                     style = MaterialTheme.typography.bodySmall,

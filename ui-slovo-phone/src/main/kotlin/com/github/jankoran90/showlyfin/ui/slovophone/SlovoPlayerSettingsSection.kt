@@ -65,6 +65,10 @@ internal fun SlovoPlayerSettingsSection(
     var remaining by remember { mutableStateOf(abs.showRemainingTime) }
     var speedBtn by remember { mutableStateOf(abs.showSpeedButton) }
     var sleepBtn by remember { mutableStateOf(abs.showSleepButton) }
+    var chipRow by remember { mutableStateOf(lp.chipRow) }
+    var chipChapters by remember { mutableStateOf(lp.chipChapters) }
+    var chipVersions by remember { mutableStateOf(lp.chipVersions) }
+    var chapterMarks by remember { mutableStateOf(lp.chapterMarks) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var videoInFilmy by remember { mutableStateOf(FilmyHandoff.isEnabled(ctx)) }
 
@@ -154,13 +158,36 @@ internal fun SlovoPlayerSettingsSection(
             checked = remaining, onCheckedChange = { abs.showRemainingTime = it; remaining = it },
         )
         SettingSwitchRow(
-            title = "Tlačítko rychlosti",
+            title = "Kapitoly na časové ose",
+            subtitle = "Pod osou značky, kde začíná každá kapitola",
+            checked = chapterMarks, onCheckedChange = { lp.chapterMarks = it; chapterMarks = it },
+        )
+        // Katalog #25 OP2 (PR1): jedna řada čipů pod ovládáním.
+        SettingSwitchRow(
+            title = "Řada čipů pod ovládáním",
+            subtitle = "1,2× · Spánek · Kapitoly · Záložka · Verze. Vypnuto = rychlost a spánek jako ikony vedle ovládání, záložka u názvu",
+            checked = chipRow, onCheckedChange = { lp.chipRow = it; chipRow = it },
+        )
+        SettingSwitchRow(
+            title = if (chipRow) "Čip rychlosti" else "Tlačítko rychlosti",
             checked = speedBtn, onCheckedChange = { abs.showSpeedButton = it; speedBtn = it },
         )
         SettingSwitchRow(
-            title = "Tlačítko časovače spánku",
+            title = if (chipRow) "Čip spánku" else "Tlačítko časovače spánku",
             checked = sleepBtn, onCheckedChange = { abs.showSleepButton = it; sleepBtn = it },
         )
+        if (chipRow) {
+            SettingSwitchRow(
+                title = "Čip Kapitoly",
+                subtitle = "Seznam kapitol v panelu, jen má-li kniha nebo díl kapitoly",
+                checked = chipChapters, onCheckedChange = { lp.chipChapters = it; chipChapters = it },
+            )
+            SettingSwitchRow(
+                title = "Čip Verze",
+                subtitle = "Karta knihy s jinými nahrávkami. Pozice se do jiné verze nepřenáší",
+                checked = chipVersions, onCheckedChange = { lp.chipVersions = it; chipVersions = it },
+            )
+        }
 
         Group("Fronta")
         SettingChips(

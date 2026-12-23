@@ -124,6 +124,19 @@ fun AudiobookPlayerScreen(
         }
     }
 
+    // Katalog #25 OP2 („obal se ukáže hned, ne až po načtení“): start z karty — dokud nehraje tahle položka,
+    // obal knihy z mezipaměti (stejná adresa jako v knihovně) místo šedého čtverce nebo obalu předchozí položky.
+    var awaiting by rememberSaveable(itemId, episodeId, startSec) { mutableStateOf(itemId != null) }
+    val arrived = itemId != null && state.currentItemId == itemId && (episodeId == null || state.currentEpisodeId == episodeId)
+    LaunchedEffect(arrived, error) { if (arrived || error != null) awaiting = false }
+    LaunchedEffect(awaiting) {
+        if (awaiting) { kotlinx.coroutines.delay(AWAIT_START_MS); awaiting = false }
+    }
+    val pendingCover = remember(itemId, episodeId) { if (itemId != null && episodeId == null) viewModel.coverFor(itemId) else null }
+    val showingOther = awaiting && !arrived
+    val coverShown = if (showingOther) pendingCover ?: state.coverUrl.takeIf { !state.isActive } else state.coverUrl
+    val titleOverride = if (showingOther && state.isActive) "" else null
+
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     // AMPHORA F5 / PR2: záložky právě hrané položky (značky na ose, seznam pod ovládáním).
@@ -208,7 +221,8 @@ fun AudiobookPlayerScreen(
             }
 
             // Prázdný přehrávač (po „Vymazat vše včetně přehrávaného") — nic nehraje, fronta prázdná.
-            if (!state.isActive && itemId == null && !state.isBuffering) {
+            // OP1: připravená poslední položka (název z mini přehrávače) už prázdná není.
+            if (!state.isActive && itemId == null && !state.isBuffering && state.title.isBlank()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         "Přehrávač je prázdný.\nVyber epizodu nebo audioknihu a začni poslouchat.",
@@ -223,11 +237,12 @@ fun AudiobookPlayerScreen(
             // Cover — menší, ať zbyde místo na seznam. Ťuk = karta pořadu / knihy, tah dolů dál sbalí přehrávač.
             val wideCover = state.wideCover()
             val openSource = { viewModel.currentSourceTarget()?.let(onOpenSource); Unit }
+            val versions = rememberVersions(state, viewModel, onOpenVersions).takeIf { !showingOther }
             val info: @Composable () -> Unit = {
-                PlayerInfo(state, viewModel, audioOnly, onOpenSource, onOpenPerson, onOpenVersions, onPlayVideo)
+                PlayerInfo(state, viewModel, audioOnly, onOpenSource, onOpenPerson, onOpenVersions.takeIf { !showingOther }, onPlayVideo, titleOverride)
             }
             val controls: @Composable () -> Unit = {
-                PlayerSeekAndControls(state, chapters, queue, viewModel, audioOnly, itemBookmarks)
+                PlayerSeekAndControls(state, chapters, queue, viewModel, audioOnly, itemBookmarks, versions)
             }
             val list: @Composable ColumnScope.() -> Unit = {
                 PlayerBottomList(
@@ -250,6 +265,7 @@ fun AudiobookPlayerScreen(
                             Modifier.fillMaxWidth(if (wideCover) 1f else 0.6f)
                                 .aspectRatio(if (wideCover) 16f / 9f else 1f)
                                 .then(collapseDrag),
+                            coverUrl = coverShown,
                         )
                         Spacer(Modifier.height(8.dp))
                         info()
@@ -266,6 +282,7 @@ fun AudiobookPlayerScreen(
                     Modifier.fillMaxWidth(if (wideCover) 0.72f else 0.42f)
                         .aspectRatio(if (wideCover) 16f / 9f else 1f)
                         .then(collapseDrag),
+                    coverUrl = coverShown,
                 )
                 Spacer(Modifier.height(10.dp))
                 info()
@@ -288,3 +305,6 @@ fun AudiobookPlayerScreen(
         )
     }
 }
+
+/** Jak dlouho nejvýš čekat na start položky z karty, než přehrávač ukáže, co opravdu hraje (OP2). */
+private const val AWAIT_START_MS = 15_000L

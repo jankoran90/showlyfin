@@ -12,13 +12,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.jankoran90.showlyfin.feature.listen.kit.CreditRole
-import com.github.jankoran90.showlyfin.feature.listen.kit.CreditsLine
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import com.github.jankoran90.showlyfin.feature.listen.kit.splitPeople
 import com.github.jankoran90.showlyfin.feature.listen.player.PlayerState
 
 /**
- * F9 přehrávač (katalog #20 PR1): pod názvem knihy autor ›, čte ›, a štítek „díl N · série · zdroj“.
- * Jména jsou proklik na stránku člověka. U epizod pořadů se nekreslí (tam je host / pořad).
+ * F9 přehrávač (katalog #20 PR1): pod názvem knihy „Autor › · čte X ›“ (katalog #25 OP2: jeden řádek)
+ * a štítek „díl N · série · zdroj“. Jména jsou proklik na stránku člověka. U epizod pořadů se nekreslí
+ * (tam je host / pořad).
  */
 @Composable
 internal fun PlayerBookCredits(
@@ -28,18 +33,20 @@ internal fun PlayerBookCredits(
     onOpenVersions: (() -> Unit)? = null,
     /** Kniha z fóra hraje jako díly feedu (isPodcastEpisode) — autor a čtenář pak ze serveru (user 20. 12.). */
     forum: WfRecording? = null,
+    /** Zdroj nese čip Verze (řada čipů PR1) → ve štítku jen série. */
+    sourceInChip: Boolean = false,
 ) {
     if (state.isPodcastEpisode && forum == null) return
-    CreditsLine(
-        CreditRole.AUTHOR, splitPeople(forum?.author ?: state.author), onOpenPerson,
-        modifier = Modifier.fillMaxWidth(), showLabel = false, textAlign = TextAlign.Center, maxLines = 1,
+    AuthorReaderLine(
+        authors = splitPeople(forum?.author ?: state.author),
+        readers = splitPeople(forum?.interpret ?: state.narrator),
+        onOpenPerson = onOpenPerson,
     )
-    CreditsLine(
-        CreditRole.READS, splitPeople(forum?.interpret ?: state.narrator), onOpenPerson,
-        modifier = Modifier.fillMaxWidth(), showLabel = true, textAlign = TextAlign.Center, maxLines = 1,
-        style = MaterialTheme.typography.bodySmall,
-    )
-    val tag = if (forum != null) "Z fóra" else playerSourceTag(state)
+    val tag = when {
+        sourceInChip -> playerSeriesTag(state).orEmpty()
+        forum != null -> "Z fóra"
+        else -> playerSourceTag(state)
+    }
     if (tag.isNotBlank()) Text(
         if (onOpenVersions != null) "$tag · Verze ›" else tag,
         style = MaterialTheme.typography.labelSmall,
@@ -53,11 +60,50 @@ internal fun PlayerBookCredits(
     )
 }
 
+/**
+ * Katalog #25 OP2: „John Steinbeck › · čte Jan Pivec ›“ v jednom řádku, každé jméno proklik na stránku
+ * člověka (autor / čtenář); bez [onOpenPerson] (dětský profil) jen text.
+ */
+@Composable
+private fun AuthorReaderLine(authors: List<String>, readers: List<String>, onOpenPerson: ((String, String) -> Unit)?) {
+    if (authors.isEmpty() && readers.isEmpty()) return
+    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.onSurface))
+    val text = buildAnnotatedString {
+        fun people(role: CreditRole, names: List<String>) = names.forEachIndexed { i, name ->
+            if (i > 0) append(", ")
+            if (onOpenPerson != null) {
+                withLink(LinkAnnotation.Clickable(tag = role.prefix + name, styles = link) { onOpenPerson(role.prefix + name, name) }) {
+                    append(name)
+                }
+                append(" ›")
+            } else append(name)
+        }
+        people(CreditRole.AUTHOR, authors)
+        if (readers.isNotEmpty()) {
+            if (authors.isNotEmpty()) append(" · ")
+            append("čte ")
+            people(CreditRole.READS, readers)
+        }
+    }
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** „Díl 3 · Harry Potter“ — null, když série není známa. */
+internal fun playerSeriesTag(state: PlayerState): String? = state.seriesName?.let { name ->
+    state.seriesSequence?.let { "Díl $it · $name" } ?: name
+}
+
 /** „Díl 3 · Harry Potter · Moje knihovna“ — série jen je-li známa, zdroj vždy. */
 internal fun playerSourceTag(state: PlayerState): String {
-    val series = state.seriesName?.let { name ->
-        state.seriesSequence?.let { "Díl $it · $name" } ?: name
-    }
+    val series = playerSeriesTag(state)
     val source = when {
         state.currentItemId == null -> null
         state.currentEpisodeId?.startsWith("yt:") == true -> "YouTube"

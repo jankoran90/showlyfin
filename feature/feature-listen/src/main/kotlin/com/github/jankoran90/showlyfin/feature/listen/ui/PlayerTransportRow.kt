@@ -38,8 +38,8 @@ import com.github.jankoran90.showlyfin.feature.listen.AudiobookPlayerViewModel
 import com.github.jankoran90.showlyfin.feature.listen.player.PlayerState
 import com.github.jankoran90.showlyfin.feature.listen.player.QueuedEpisode
 
-private val SPEEDS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f, 3f)
-private val SLEEP_OPTIONS = listOf(5, 15, 30, 45, 60, 90, 120)
+internal val SPEEDS = listOf(0.8f, 1f, 1.25f, 1.5f, 2f, 3f)
+internal val SLEEP_OPTIONS = listOf(5, 15, 30, 45, 60, 90, 120)
 
 /** Řada ovládání přehrávače (z [AudiobookPlayerScreen], úklid 2026-12-19): rychlost · ◀ · −seek · play · +seek · ▶ · časovač. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,12 +52,14 @@ internal fun PlayerTransportRow(
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
+    // Katalog #25 OP2 (PR1): rychlost a spánek jsou čipy pod ovládáním (PlayerChips.kt) — tady jen bez řady čipů.
+    val chipRow = viewModel.playerPrefs.chipRow
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.showSpeedButton) {
+        if (state.showSpeedButton && !chipRow) {
             Box {
                 IconButton(onClick = { speedMenu = true }, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
@@ -142,7 +144,7 @@ internal fun PlayerTransportRow(
 
         val sleepActive = state.sleepAtEnd || state.sleepMinutesLeft != null
         // User 19. 12. 22:00: Záložka se přestěhovala vlevo k názvu (PlayerBookmarkButton), sem se vrátil měsíček.
-        if (state.showSleepButton || sleepActive) {
+        if (!chipRow && (state.showSleepButton || sleepActive)) {
             Box {
                 // Tester 2.0.7: zbývající minuty VEDLE měsíčku (přes ikonu ve stejné barvě splývaly — „15“ jako „5“).
                 Row(
@@ -178,5 +180,5 @@ internal fun PlayerTransportRow(
     }
 }
 
-private fun trimSpeed(s: Float): String =
+internal fun trimSpeed(s: Float): String =
     if (s == s.toLong().toFloat()) s.toLong().toString() else s.toString().replace('.', ',')

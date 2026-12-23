@@ -23,7 +23,8 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
         .ifBlank { return emptyList() }
     return runCatching {
         val arr = JSONArray(json)
-        (0 until arr.length()).map { i ->
+        // Katalog #25 OP3: dvojité položky ze starší fronty se při načtení sloučí.
+        dedupQueue((0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val directObj = o.optJSONObject("direct")
             QueuedEpisode(
@@ -47,7 +48,7 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                 bookChapter = o.optInt("bookChapter", 0),
                 bookChapters = o.optInt("bookChapters", 0),
             )
-        }
+        }, currentId = null)
     }.getOrElse { emptyList() }
 }
 
@@ -118,7 +119,7 @@ internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: Lis
 }
 
 internal fun AudiobookPlayerConnection.setQueue(list: List<QueuedEpisode>) {
-    _queue.value = list
+    _queue.value = dedupQueue(list, currentEpisode?.episodeId)
     queueProfileUuid?.let { persistQueue(prefs, it, _queue.value) }
 }
 

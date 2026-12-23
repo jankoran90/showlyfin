@@ -127,10 +127,13 @@ object SlovoShellPrefs {
         prefs(ctx).edit().putStringSet(KEY_BAR_HIDDEN, current.map { it.name }.toSet()).apply()
     }
 
-    /** Místa skrytá z lišty — nabídka Víc je ukáže, ať zůstanou dostupná (revize F1). */
+    /**
+     * Místa skrytá z lišty — nabídka Víc je ukáže, ať zůstanou dostupná (revize F1). Fronta ne: ta je v mini
+     * přehrávači (katalog #25 OP3, FS1 „Víc bez Fronty“).
+     */
     fun hiddenBarSections(ctx: Context): List<SlovoSection> {
         val hidden = hiddenBar(ctx)
-        return savedBarOrder(ctx).filter { it in hidden }
+        return savedBarOrder(ctx).filter { it in hidden && it != SlovoSection.FRONTA }
     }
 
     /** Ťuk na místo, které už je otevřené: vrátit ho na začátek (výchozí zapnuto). */
@@ -152,9 +155,10 @@ object SlovoShellPrefs {
     fun heroTint(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_HERO_TINT, true)
     fun setHeroTint(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean(KEY_HERO_TINT, on).apply() }
 
-    // ── Nabídka Víc pod avatarem (dřív drawer): Objevit, Zdroje, Stahování, Katalog ──
-    // FOLIANT F2 (FS1): Stažené · Záložky · Statistiky · Zdroje a účty, pak Objevit a Katalog.
-    private val reorderableSections = listOf(SlovoSection.STAHOVANI, SlovoSection.ZALOZKY, SlovoSection.STATISTIKY, SlovoSection.ZDROJE, SlovoSection.OBJEVIT, SlovoSection.KATALOG)
+    // ── Nabídka Víc pod avatarem (dřív drawer) ──
+    // FOLIANT F2 (FS1): Stažené · Záložky · Statistiky · Zdroje a účty. Katalog #25 OP3 (Z2): Objevit a Katalog
+    // z Víc pryč (procházení je v prázdném Hledat, Audiotéka v Ke koupi); sekce zůstávají pro prokliky.
+    private val reorderableSections = listOf(SlovoSection.STAHOVANI, SlovoSection.ZALOZKY, SlovoSection.STATISTIKY, SlovoSection.ZDROJE)
 
     private fun savedOrder(ctx: Context): List<SlovoSection> = mergedOrder(prefs(ctx).getString(KEY_DRAWER_ORDER, null), reorderableSections)
     private fun hiddenSections(ctx: Context): Set<SlovoSection> = hiddenOf(prefs(ctx).getStringSet(KEY_DRAWER_HIDDEN, emptySet()), reorderableSections)
