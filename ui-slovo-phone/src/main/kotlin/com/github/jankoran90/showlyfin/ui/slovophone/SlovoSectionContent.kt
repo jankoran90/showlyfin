@@ -254,6 +254,17 @@ internal fun SlovoSectionContent(
                     onPush(SlovoDetailEntry.RssPodcast(rec.id, rec.title, asBook = true, autoPlay = true))
                 }.takeIf { !isKidsProfile },
                 onPlayVideo = playExternalVideo,
+                // Katalog #25 RB1: ▶ u díla a knihy z knihovny přímo v řádku (ťuk dál otevře kartu).
+                onPlayWork = { r: com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult ->
+                    onPush(
+                        if (r.ref.startsWith("dk-kniha:")) SlovoDetailEntry.Kniha(
+                            com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(
+                                r.title, r.author, cover = r.thumbnail, knihaId = r.ref, autoPlay = System.currentTimeMillis(),
+                            ),
+                        ) else workSourceEntry(r, kids = isKidsProfile, asBook = true, autoPlay = true),
+                    )
+                },
+                onPlayBook = { id: String -> onPush(SlovoDetailEntry.AudiobookPlayer(id, fromStart = false)) },
                 onOpenSerie = { id: String, nazev: String -> onPush(SlovoDetailEntry.Serie(id, nazev)) }.takeIf { !isKidsProfile },
                 // F7 Hledat všude: autor z výsledků / nejlepší shody → karta autora (dětem ne, kidsGuard)
                 onOpenAuthor = { name: String -> onPush(SlovoDetailEntry.Autor(name)) }.takeIf { !isKidsProfile },

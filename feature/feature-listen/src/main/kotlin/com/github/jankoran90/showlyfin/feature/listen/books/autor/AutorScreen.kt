@@ -98,7 +98,8 @@ fun AutorScreen(
         }
     }
     val info = st.info
-    val availableCount = remember(books) { books.count { it.available } }
+    // Katalog #25 OP6: počet „k poslechu“ = stejné číslo jako Hledat (server k_poslechu), jinak spočítané z karet.
+    val availableCount = remember(books, st.info) { st.info?.playableCount ?: books.count { it.available } }
     // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).
     var hledat by remember { mutableStateOf<AutorKniha?>(null) }
     hledat?.let { k -> AutorHledatSheet(k, onDismiss = { hledat = null }, onOpenBook = onOpenBook, onPlayForum = onPlayForum) }

@@ -257,7 +257,7 @@ fun KnihyScreen(
                 )
             }
             bar.value(KnihyKeys.DRUH) == KnihyKeys.DRUH_DRAMA && !shelf.hasDrama ->
-                KnihyEmpty("Žádnou dramatizaci tu zatím nemáš. Rozhlasové hry uložíš v Hledat › Procházet.")
+                KnihyEmpty("Žádnou dramatizaci tu zatím nemáš. Najdeš je v Hledat a uložíš na kartě knihy.")
             // Tester F4: „Zruš ho ✕ v liště“ lhalo, když byl řádek Pamatuju si vypnutý → tlačítko přímo tady.
             else -> KnihyEmpty("Nic neodpovídá filtrům.", "Zrušit filtry", bar::clear)
         }

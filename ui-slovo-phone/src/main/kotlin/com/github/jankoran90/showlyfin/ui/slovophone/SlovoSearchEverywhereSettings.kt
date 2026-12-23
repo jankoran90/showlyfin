@@ -15,6 +15,15 @@ import com.github.jankoran90.showlyfin.feature.listen.search.SearchPrefs
 @Composable
 internal fun SlovoSearchEverywhereSettings() {
     val ctx = LocalContext.current
+    var rowsInAll by remember { mutableStateOf(SearchPrefs.rowsInAll(ctx)) }
+    SettingChips(
+        label = "Řádků ve skupině ve Vše",
+        subtitle = "Kolik výsledků ukáže každá skupina (Knihy, Díly…), zbytek pod „Vše ›“",
+        options = listOf(3, 6, 10, 20),
+        selected = rowsInAll,
+        labelOf = { "$it" },
+        onSelect = { SearchPrefs.setRowsInAll(ctx, it); rowsInAll = it },
+    )
     var top by remember { mutableStateOf(SearchPrefs.showTop(ctx)) }
     SettingSwitchRow(
         title = "Nejlepší shoda nahoře",

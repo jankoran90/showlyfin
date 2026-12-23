@@ -294,7 +294,7 @@ fun SlovoSearchSettingsSection() {
         )
         SettingSwitchRow(
             title = "Na prázdném Hledat ukázat kategorie",
-            subtitle = "Rozhlasové hry, četba, pohádky, povídky… z Českého rozhlasu; v kategorii hledá lišta jen v ní",
+            subtitle = "Četba, pohádky, povídky, žánry… z Českého rozhlasu; v kategorii hledá lišta jen v ní",
             checked = browse,
             onCheckedChange = { SearchPrefs.setShowBrowse(ctx, it); browse = it },
         )
