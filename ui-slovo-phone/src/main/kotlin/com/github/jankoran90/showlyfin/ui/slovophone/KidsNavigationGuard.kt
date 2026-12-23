@@ -42,7 +42,7 @@ internal fun kidsGuard(
         }
     }
     is SlovoDetailEntry.PodcastDetail -> entry.takeIf { "abs:${it.itemId}" in kidsKeys }
-    // Katalog Audioteky (ceny, nákup) dětem ne.
+    // Katalog Audiotéky (ceny, nákup) dětem ne.
     is SlovoDetailEntry.AudiotekaBook, is SlovoDetailEntry.AudiotekaSeries, is SlovoDetailEntry.AudiotekaWeb -> null
     // Série a kolekce (úpravy, celý rodinný seznam) dětem ne.
     is SlovoDetailEntry.Serie, SlovoDetailEntry.Kolekce -> null

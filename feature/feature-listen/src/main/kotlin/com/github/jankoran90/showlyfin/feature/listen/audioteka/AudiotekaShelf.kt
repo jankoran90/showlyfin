@@ -53,7 +53,7 @@ internal fun numberedSeries(seriesName: String, items: List<AtBook>): Boolean =
 internal fun AtBook.seriesSubtitle(order: Int): String =
     listOfNotNull("$order. díl", if (inLibrary != null) null else price ?: if (free) "Zdarma" else null).joinToString(" · ")
 
-/** Odznak přes obálku: „Tato kniha" / „V knihovně" (máme) / „Klub" (v předplatném Audioteky). */
+/** Odznak přes obálku: „Tato kniha" / „V knihovně" (máme) / „Klub" (v předplatném Audiotéky). */
 @Composable
 internal fun BoxScope.AtBadge(book: AtBook, current: Boolean = false) {
     val text = when {
@@ -180,7 +180,7 @@ fun AudiotekaSuggestions(
     val ready = st as? AtLoad.Ready ?: return
     Column(modifier.fillMaxWidth()) {
         Text(
-            "Z Audioteky",
+            "Z Audiotéky",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),

@@ -149,7 +149,7 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
     ) { SlovoNavOrderSection() },
     SlovoSettingEntry(
         "Hledání", Icons.Rounded.Search, SlovoSettingsCategory.HOME,
-        "hledat vyhledávání audioteka nové pořady díly nedávná hledání nejlepší shoda autoři čtou hrají knihy k poslechu série police fórum ke stažení podcasty naposledy otevřené zkus pauza kategorie",
+        "hledat vyhledávání audioteka nové pořady díly nedávná hledání nejlepší shoda autoři čtou hrají knihy k poslechu série police fórum ke stažení podcasty naposledy otevřené zkus pauza kategorie řádků řádky radku ve skupině skupiny skupin ve vše počet výsledků",
     ) { SlovoSearchSettingsSection() },
     SlovoSettingEntry(
         "Lišta filtrů", Icons.Rounded.FilterList, SlovoSettingsCategory.HOME,
@@ -176,7 +176,7 @@ internal val slovoSettingEntries: List<SlovoSettingEntry> = listOf(
         "pořadí knihoven audioknihy podcasty zobrazit první audiobookshelf",
     ) { ListenOrderSettingsSection() },
     SlovoSettingEntry(
-        "Katalog Audioteky", Icons.Rounded.Storefront, SlovoSettingsCategory.LIBRARY,
+        "Katalog Audiotéky", Icons.Rounded.Storefront, SlovoSettingsCategory.LIBRARY,
         "audioteka nákup koupit google pay platba dovoz návrhy polička odhlásit",
     ) { SlovoAudiotekaSection() },
     SlovoSettingEntry(

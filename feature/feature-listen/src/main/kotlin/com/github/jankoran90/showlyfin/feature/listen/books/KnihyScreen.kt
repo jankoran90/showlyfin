@@ -91,6 +91,8 @@ fun KnihyScreen(
     onOpenKidBook: (String) -> Unit = onOpenBook,
     /** N58: uložený autor / čtenář → jeho karta (cid kategorie Procházet, jméno); null = řada se neukáže. */
     onOpenPerson: ((String, String) -> Unit)? = null,
+    /** Tester 2.0.34 (OP9): Pustit v dlouhém stisku u díla; null = bez položky. */
+    onPlayWork: ((SourceSearchResult) -> Unit)? = null,
 ) {
     // Při každém otevření čerstvý průběh (poslech na jiném zařízení), vzor BooksContent.
     val ctx = LocalContext.current
@@ -243,7 +245,8 @@ fun KnihyScreen(
         val shownPeople = if (maty || onOpenPerson == null || !showPeopleRow) emptyList() else people
         // OP4: prázdná police má VŽDY hlášku — i pod řadami Rozposlouchané / Autoři a čtenáři.
         val empty: KnihyEmpty? = if (shelf.items.isNotEmpty()) null else when {
-            !state.isConfigured && !maty -> KnihyEmpty("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
+            // Tester 2.0.34: s Vše dostupné nejde o přihlášení k Audiobookshelf → hláška o filtrech níž.
+            !state.isConfigured && !maty && !dostupne -> KnihyEmpty("Poslech zatím není nastaven.\nPřihlas se k Audiobookshelf serveru v Nastavení.")
             dostupne && availableState == AvailableState.LOADING && available.isEmpty() -> KnihyEmpty("Načítám knihy k poslechu…", loading = true)
             dostupne && availableState == AvailableState.FAILED && available.isEmpty() ->
                 KnihyEmpty("Knihy k poslechu se nepodařilo načíst.", "Zkusit znovu", { knihyVm.loadAvailable(force = true) })
@@ -341,8 +344,12 @@ fun KnihyScreen(
             saved = item.own,
             onOpen = { actionWork = null; onOpenWork(item.work) },
             // Matyho díla se odebírají v jeho polici, tady jen otevřít (jako dřív Hry a humor).
-            onToggleSave = if (item.own) ({ actionWork = null; worksVm.remove(item.work) }) else null,
+            onToggleSave = if (item.own) ({ actionWork = null; worksVm.remove(item.work) })
+            // Tester 2.0.34 (OP9): dílo z Vše dostupné jde uložit (knihy z katalogu Databáze knih ne, nemají zdroj).
+            else if (!maty && !item.work.ref.startsWith("dk-kniha:")) ({ actionWork = null; worksVm.toggle(item.work) })
+            else null,
             onDismiss = { actionWork = null },
+            onPlay = onPlayWork?.takeIf { !maty }?.let { p -> { actionWork = null; p(item.work) } },
         )
     }
 }
@@ -488,7 +495,7 @@ private fun KnihyItems(
 private fun emptyFacet(options: List<BrowseFacet>, what: String): (@Composable (close: () -> Unit) -> Unit)? =
     if (options.isNotEmpty()) null else ({ _ ->
         Text(
-            "$what se ukážou, až budou na polici knihy.",
+            "$what tu zatím nejsou, knihy na polici je nemají vyplněné.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),

@@ -106,7 +106,7 @@ internal fun ImportStatusCard(
 ) {
     val (text, progress, action) = when (importState) {
         is AudiotekaImporter.State.Downloading -> Triple(
-            "Stahuji z Audioteky: ${importState.name} (${importState.bytes / 1_000_000} MB)",
+            "Stahuji z Audiotéky: ${importState.name} (${importState.bytes / 1_000_000} MB)",
             importState.progress ?: -1f,
             "Zrušit" to onCancel,
         )
@@ -178,7 +178,7 @@ internal fun ImportDialog(
                 ready.note?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 BookOwnerChips(owners, selected, { selected = it.recipient }, emptyText = OWNERS_MISSING)
                 ready.suggestion?.reason?.takeIf { selected == ready.suggestion?.recipient }?.let {
-                    Text("Navrženo podle kategorie Audioteky: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Navrženo podle kategorie Audiotéky: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Název (prázdné = dohledá server)") }, singleLine = true)
                 OutlinedTextField(author, { author = it }, label = { Text("Autor") }, singleLine = true)

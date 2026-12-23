@@ -156,7 +156,12 @@ fun SlovoFilterBar(
                     if (!c.inBar) return@forEach
                     val v = state.value(c.key)
                     if (c.choices.isNotEmpty()) {
-                        c.choices.forEach { (value, label) -> ChoiceChip(label, selected = v == value) { state.set(c.key, value) } }
+                        // Tester 2.0.34 (OP5): vybraná nevýchozí volba (Vše dostupné, Vše) = oranžová s ✕ jako ostatní filtry.
+                        c.choices.forEach { (value, label) ->
+                            ChoiceChip(label, selected = v == value, accent = accent.takeIf { value != null && v == value }, onClear = { state.set(c.key, null) }) {
+                                state.set(c.key, value)
+                            }
+                        }
                         return@forEach
                     }
                     if (c.hideWhenEmpty && !c.toggle && c.options.isEmpty() && v == null) return@forEach
@@ -231,15 +236,33 @@ fun SlovoFilterBar(
 
 /** Volba rozsahu ([FilterChipSpec.choices]): vybraná = světlá pilulka. */
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    accent: androidx.compose.ui.graphics.Color? = null,
+    onClear: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, maxLines = 1) },
-        colors = FilterChipDefaults.filterChipColors(
+        trailingIcon = if (accent != null) ({
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "Zrušit $label",
+                modifier = Modifier.size(Spacing.l).clickable(onClick = onClear),
+            )
+        }) else null,
+        colors = if (accent != null) FilterChipDefaults.filterChipColors(
+            selectedContainerColor = accent,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
+        ) else FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.onSurface,
             selectedLabelColor = MaterialTheme.colorScheme.surface,
         ),
+        border = if (accent != null) FilterChipDefaults.filterChipBorder(enabled = true, selected = true, selectedBorderColor = accent) else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected),
     )
 }
 

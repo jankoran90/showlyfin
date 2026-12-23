@@ -151,6 +151,16 @@ internal fun SlovoSectionContent(
                 onOpenKidBook = onOpenKidBook,
                 onEditBook = { id, title, author -> onPush(SlovoDetailEntry.AudiobookEdit(id, title, author)) },
                 onOpenWork = { onPush(workEntry(it, kids = false)) },
+                // Tester 2.0.34 (OP9): Pustit v dlouhém stisku = stejně jako ▶ v Hledat.
+                onPlayWork = { r: com.github.jankoran90.showlyfin.data.uploader.model.SourceSearchResult ->
+                    onPush(
+                        if (r.ref.startsWith("dk-kniha:")) SlovoDetailEntry.Kniha(
+                            com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(
+                                r.title, r.author, cover = r.thumbnail, knihaId = r.ref, autoPlay = System.currentTimeMillis(),
+                            ),
+                        ) else workSourceEntry(r, kids = false, asBook = true, autoPlay = true),
+                    )
+                },
                 onOpenAuthorPage = { onPush(SlovoDetailEntry.Autor(it)) },
                 // N58: uložený autor → jeho karta, čtenář / herec → jeho stránka v Procházet (dětem ne)
                 onOpenPerson = openSavedPerson.takeIf { !isKidsProfile },

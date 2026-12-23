@@ -142,7 +142,7 @@ class AudiotekaWebViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        if (purchase.checkoutSeen) sendPurchaseLog("odchod ze stránky Audioteky během nákupu")
+        if (purchase.checkoutSeen) sendPurchaseLog("odchod ze stránky Audiotéky během nákupu")
         super.onCleared()
     }
 

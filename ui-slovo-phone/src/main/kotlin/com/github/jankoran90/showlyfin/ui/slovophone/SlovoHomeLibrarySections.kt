@@ -316,7 +316,7 @@ fun SlovoSearchSettingsSection() {
         var related by remember { mutableStateOf(SearchPrefs.showRelated(ctx)) }
         SettingSwitchRow(
             title = "Související u titulu",
-            subtitle = "V detailu knihy, hry i Audioteky police „Hraje…“, „Další od autora“, kategorie a „K poslechu zdarma“ s proklikem",
+            subtitle = "V detailu knihy, hry i Audiotéky police „Hraje…“, „Další od autora“, kategorie a „K poslechu zdarma“ s proklikem",
             checked = related,
             onCheckedChange = { SearchPrefs.setShowRelated(ctx, it); related = it },
         )

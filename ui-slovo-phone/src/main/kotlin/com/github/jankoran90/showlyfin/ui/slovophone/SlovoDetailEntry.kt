@@ -93,7 +93,7 @@ sealed interface SlovoDetailEntry {
     data object Kolekce : SlovoDetailEntry
     /** Procházet: kategorie / herec (`herec:`) / autor (`autor:`) — cíl „Vše ›“ z polic (user 2026-12-14). */
     data class Browse(val cid: String, val title: String) : SlovoDetailEntry
-    /** Katalog Audioteky (user 2026-11-03) — kniha z katalogu / série nebo kolekce. */
+    /** Katalog Audiotéky (user 2026-11-03) — kniha z katalogu / série nebo kolekce. */
     data class AudiotekaBook(val bookId: String, val title: String) : SlovoDetailEntry
     data class AudiotekaSeries(val seriesId: String, val title: String) : SlovoDetailEntry
     /** Stránka Audioteky uvnitř Slova — nákup, Polička, dovoz koupené knihy (user 2026-11-18). */

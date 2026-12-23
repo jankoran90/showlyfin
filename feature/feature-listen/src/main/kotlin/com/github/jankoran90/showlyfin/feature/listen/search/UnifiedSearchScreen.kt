@@ -240,7 +240,7 @@ fun UnifiedSearchScreen(
                         inActors -> "Hledat herce nebo čtenáře"
                         inCategory -> "Hledat v: " + browseCatState.title.ifBlank { "kategorie" }
                         isKidsProfile -> "Hledat v pořadech a knihách"
-                        else -> "Knihy, pořady, epizody, Audioteka…"
+                        else -> "Knihy, pořady, epizody, Audiotéka…"
                     },
                     maxLines = 1,
                 )

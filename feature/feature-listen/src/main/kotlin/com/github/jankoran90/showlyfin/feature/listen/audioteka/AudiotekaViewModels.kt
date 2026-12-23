@@ -26,7 +26,7 @@ sealed interface AtLoad<out T> {
     data class Ready<T>(val data: T) : AtLoad<T>
 }
 
-/** Katalog Audioteky — hledání (user 2026-11-03: „samostatné hledání jako v páteři"). */
+/** Katalog Audiotéky — hledání (user 2026-11-03: „samostatné hledání jako v páteři"). */
 @HiltViewModel
 class AudiotekaSearchViewModel @Inject constructor(
     private val repo: AudiotekaRepository,

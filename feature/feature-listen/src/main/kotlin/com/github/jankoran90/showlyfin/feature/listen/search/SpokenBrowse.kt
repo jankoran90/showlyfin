@@ -204,7 +204,7 @@ internal fun SpokenCategoryContent(
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.miniPlayerReserve)) {
         if (onOpenAudioteka != null && state.audioteka.isNotEmpty()) item(key = "audioteka") {
             com.github.jankoran90.showlyfin.feature.listen.audioteka.AtShelf(
-                com.github.jankoran90.showlyfin.data.uploader.audioteka.AtSection("lector", "", "Z Audioteky", state.audioteka),
+                com.github.jankoran90.showlyfin.data.uploader.audioteka.AtSection("lector", "", "Z Audiotéky", state.audioteka),
                 onOpenAudioteka,
                 Modifier.padding(horizontal = Spacing.s),
             )

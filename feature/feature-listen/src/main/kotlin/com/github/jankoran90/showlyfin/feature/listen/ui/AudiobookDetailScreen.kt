@@ -83,7 +83,7 @@ fun AudiobookDetailScreen(
     onBack: () -> Unit,
     onPlay: (itemId: String, fromStart: Boolean, startSec: Double?) -> Unit,
     modifier: Modifier = Modifier,
-    /** Katalog Audioteky (user 2026-11-03) — null = návrhy se neukazují (děti, vypnuto v Nastavení). */
+    /** Katalog Audiotéky (user 2026-11-03) — null = návrhy se neukazují (děti, vypnuto v Nastavení). */
     onOpenAudioteka: ((AtBook) -> Unit)? = null,
     /** „Vše ›“ u police Audioteky (autor / interpret) → stránka v Procházet (cid, titulek). */
     onOpenBrowse: ((String, String) -> Unit)? = null,

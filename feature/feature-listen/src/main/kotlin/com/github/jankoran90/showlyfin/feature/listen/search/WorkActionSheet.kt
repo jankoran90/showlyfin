@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
@@ -27,6 +28,8 @@ internal fun WorkActionSheet(
     /** null = dílo nejde uložit (jiná kategorie, dětský profil) → položka se nenabídne. */
     onToggleSave: (() -> Unit)?,
     onDismiss: () -> Unit,
+    /** Tester 2.0.34 (OP9): dlouhý stisk u knihy nabízí i Pustit; null = bez položky. */
+    onPlay: (() -> Unit)? = null,
 ) {
     // MA2 (katalog #20): „Dát Matymu / Vzít Matymu“ = dílo do / z Matyho police (whitelist dětského profilu).
     val worksVm: SavedWorksViewModel = hiltViewModel(key = "saved-works")
@@ -40,6 +43,7 @@ internal fun WorkActionSheet(
         infoLine = work.subtitle?.takeIf { it.isNotBlank() },
         onDismiss = onDismiss,
         actions = listOfNotNull(
+            onPlay?.let { ListenEpisodeAction(Icons.Rounded.PlayArrow, "Pustit", onClick = it) },
             ListenEpisodeAction(Icons.Rounded.OpenInNew, "Otevřít", onClick = onOpen),
             onToggleSave?.let {
                 if (saved) ListenEpisodeAction(

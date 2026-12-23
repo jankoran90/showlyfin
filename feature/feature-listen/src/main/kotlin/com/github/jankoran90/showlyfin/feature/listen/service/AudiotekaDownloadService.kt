@@ -42,7 +42,7 @@ class AudiotekaDownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        val first = build("Stahuji z Audioteky", "připravuji…", null, ongoing = true)
+        val first = build("Stahuji z Audiotéky", "připravuji…", null, ongoing = true)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -53,7 +53,7 @@ class AudiotekaDownloadService : Service() {
                 when (s) {
                     is AudiotekaImporter.State.Downloading -> notifyNow(
                         build(
-                            "Stahuji z Audioteky (1/2)",
+                            "Stahuji z Audiotéky (1/2)",
                             line(s.name.substringBeforeLast('.'), s.progress, s.startedAt) + " · ${s.bytes / 1_000_000} MB",
                             s.progress, ongoing = true,
                         ),
@@ -72,7 +72,7 @@ class AudiotekaDownloadService : Service() {
                         build("Staženo: ${s.name}", s.note ?: "Otevři Slovo a vyber, komu kniha patří", null, ongoing = false),
                     )
                     is AudiotekaImporter.State.Failed -> finish(
-                        build("Dovoz z Audioteky selhal", s.message, null, ongoing = false),
+                        build("Dovoz z Audiotéky selhal", s.message, null, ongoing = false),
                     )
                     AudiotekaImporter.State.Idle -> finish(null)
                 }
@@ -132,8 +132,8 @@ class AudiotekaDownloadService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "Stahování z Audioteky", NotificationManager.IMPORTANCE_LOW)
-                .apply { description = "Průběh stahování koupené knihy z Poličky Audioteky" }
+            val channel = NotificationChannel(CHANNEL_ID, "Stahování z Audiotéky", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Průběh stahování koupené knihy z Poličky Audiotéky" }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }

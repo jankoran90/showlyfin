@@ -253,7 +253,7 @@ private fun Loading(pad: PaddingValues) {
 private fun Retry(pad: PaddingValues, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Nepodařilo se načíst z Audioteky.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Nepodařilo se načíst z Audiotéky.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = onRetry) { Text("Zkusit znovu") }
     }
 }

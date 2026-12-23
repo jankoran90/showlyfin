@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.jankoran90.showlyfin.feature.listen.audioteka.AudiotekaPrefs
 
-/** Nastavení → Katalog Audioteky (user 2026-11-03). Sekci v menu skryje/přesune „Pořadí menu". */
+/** Nastavení → Katalog Audiotéky (user 2026-11-03). Sekci v menu skryje/přesune „Pořadí menu". */
 @Composable
 internal fun SlovoAudiotekaSection() {
     val ctx = LocalContext.current
@@ -32,7 +32,7 @@ internal fun SlovoAudiotekaSection() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingSwitchRow(
             title = "Návrhy u knihy",
-            subtitle = "V detailu audioknihy ukázat z Audioteky další díly série, kolekce, knihy od autora, interpreta a z kategorie",
+            subtitle = "V detailu audioknihy ukázat z Audiotéky další díly série, kolekce, knihy od autora, interpreta a z kategorie",
             checked = suggestions,
             onCheckedChange = { suggestions = it; AudiotekaPrefs.setSuggestionsInBook(ctx, it) },
         )
@@ -44,7 +44,7 @@ internal fun SlovoAudiotekaSection() {
         )
         SettingSwitchRow(
             title = "Nakupovat uvnitř Slova",
-            subtitle = "Koupit otevře stránku Audioteky přímo ve Slovu (přihlásíš se jednou). Vypnuto = prohlížeč telefonu",
+            subtitle = "Koupit otevře stránku Audiotéky přímo ve Slovu (přihlásíš se jednou). Vypnuto = prohlížeč telefonu",
             checked = buyInApp,
             onCheckedChange = { buyInApp = it; AudiotekaPrefs.setBuyInApp(ctx, it) },
         )
@@ -70,7 +70,7 @@ internal fun SlovoAudiotekaSection() {
                 )
                 SettingSwitchRow(
                     title = "Dovézt bez ptaní do navržené knihovny",
-                    subtitle = "Knihovnu Slovo navrhne podle kategorie Audioteky (Pohádky → dětská). Vypnuto = vždy se zeptá s předvybranou knihovnou",
+                    subtitle = "Knihovnu Slovo navrhne podle kategorie Audiotéky (Pohádky → dětská). Vypnuto = vždy se zeptá s předvybranou knihovnou",
                     checked = autoImport,
                     onCheckedChange = { autoImport = it; AudiotekaPrefs.setAutoImport(ctx, it) },
                 )
@@ -92,8 +92,8 @@ internal fun SlovoAudiotekaSection() {
             }
             TextButton(onClick = {
                 AudiotekaPrefs.logout(ctx)
-                Toast.makeText(ctx, "Odhlášeno z Audioteky ve Slovu", Toast.LENGTH_SHORT).show()
-            }) { Text("Odhlásit z Audioteky") }
+                Toast.makeText(ctx, "Odhlášeno z Audiotéky ve Slovu", Toast.LENGTH_SHORT).show()
+            }) { Text("Odhlásit z Audiotéky") }
         }
         Text(
             "Sekci Katalog v menu skryješ nebo přesuneš v Pořadí menu. Polička je v Katalogu pod hledáním.",

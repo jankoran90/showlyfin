@@ -75,7 +75,7 @@ fun AudiotekaCatalogScreen(
                 )
             }
             when (val r = result) {
-                AtLoad.Idle -> Hint("Napiš aspoň dvě písmena. Uvidíš knihy i série z Audioteky a co z nich už máš v knihovně.")
+                AtLoad.Idle -> Hint("Napiš aspoň dvě písmena. Uvidíš knihy i série z Audiotéky a co z nich už máš v knihovně.")
                 AtLoad.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 AtLoad.Empty -> Hint("Audiotéka nic nenašla.")
                 AtLoad.Failed -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
