@@ -163,7 +163,7 @@ class AudiotekaImporter @Inject constructor(
                             if (done > 0) header("Range", "bytes=$done-")
                         }.build()
                         http.newCall(req).execute().use { res ->
-                            if (!res.isSuccessful) error("Audioteka odmítla stažení (HTTP ${res.code}). Zkus se v Poličce přihlásit znovu.")
+                            if (!res.isSuccessful) error("Audiotéka odmítla stažení (HTTP ${res.code}). Zkus se v Poličce přihlásit znovu.")
                             val resumed = done > 0 && res.code == 206
                             if (!resumed) done = 0
                             val body = res.body ?: error("Prázdná odpověď")

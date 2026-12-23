@@ -56,7 +56,7 @@ internal enum class SlovoSettingsCategory(
 ) {
     PLAYER("Přehrávač", "Rychlost, spánek, zvuk, záložky, Android Auto, statistiky", Icons.Rounded.PlayCircle),
     HOME("Domů a vzhled", "Barvy, písmo, řady na Domů, detaily a přechody, spodní lišta, hledání", Icons.Rounded.Home),
-    LIBRARY("Knihovna a zdroje", "Knihovna, Audioteka, objevování a skryté pořady", Icons.AutoMirrored.Rounded.LibraryBooks),
+    LIBRARY("Knihovna a zdroje", "Knihovna, Audiotéka, objevování a skryté pořady", Icons.AutoMirrored.Rounded.LibraryBooks),
     DOWNLOADS("Stahování", "Stažené díly a knihy v telefonu", Icons.Rounded.Download),
     DEVICES("Zařízení", "TV, Zenbook, repro (receiver), Jellyfin", Icons.Rounded.Devices),
     KIDS("Děti a profily", "Zobrazení pro Děti, dětský telefon, samo stahování", Icons.Rounded.ChildCare),

@@ -88,7 +88,7 @@ fun AudiotekaWebScreen(
     val upload by viewModel.upload.collectAsStateWithLifecycle()
     val owners by viewModel.owners.collectAsStateWithLifecycle()
     val target by viewModel.target.collectAsStateWithLifecycle()
-    var pageTitle by remember { mutableStateOf("Audioteka") }
+    var pageTitle by remember { mutableStateOf("Audiotéka") }
     var loading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
     var barVisible by rememberSaveable { mutableStateOf(true) }

@@ -51,7 +51,7 @@ internal fun HomeContinueItemCard(
                     val b = item.book
                     HomeListCard(
                         title = b.title,
-                        subtitle = listOfNotNull(b.author, b.narrator?.let { "čte $it" }).joinToString(" · "),
+                        subtitle = authorReaderLine(b.author, b.narrator).orEmpty(),
                         description = b.seriesName?.let { s -> b.seriesSequence?.let { "$s #$it" } ?: s },
                         imageUrl = b.coverUrl,
                         wideImage = false,
@@ -76,11 +76,18 @@ internal fun HomeContinueItemCard(
                     val posMs = if (live) playerState.positionMs else (b.currentTimeSec * 1000).toLong()
                     val durMs = if (live) playerState.durationMs else (b.durationSec * 1000).toLong()
                     val started = b.progress > 0.001 && !b.isFinished
+                    val bookPlayPause = { if (isPlaying) playerVm.playPause() else playerVm.open(b.id, fromStart = false) }
+                    var menu by remember { mutableStateOf(false) }
+                    if (menu) HomeContinueMenu(
+                        title = b.title, playing = isPlaying && playerState.isPlaying, started = started,
+                        openLabel = "Otevřít knihu", onPlayPause = bookPlayPause, onOpen = { onOpenBook(b.id) },
+                        onEndListening = { vm.resetBookProgress(b) }, onShare = onLong, onDismiss = { menu = false },
+                    )
                     SlovoMediaCard(
                         model = SlovoMediaModel(
                             title = b.title,
-                            // DROPSHIP série: pod názvem autor + název série („Enid Blyton · Správná pětka").
-                            subtitle = listOfNotNull(b.author, b.seriesName).joinToString(" · ").ifBlank { null },
+                            // OP9 / JD1: podtitul knihy všude „Autor · čte X“.
+                            subtitle = authorReaderLine(b.author, b.narrator),
                             coverUrl = b.coverUrl,
                             progress = if (live) posMs.toFloat() / durMs else b.progress.toFloat(),
                             meta = if (started) remainingLabel(posMs, durMs) else null,
@@ -90,14 +97,15 @@ internal fun HomeContinueItemCard(
                         ),
                         onClick = { onOpenBook(b.id) },
                         width = null,
-                        onLongClick = onLong,
+                        onLongClick = { menu = true },
+                        onMore = { menu = true },
                         overlay = {
                             ContinueCoverControls(
                                 loaded = isPlaying,
                                 playing = isPlaying && playerState.isPlaying,
                                 finished = b.isFinished,
-                                onEndListening = if (started) ({ vm.resetBookProgress(b) }) else null,
-                                onPlayPause = { if (isPlaying) playerVm.playPause() else playerVm.open(b.id, fromStart = false) },
+                                onEndListening = null,
+                                onPlayPause = bookPlayPause,
                             )
                         },
                     )
@@ -193,6 +201,14 @@ internal fun HomeContinueItemCard(
                     )
                 } else {
                     val live = loadedInQueue && playerState.isPlaying && playerState.durationMs > 0
+                    var menu by remember { mutableStateOf(false) }
+                    if (menu) HomeContinueMenu(
+                        title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
+                        playing = loadedInQueue && playerState.isPlaying, started = true,
+                        openLabel = if (ytBook != null) "Otevřít knihu" else "Otevřít pořad",
+                        onPlayPause = onPlayPause, onOpen = onClick,
+                        onEndListening = { vm.resetEpisodeProgress(item) }, onShare = onLong, onDismiss = { menu = false },
+                    )
                     val posMs = if (live) playerState.positionMs else item.posMs
                     val durMs = if (live) playerState.durationMs else item.durMs
                     SlovoMediaCard(
@@ -207,15 +223,16 @@ internal fun HomeContinueItemCard(
                         ),
                         onClick = onClick,
                         width = null,
-                        onLongClick = onLong,
+                        onLongClick = { menu = true },
+                        onMore = { menu = true },
                         overlay = {
                             ContinueCoverControls(
                                 loaded = loadedInQueue,
                                 playing = loadedInQueue && playerState.isPlaying,
                                 finished = false,
-                                onEndListening = { vm.resetEpisodeProgress(item) },
-                                // ▶ jen když ťuk otevírá pořad (jinak ťuk sám přehrává).
-                                onPlayPause = if (opensShow) onPlayPause else null,
+                                onEndListening = null,
+                                // ▶ jen když ťuk otevírá pořad nebo knihu (jinak ťuk sám přehrává).
+                                onPlayPause = if (opensShow || ytBook != null) onPlayPause else null,
                             )
                         },
                     )

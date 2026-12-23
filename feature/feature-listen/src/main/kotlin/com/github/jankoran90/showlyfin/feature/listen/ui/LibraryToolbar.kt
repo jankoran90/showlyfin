@@ -238,7 +238,7 @@ internal fun bookModel(b: Audiobook, playing: Boolean = false, badge: String? = 
     val durMs = (b.durationSec * 1000).toLong()
     return SlovoMediaModel(
         title = b.title,
-        subtitle = b.author,
+        subtitle = authorReaderLine(b.author, b.narrator),
         coverUrl = b.coverUrl,
         progress = b.progress.toFloat().takeIf { started && !b.isFinished },
         meta = if (started) remainingLabel((b.currentTimeSec * 1000).toLong(), durMs) else durMs.takeIf { it > 0 }?.let { durationLabel(it) },
@@ -247,3 +247,8 @@ internal fun bookModel(b: Audiobook, playing: Boolean = false, badge: String? = 
         badge = badge,
     )
 }
+
+/** Katalog #25 OP9 / JD1: podtitul knihy všude stejně „Autor · čte X“ (slovník Autor · Čte · Hrají · Režie). */
+internal fun authorReaderLine(author: String?, narrator: String?): String? =
+    listOfNotNull(author?.trim()?.takeIf { it.isNotEmpty() }, narrator?.trim()?.takeIf { it.isNotEmpty() }?.let { "čte $it" })
+        .joinToString(" · ").ifBlank { null }
