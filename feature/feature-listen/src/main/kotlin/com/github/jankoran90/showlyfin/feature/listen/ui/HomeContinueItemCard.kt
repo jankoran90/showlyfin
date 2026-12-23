@@ -155,7 +155,8 @@ internal fun HomeContinueItemCard(
                     )
                 }
                 val ytBook = remember(item) { if (onOpenKniha != null) homeYtBookOf(item) else null }
-                val onClick = if (ytBook != null && onOpenKniha != null) {
+                // Revize 23. 12. (P3): „ťuk = přehrát“ z Nastavení platí i pro audioknihu z YouTube.
+                val onClick = if (ytBook != null && onOpenKniha != null && layout.episodeTapOpensShow) {
                     { onOpenKniha(ytBook.seed(item.episode.imageUrl)) }
                 } else if (opensShow && unfollowedVideo) {
                     { videoCard = true }
@@ -206,7 +207,15 @@ internal fun HomeContinueItemCard(
                         title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
                         playing = loadedInQueue && playerState.isPlaying, started = true,
                         openLabel = if (ytBook != null) "Otevřít knihu" else "Otevřít pořad",
-                        onPlayPause = onPlayPause, onOpen = onClick,
+                        onPlayPause = onPlayPause,
+                        // Revize 23. 12. (P2): „Otevřít“ vždy otevře, nikdy nepouští (ťuk může být nastavený na přehrát).
+                        onOpen = when {
+                            ytBook != null && onOpenKniha != null -> ({ onOpenKniha(ytBook.seed(item.episode.imageUrl)) })
+                            item.sourceRef.isNotBlank() -> ({
+                                onOpenSourceEpisode(item.sourceType, item.sourceRef, item.sourceTitle, item.episode.resumeKey ?: item.episode.id)
+                            })
+                            else -> null
+                        },
                         onEndListening = { vm.resetEpisodeProgress(item) }, onShare = onLong, onDismiss = { menu = false },
                     )
                     val posMs = if (live) playerState.positionMs else item.posMs

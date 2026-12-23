@@ -156,7 +156,12 @@ fun AudiobookPlayerConnection.ejectIfLoaded(id: String) {
     val st = state.value
     val loaded = st.isActive &&
         (st.currentEpisodeId == id || (currentEpisode == null && st.currentItemId == id))
-    if (!loaded) return
+    if (!loaded) {
+        // Revize 23. 12. (P1): po studeném startu nic načteno není, ale mini přehrávač nabízí poslední položku —
+        // ukončený poslech ji musí zapomenout i tak (jinak ji ▶ pustí znovu a vrátí do Pokračovat).
+        forgetLastPlayedIf(id)
+        return
+    }
     setQueue(_queue.value.filterNot { it.episodeId == id })
     ejectCurrent()
 }

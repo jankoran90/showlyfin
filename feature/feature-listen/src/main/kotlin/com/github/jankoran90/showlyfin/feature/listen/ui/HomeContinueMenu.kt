@@ -19,7 +19,7 @@ internal fun HomeContinueMenu(
     started: Boolean,
     openLabel: String,
     onPlayPause: () -> Unit,
-    onOpen: () -> Unit,
+    onOpen: (() -> Unit)?,
     onEndListening: () -> Unit,
     onShare: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -29,7 +29,7 @@ internal fun HomeContinueMenu(
         actions = listOfNotNull(
             if (playing) ListenEpisodeAction(Icons.Rounded.Pause, "Pozastavit", onClick = onPlayPause)
             else ListenEpisodeAction(Icons.Rounded.PlayArrow, "Pustit", onClick = onPlayPause),
-            ListenEpisodeAction(Icons.AutoMirrored.Rounded.OpenInNew, openLabel, onClick = onOpen),
+            onOpen?.let { ListenEpisodeAction(Icons.AutoMirrored.Rounded.OpenInNew, openLabel, onClick = it) },
             if (started) ListenEpisodeAction(
                 Icons.Rounded.Close, "Ukončit poslech",
                 confirmMessage = "Ukončit poslech? Zmizí z Pokračovat a příště se začne od začátku.",

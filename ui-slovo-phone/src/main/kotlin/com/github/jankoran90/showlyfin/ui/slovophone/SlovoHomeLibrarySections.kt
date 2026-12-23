@@ -335,7 +335,7 @@ fun SlovoSearchSettingsSection() {
             onCheckedChange = { SearchPrefs.setShowOriginal(ctx, it); original = it },
         )
         SettingChips(
-            label = "Karet v polici (ve „Vše“; celou skupinu ukáže její chip)",
+            label = "Karet v polici v úvodu Procházet",
             options = SearchPrefs.shelfChoices,
             selected = shelf,
             labelOf = { "$it" },

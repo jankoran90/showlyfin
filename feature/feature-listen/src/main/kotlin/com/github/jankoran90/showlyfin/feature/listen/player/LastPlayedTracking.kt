@@ -51,6 +51,13 @@ internal fun AudiobookPlayerConnection.forgetLastPlayed() {
     queueProfileUuid?.let { lastPlayedStore.clear(it) }
 }
 
+/** Zapomene poslední položku, je-li to kniha / díl [id] (ukončený poslech mimo načtený přehrávač). */
+internal fun AudiobookPlayerConnection.forgetLastPlayedIf(id: String) {
+    val last = _lastPlayed.value ?: return
+    val matches = last.episode?.episodeId == id || (last.episode == null && last.itemId == id)
+    if (matches) forgetLastPlayed()
+}
+
 /**
  * Katalog #25 OP2 („obal se ukáže hned“): před síťovým startem položky ukaž v přehrávači její název a obal,
  * dokud nic nehraje. Hrající položku nepřepisuje (tu přepíše až skutečný start).
@@ -58,4 +65,11 @@ internal fun AudiobookPlayerConnection.forgetLastPlayed() {
 fun AudiobookPlayerConnection.preview(title: String, author: String?, narrator: String?, coverUrl: String?) {
     if (state.value.isActive) return
     _state.update { it.copy(title = title, author = author, narrator = narrator, coverUrl = coverUrl) }
+}
+
+/** Náhled [preview] bez skutečného startu (selhal) → prázdný přehrávač; hrající / načtenou položku nechá. */
+fun AudiobookPlayerConnection.clearPreviewIfIdle(title: String) {
+    val s = state.value
+    if (s.isActive || s.title != title) return
+    _state.update { it.copy(title = "", author = null, narrator = null, coverUrl = null) }
 }

@@ -415,6 +415,12 @@ class AudiobookPlayerViewModel @Inject constructor(
             ep != null -> if (play) connection.playQueued(ep) else connection.prepareQueued(ep)
             last.itemId != null -> open(last.itemId, fromStart = false, asKid = last.asKid, play = play)
         }
+        // Revize 23. 12. (P2): start selhal (kniha smazaná, offline bez souboru) → náhled nesmí zůstat jako
+        // přehrávač s názvem, který nic nepustí; po 20 s bez načtené položky se náhled zruší.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(20_000)
+            connection.clearPreviewIfIdle(last.title)
+        }
     }
     fun prepareQueued(episode: QueuedEpisode) = connection.prepareQueued(episode)
     fun playNextInQueue() = connection.playNextInQueue()
