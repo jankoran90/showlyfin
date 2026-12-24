@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
+import com.github.jankoran90.showlyfin.feature.listen.books.titleMatches
+import com.github.jankoran90.showlyfin.feature.listen.books.authorMatches
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -108,8 +110,18 @@ object SearchVisits {
 
     fun add(ctx: Context, profile: String, v: SearchVisit) {
         if (!SearchPrefs.rememberRecent(ctx)) return
-        save(ctx, profile, (listOf(v) + current(ctx, profile).filterNot { it.key == v.key }).take(MAX))
+        save(ctx, profile, (listOf(v) + current(ctx, profile).filterNot { it.key == v.key || sameBook(it, v) }).take(MAX))
     }
+
+    /** Tester 2.0.37 (P3: Babička 2× se stejným obalem): jiná verze téže knihy (jiný ref) nahradí starší řádek. */
+    private fun sameBook(a: SearchVisit, b: SearchVisit): Boolean {
+        val books = setOf(SearchVisit.KNIHA, SearchVisit.DILO)
+        if (a.kind !in books || b.kind !in books || !titleMatches(a.title, b.title)) return false
+        val (x, y) = a.autor() to b.autor()
+        return if (x == null && y == null) a.image != null && a.image == b.image else authorMatches(x, y)
+    }
+
+    private fun SearchVisit.autor() = if (kind == SearchVisit.KNIHA) subtitle else author
 
     fun remove(ctx: Context, profile: String, key: String) = save(ctx, profile, current(ctx, profile).filterNot { it.key == key })
 

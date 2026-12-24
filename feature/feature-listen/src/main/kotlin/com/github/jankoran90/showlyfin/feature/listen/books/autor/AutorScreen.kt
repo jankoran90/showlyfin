@@ -105,6 +105,10 @@ fun AutorScreen(
         val local = books.count { it.available }
         if (!st.loading && books.isNotEmpty()) local else st.info?.playableCount ?: local
     }
+    // Tester 2.0.37 (P2): totéž číslo pak ukáže autor v Hledat (AutorPocty); jen úplné načtení (bez výpadku fóra).
+    LaunchedEffect(name, availableCount, st.loading, st.forumFailed) {
+        if (!st.loading && !st.forumFailed && books.isNotEmpty()) AutorPocty.put(name, availableCount)
+    }
     // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).
     var hledat by remember { mutableStateOf<AutorKniha?>(null) }
     hledat?.let { k -> AutorHledatSheet(k, onDismiss = { hledat = null }, onOpenBook = onOpenBook, onPlayForum = onPlayForum) }

@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
+import com.github.jankoran90.showlyfin.feature.listen.books.autor.AutorPocty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,8 @@ internal fun czCount(n: Int, one: String, few: String, many: String) =
  * Podtitul autora: „11 knih k poslechu“ — katalog #25 OP6: totéž číslo jako na stránce autora (server [HledatAutor.kPoslechu]);
  * starší server: „4 knihy k poslechu · 19 her a četby“ (nuly vynechá).
  */
-internal fun HledatAutor.countLine(): String = kPoslechu?.let { n ->
+// Tester 2.0.37 (P2): po návštěvě stránky autora její počet z karet (AutorPocty), jinak serverový.
+internal fun HledatAutor.countLine(): String = (AutorPocty.get(jmeno) ?: kPoslechu)?.let { n ->
     if (n > 0) czCount(n, "kniha k poslechu", "knihy k poslechu", "knih k poslechu") else roky ?: "Autor"
 } ?: listOfNotNull(
     pocet.takeIf { it > 0 }?.let { czCount(it, "kniha k poslechu", "knihy k poslechu", "knih k poslechu") },

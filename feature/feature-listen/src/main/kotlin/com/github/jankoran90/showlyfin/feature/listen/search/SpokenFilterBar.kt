@@ -1,5 +1,7 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
+import com.github.jankoran90.showlyfin.feature.listen.kit.fadeEnd
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -48,8 +50,10 @@ import com.github.jankoran90.showlyfin.data.uploader.model.BrowseFacet
  *  hned za vyhledávání“): klep otevře všechna díla (Mluvené slovo) rovnou s výběrem dané volby. */
 @Composable
 internal fun SpokenHomeFilterBar(onPick: (String) -> Unit, showForKids: Boolean = true) {
+    val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        // Tester 2.0.37 (P3): pravý okraj se rozplyne jako v SlovoFilterBar (čipy pokračují)
+        Modifier.fillMaxWidth().clipToBounds().fadeEnd(scroll).horizontalScroll(scroll)
             .padding(horizontal = Spacing.l, vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,

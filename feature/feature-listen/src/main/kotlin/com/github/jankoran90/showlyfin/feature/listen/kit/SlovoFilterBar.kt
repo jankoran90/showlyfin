@@ -31,15 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -140,7 +131,8 @@ fun SlovoFilterBar(
                 }
             }
         } else Row(
-            Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.xs),
+            // Tester 2.0.37 (P3): bez lupy začíná lišta počtem → odsazení jako obsah pod ní (Spacing.l), jinak 86 u kraje.
+            Modifier.fillMaxWidth().padding(start = if (showSearch) Spacing.s else Spacing.l, end = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showSearch) IconButton(onClick = { searching = true }) {
@@ -314,24 +306,3 @@ private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts:
         }
     }
 }
-
-/**
- * N101 (tester 2.0.35, 1080 px): poslední čip uříznutý ostrou hranou vypadal jako chyba — dokud jde lišta posunout
- * dál, pravý okraj se rozplyne (je vidět, že čipy pokračují). Na konci posunu bez přechodu.
- */
-private fun Modifier.fadeEnd(scroll: ScrollState): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        if (scroll.canScrollForward) {
-            val w = FADE_END.toPx().coerceAtMost(size.width)
-            drawRect(
-                brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
-                topLeft = Offset(size.width - w, 0f),
-                size = Size(w, size.height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }
-
-private val FADE_END = 32.dp
