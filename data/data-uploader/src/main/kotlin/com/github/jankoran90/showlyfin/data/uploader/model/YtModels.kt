@@ -47,6 +47,9 @@ data class YtAlbumMeta(
     val description: String? = null,
     /** Krátký údaj úplnosti díla z Procházet („Kompletní“, „Možná neúplné“, „2 z 4 dílů“). */
     val uplnost: String? = null,
+    /** N96: jen u audioknihy z YouTube (`ytkniha:`) — autor knihy a kdo ji čte („“ = neznámo; [artist] má náhradou nahrávajícího). */
+    val author: String? = null,
+    val narrator: String? = null,
 )
 
 data class YtEpisode(

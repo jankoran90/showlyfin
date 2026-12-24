@@ -311,6 +311,8 @@ internal fun rememberVersions(
     val forum by viewModel.forumBook.collectAsStateWithLifecycle()
     val open = onOpenVersions ?: return null
     val action: () -> Unit = forum?.let { r -> { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed.of(r)) } }
+        // N96: audiokniha z YouTube → karta knihy s Jinými verzemi (podle názvu a autora).
+        ?: state.book?.let { b -> { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(b.title, b.author, cover = state.coverUrl)) } }
         ?: (viewModel.currentSourceTarget() as? ListenSourceTarget.Audiobook)?.let { t ->
             { open(com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed(state.title, state.author, bookId = t.itemId, cover = state.coverUrl)) }
         }

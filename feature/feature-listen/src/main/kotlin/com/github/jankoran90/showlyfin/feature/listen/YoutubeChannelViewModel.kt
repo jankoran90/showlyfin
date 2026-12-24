@@ -15,6 +15,7 @@ import com.github.jankoran90.showlyfin.feature.listen.player.AudiobookPlayerConn
 import com.github.jankoran90.showlyfin.feature.listen.player.ejectIfLoaded
 import com.github.jankoran90.showlyfin.feature.listen.player.enqueue
 import com.github.jankoran90.showlyfin.feature.listen.player.DirectAudio
+import com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBook
 import com.github.jankoran90.showlyfin.feature.listen.player.DirectResumeStore
 import com.github.jankoran90.showlyfin.feature.listen.player.QueuedEpisode
 import com.github.jankoran90.showlyfin.feature.listen.tv.ListenSpeakerCaster
@@ -242,6 +243,9 @@ class YoutubeChannelViewModel @Inject constructor(
                 durationSec = ep.duration ?: 0.0,
                 author = _state.value.album?.artist?.takeIf { it.isNotBlank() } ?: channel,
             ),
+            // N96: díl audioknihy z YouTube nese knihu (autor, čtenář) pro přehrávač i Pokračovat.
+            book = _state.value.album?.takeIf { loadedFor?.startsWith("ytkniha:") == true }
+                ?.let { EpisodeBook.of(it.title ?: channel, it.author, it.narrator, loadedFor) },
         )
     }
 

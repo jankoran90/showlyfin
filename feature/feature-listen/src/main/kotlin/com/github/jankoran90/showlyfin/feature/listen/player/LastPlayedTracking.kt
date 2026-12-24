@@ -62,14 +62,14 @@ internal fun AudiobookPlayerConnection.forgetLastPlayedIf(id: String) {
  * Katalog #25 OP2 („obal se ukáže hned“): před síťovým startem položky ukaž v přehrávači její název a obal,
  * dokud nic nehraje. Hrající položku nepřepisuje (tu přepíše až skutečný start).
  */
-fun AudiobookPlayerConnection.preview(title: String, author: String?, narrator: String?, coverUrl: String?) {
+fun AudiobookPlayerConnection.preview(title: String, author: String?, narrator: String?, coverUrl: String?, book: EpisodeBook? = null) {
     if (state.value.isActive) return
-    _state.update { it.copy(title = title, author = author, narrator = narrator, coverUrl = coverUrl) }
+    _state.update { it.copy(title = title, author = author, narrator = narrator, book = book, coverUrl = coverUrl) }
 }
 
 /** Náhled [preview] bez skutečného startu (selhal) → prázdný přehrávač; hrající / načtenou položku nechá. */
 fun AudiobookPlayerConnection.clearPreviewIfIdle(title: String) {
     val s = state.value
     if (s.isActive || s.title != title) return
-    _state.update { it.copy(title = "", author = null, narrator = null, coverUrl = null) }
+    _state.update { it.copy(title = "", author = null, narrator = null, book = null, coverUrl = null) }
 }

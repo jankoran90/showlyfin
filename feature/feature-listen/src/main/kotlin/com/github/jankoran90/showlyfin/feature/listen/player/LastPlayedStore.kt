@@ -24,9 +24,9 @@ data class LastPlayed(
     /** Kniha hrála pod Matyho účtem (police Pokračovat děti). */
     val asKid: Boolean = false,
 ) {
-    /** Druhý řádek mini přehrávače: „Autor · čte X“ u knihy, název pořadu u dílu. */
+    /** Druhý řádek mini přehrávače: „Autor · čte X“ u knihy (i audioknihy z YouTube, N96), název pořadu u dílu. */
     val subtitle: String?
-        get() = if (episode != null) {
+        get() = if (episode != null && episode.book == null) {
             episode.podcastTitle?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) } ?: author
         } else {
             listOfNotNull(author?.takeIf { it.isNotBlank() }, narrator?.takeIf { it.isNotBlank() }?.let { "čte $it" })

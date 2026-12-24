@@ -36,7 +36,8 @@ internal fun PlayerBookCredits(
     /** Zdroj nese čip Verze (řada čipů PR1) → ve štítku jen série. */
     sourceInChip: Boolean = false,
 ) {
-    if (state.isPodcastEpisode && forum == null) return
+    // N96: audiokniha z YouTube hraje jako díl, ale autora a čtenáře má (z alba knihy).
+    if (state.isPodcastEpisode && forum == null && state.book == null) return
     AuthorReaderLine(
         authors = splitPeople(forum?.author ?: state.author),
         readers = splitPeople(forum?.interpret ?: state.narrator),

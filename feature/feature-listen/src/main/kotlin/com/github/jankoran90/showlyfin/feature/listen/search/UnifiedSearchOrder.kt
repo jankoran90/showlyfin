@@ -20,11 +20,14 @@ internal fun groupOrder(top: HledatTop?): List<SearchGroup> = when (top) {
     else -> DEFAULT_ORDER
 }
 
-private val DEFAULT_ORDER = SearchGroup.entries.filter { it != SearchGroup.ALL && it != SearchGroup.AUTORI && it != SearchGroup.LIDE }
+// N97 (user 24. 12. Ano): Ke koupi vždy na konec — nejdřív to, co jde pustit hned.
+private val DEFAULT_ORDER = SearchGroup.entries.filter {
+    it != SearchGroup.ALL && it != SearchGroup.AUTORI && it != SearchGroup.LIDE && it != SearchGroup.AUDIOTEKA
+} + SearchGroup.AUDIOTEKA
 
 private val BOOKS_FIRST = listOf(
-    SearchGroup.KNIHY, SearchGroup.SERIE, SearchGroup.AUDIOTEKA, SearchGroup.EPISODES, SearchGroup.MINE, SearchGroup.NEW,
-    SearchGroup.ALBUMS,
+    SearchGroup.KNIHY, SearchGroup.SERIE, SearchGroup.EPISODES, SearchGroup.MINE, SearchGroup.NEW,
+    SearchGroup.ALBUMS, SearchGroup.AUDIOTEKA,
 )
 
 /**

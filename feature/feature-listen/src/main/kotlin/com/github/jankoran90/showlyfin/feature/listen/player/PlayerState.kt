@@ -8,6 +8,8 @@ data class PlayerState(
     val author: String? = null,
     /** F9: kdo knihu čte (z ABS relace), série a číslo dílu — řádek pod autorem v přehrávači. */
     val narrator: String? = null,
+    /** N96: hraje díl audioknihy z YouTube — přehrávač ji ukáže jako knihu („Autor · čte X“, Verze). */
+    val book: EpisodeBook? = null,
     val seriesName: String? = null,
     val seriesSequence: String? = null,
     /** Hraje stažená kopie v telefonu (lokální relace bez serveru). */

@@ -2,6 +2,7 @@ package com.github.jankoran90.showlyfin.feature.listen.ui
 
 import com.github.jankoran90.showlyfin.feature.listen.HomeViewModel
 import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
+import com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBook
 
 /**
  * Katalog #25 C2 / OP8 (2026-12-23): audiokniha z YouTube v Pokračovat (tester: „Babička – Božena Němcová |
@@ -9,12 +10,14 @@ import com.github.jankoran90.showlyfin.feature.listen.books.KnihaSeed
  * videa s tlačítkem Kanál. Teď název knihy a ťuk = detail knihy (verze si detail najde sám podle názvu a autora).
  * Jen zobrazení a navigace — nic se nezapisuje, chybný odhad = jen jiný titulek.
  */
-internal data class HomeYtBook(val title: String, val author: String?) {
+internal data class HomeYtBook(val title: String, val author: String?, val credits: String? = author) {
     fun seed(cover: String?) = KnihaSeed(title, author, cover = cover)
 }
 
-internal fun homeYtBookOf(item: HomeViewModel.ContinueItem.Episode): HomeYtBook? {
+/** [stored] = kniha dílu zapsaná při přehrání (N96: „Autor · čte X“ podle alba knihy, ne odhad z názvu videa). */
+internal fun homeYtBookOf(item: HomeViewModel.ContinueItem.Episode, stored: EpisodeBook? = null): HomeYtBook? {
     if (item.sourceType != "youtube") return null
+    stored?.let { return HomeYtBook(it.title, it.author, it.credits) }
     val raw = item.episode.title
     val isWork = item.sourceRef.startsWith("ytkniha:")
     if (!isWork && !AUDIOBOOK_MARK.containsMatchIn(raw)) return null

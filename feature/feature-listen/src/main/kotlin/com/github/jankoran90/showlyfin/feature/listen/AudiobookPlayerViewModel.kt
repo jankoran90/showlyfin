@@ -410,7 +410,7 @@ class AudiobookPlayerViewModel @Inject constructor(
     /** Pustí ([play]) nebo jen připraví poslední položku; název a obal se v přehrávači ukážou hned. */
     fun resumeLast(play: Boolean) {
         val last = connection.lastPlayed.value ?: return
-        connection.preview(last.title, last.author, last.narrator, last.coverUrl)
+        connection.preview(last.title, last.author, last.narrator, last.coverUrl, last.episode?.book)
         val ep = last.episode
         when {
             ep != null -> if (play) connection.playQueued(ep) else connection.prepareQueued(ep)

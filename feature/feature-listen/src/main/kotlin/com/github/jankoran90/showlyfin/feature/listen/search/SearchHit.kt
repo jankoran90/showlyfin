@@ -202,11 +202,26 @@ internal fun AtBook.toHit(onOpen: () -> Unit) = SearchHit(
  * stojí pod sebou (pořadí podle první verze, tedy podle relevance zdroje); kniha z katalogu se schová, když je
  * v seznamu její nahrávka (karta knihy ukáže všechny verze tak jako tak).
  */
-internal fun mergeBookHits(mine: List<SearchHit>, catalog: List<SearchHit>, recordings: List<SearchHit>): List<SearchHit> {
+internal fun mergeBookHits(
+    mine: List<SearchHit>,
+    catalog: List<SearchHit>,
+    recordings: List<SearchHit>,
+    /** N97: normalizovaný dotaz — kniha s přesně tímhle názvem první („Babička“ před „Babička na útěku“). */
+    norm: String = "",
+): List<SearchHit> {
     val rest = catalog.filterNot { c ->
         (mine + recordings).any { r -> titleMatches(r.title, c.title) && (c.author == null || r.author == null || authorMatches(c.author, r.author)) }
     }
     val groups = LinkedHashMap<String, MutableList<SearchHit>>()
     for (h in mine + rest + recordings) groups.getOrPut(h.workKey.ifBlank { h.key }) { mutableListOf() } += h
-    return groups.values.flatten().distinctBy { it.key }
+    val q = workKeyOf(norm)
+    // Stabilní řazení: přesný název → název začíná dotazem → zbytek v pořadí relevance zdrojů.
+    val ordered = if (q.isBlank()) groups.entries.toList() else groups.entries.sortedBy { (k, _) ->
+        when {
+            k == q -> 0
+            k.startsWith("$q ") -> 1
+            else -> 2
+        }
+    }
+    return ordered.flatMap { it.value }.distinctBy { it.key }
 }

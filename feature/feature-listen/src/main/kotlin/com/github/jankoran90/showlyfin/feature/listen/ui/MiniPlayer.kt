@@ -82,8 +82,12 @@ fun MiniPlayer(
     val subLine = when {
         last != null -> last.subtitle
         // Počet fronty nese odznak u ikony; v textu jen tehdy, když ikona fronty není (tester F4: zdvojené).
-        resumeMode -> listOfNotNull(first?.podcastTitle?.takeIf { it.isNotBlank() }, if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}").joinToString(" · ")
-        else -> state.currentChapterTitle ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode }
+        // N96: audiokniha z YouTube „Autor · čte X“; název pořadu shodný s názvem dílu se neopakuje („Hrozny hněvu · Hrozny hněvu“).
+        resumeMode -> listOfNotNull(
+            first?.book?.credits ?: first?.podcastTitle?.takeIf { it.isNotBlank() && !it.equals(first.title, ignoreCase = true) },
+            if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}",
+        ).joinToString(" · ")
+        else -> state.currentChapterTitle ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode || state.book != null }
     }
     val startOrToggle = {
         when {

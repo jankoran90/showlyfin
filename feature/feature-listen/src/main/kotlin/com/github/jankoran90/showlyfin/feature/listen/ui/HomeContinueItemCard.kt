@@ -1,5 +1,6 @@
 package com.github.jankoran90.showlyfin.feature.listen.ui
 
+import com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBookStore
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Podcasts
@@ -154,7 +155,11 @@ internal fun HomeContinueItemCard(
                         onDismiss = { videoCard = false },
                     )
                 }
-                val ytBook = remember(item) { if (onOpenKniha != null) homeYtBookOf(item) else null }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val ytBook = remember(item) {
+                    if (onOpenKniha == null) null
+                    else homeYtBookOf(item, EpisodeBookStore.get(ctx, item.episode.resumeKey ?: "yt:${item.episode.id}"))
+                }
                 // Revize 23. 12. (P3): „ťuk = přehrát“ z Nastavení platí i pro audioknihu z YouTube.
                 val onClick = if (ytBook != null && onOpenKniha != null && layout.episodeTapOpensShow) {
                     { onOpenKniha(ytBook.seed(item.episode.imageUrl)) }
@@ -182,7 +187,7 @@ internal fun HomeContinueItemCard(
                 if (layout.list) {
                     HomeListCard(
                         title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
-                        subtitle = bookLabel?.chapterLine ?: ytBook?.author ?: item.sourceTitle,
+                        subtitle = bookLabel?.chapterLine ?: ytBook?.credits ?: item.sourceTitle,
                         description = homeDescription(item.episode.description),
                         imageUrl = item.episode.imageUrl,
                         wideImage = item.sourceType == "youtube" || item.sourceType == "ctv",
@@ -223,7 +228,7 @@ internal fun HomeContinueItemCard(
                     SlovoMediaCard(
                         model = SlovoMediaModel(
                             title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
-                            subtitle = bookLabel?.chapterLine ?: ytBook?.author ?: item.sourceTitle,
+                            subtitle = bookLabel?.chapterLine ?: ytBook?.credits ?: item.sourceTitle,
                             coverUrl = item.episode.imageUrl,
                             progress = if (live) posMs.toFloat() / durMs else item.progress,
                             meta = remainingLabel(posMs, durMs),

@@ -330,7 +330,7 @@ class AudiobookPlayerConnection @Inject constructor(
         _state.update {
             it.copy(
                 isActive = true, title = pb.title, author = pb.author, coverUrl = pb.coverUrl,
-                narrator = pb.narrator, seriesName = pb.seriesName, seriesSequence = pb.seriesSequence,
+                narrator = pb.narrator, book = null, seriesName = pb.seriesName, seriesSequence = pb.seriesSequence,
                 isOfflineCopy = pb.sessionId.isEmpty(),
                 guest = episode?.guest,
                 durationMs = (pb.durationSec * 1000).toLong(),

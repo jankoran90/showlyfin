@@ -22,6 +22,11 @@ data class QueuedEpisode(
     /** N54: pořadí kapitoly v knize (1…) a počet kapitol; 0 = neznámé (stará fronta). */
     val bookChapter: Int = 0,
     val bookChapters: Int = 0,
+    /**
+     * N96 (user 24. 12. Ano): díl audioknihy z YouTube — název knihy, autor a čtenář pro přehrávač, mini přehrávač
+     * a Pokračovat („Autor · čte X“ místo názvu videa / kanálu). Null = obyčejný díl pořadu (i stará fronta).
+     */
+    val book: EpisodeBook? = null,
 ) {
     /** Název ve frontě: díl knihy s číslem kapitoly (díly NaVýbornou mají stejný název, user 19. 12.). */
     val queueTitle: String

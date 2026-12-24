@@ -329,6 +329,7 @@ fun UnifiedSearchScreen(
                     )
                 } +
                 ytBooks.map { w -> w.toWorkHit({ saveRecent(); onOpenNewShow(w) }, playWork(w)) },
+            norm = norm,
         )
         val booksLoading = (showBrowse && spokenState.loading) || forumLoading || albumsLoading || (showCatalogBooks && vsLoading)
         val shopHits = atBooks.map { b -> b.toHit { saveRecent(); onOpenAudioteka(b) } }
@@ -512,9 +513,12 @@ fun UnifiedSearchScreen(
                         followShow = { saveRecent(); showsVm.add(it) },
                         isFollowed = followed,
                     ),
+                    // N97: díl jedním řádkem jako knihy; pořad dílu z karty, když ho appka zná.
                     episodeRow = { ep ->
-                        com.github.jankoran90.showlyfin.feature.listen.ui.EpisodeSearchResult(
+                        val src = ep.sourceKey?.let { k -> sources.firstOrNull { it.key == k } }
+                        EpisodeHitRow(
                             ep, episodesVm, audioOnly = isKidsProfile, onPlayVideo = onPlayVideo, onBeforeAction = ::saveRecent,
+                            onOpenShow = src?.let { s -> { onOpenSource(s) } },
                         )
                     },
                     episodeSort = { EpisodeSortChips(epState.sort, episodesVm::setSort) },

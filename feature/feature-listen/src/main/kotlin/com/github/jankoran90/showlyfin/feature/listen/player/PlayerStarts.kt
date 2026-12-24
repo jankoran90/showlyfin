@@ -33,6 +33,24 @@ fun AudiobookPlayerConnection.playDirect(
     episode: QueuedEpisode? = null,
     play: Boolean = true,
 ) {
+    // N96: díl audioknihy z YouTube → název knihy, autor a čtenář (i spuštěný z Pokračovat nebo staré fronty).
+    val withBook = episode?.withBook(context)
+    val book = withBook?.book
+    playDirectItem(url, book?.title?.takeUnless { title.startsWith(it) } ?: title, book?.author ?: author, coverUrl,
+        durationSec, mediaId, startMs, withBook, play)
+}
+
+private fun AudiobookPlayerConnection.playDirectItem(
+    url: String,
+    title: String,
+    author: String?,
+    coverUrl: String?,
+    durationSec: Double,
+    mediaId: String,
+    startMs: Long,
+    episode: QueuedEpisode?,
+    play: Boolean,
+) {
     // LEVER (SHW-61): RSS/YT epizoda smí žít ve frontě (auto-advance) — když [episode] != null,
     // sledujeme ji jako aktuální a zařadíme do fronty (jako playBook u ABS). Bez [episode] = staré
     // chování (jednorázové přehrání bez fronty/auto-advance).
@@ -52,7 +70,7 @@ fun AudiobookPlayerConnection.playDirect(
     _state.update {
         it.copy(
             isActive = true, title = title, author = author, coverUrl = coverUrl, guest = episode?.guest,
-            narrator = null, seriesName = null, seriesSequence = null, isOfflineCopy = false,
+            narrator = episode?.book?.narrator, book = episode?.book, seriesName = null, seriesSequence = null, isOfflineCopy = false,
             durationMs = (durationSec * 1000).toLong(),
             isPodcastEpisode = true, currentItemId = episode?.itemId, currentEpisodeId = episode?.episodeId,
         )
