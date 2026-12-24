@@ -15,20 +15,22 @@ data class EpisodeBook(
     val narrator: String?,
     /** Dílo (ref zdroje `ytkniha:…`), ke kterému díl patří — Pokračovat pak otevře knihu, ne video. */
     val ref: String?,
+    /** Dramatizace: [narrator] jsou herci („Hrají: …“), ne čtenář (tester 2.0.35: Mejzlík). */
+    val drama: Boolean = false,
 ) {
-    /** „Božena Němcová · čte Jiřina Bohdalová“; null = autor ani čtenář neznámí. */
+    /** „Božena Němcová · čte Jiřina Bohdalová“ / „Karel Čapek · Hrají: …“; null = autor ani čtenář neznámí. */
     val credits: String?
-        get() = listOfNotNull(author?.takeIf { it.isNotBlank() }, narrator?.takeIf { it.isNotBlank() }?.let { "čte $it" })
+        get() = listOfNotNull(author?.takeIf { it.isNotBlank() }, narrator?.takeIf { it.isNotBlank() }?.let { if (drama) "Hrají: $it" else "čte $it" })
             .joinToString(" · ").ifBlank { null }
 
     companion object {
         /** Z alba audioknihy (`/api/yt/feed` u `ytkniha:`); bez autora i čtenáře nic (zůstane díl pořadu). */
-        fun of(title: String?, author: String?, narrator: String?, ref: String?): EpisodeBook? {
+        fun of(title: String?, author: String?, narrator: String?, ref: String?, drama: Boolean = false): EpisodeBook? {
             val t = title?.trim().orEmpty()
             val a = author?.trim()?.takeIf { it.isNotEmpty() }
             val n = narrator?.trim()?.takeIf { it.isNotEmpty() }
             if (t.isEmpty() || (a == null && n == null)) return null
-            return EpisodeBook(t, a, n, ref)
+            return EpisodeBook(t, a, n, ref, drama && n != null)
         }
     }
 }

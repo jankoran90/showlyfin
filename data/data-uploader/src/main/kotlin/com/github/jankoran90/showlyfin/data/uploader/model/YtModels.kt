@@ -50,6 +50,8 @@ data class YtAlbumMeta(
     /** N96: jen u audioknihy z YouTube (`ytkniha:`) — autor knihy a kdo ji čte („“ = neznámo; [artist] má náhradou nahrávajícího). */
     val author: String? = null,
     val narrator: String? = null,
+    /** Dramatizace: [narrator] = herci (tester 2.0.35). */
+    val drama: Boolean? = null,
 )
 
 data class YtEpisode(

@@ -63,7 +63,8 @@ internal fun AudiobookPlayerConnection.pushState() {
             author = bookAuthorNow ?: c.mediaMetadata.artist?.toString() ?: it.author,
             coverUrl = c.mediaMetadata.artworkUri?.toString() ?: it.coverUrl,
             positionMs = pos,
-            durationMs = bookDurationMs.takeIf { d -> d > 0 } ?: it.durationMs,
+            // Tester 2.0.35 (P2): YouTube kniha bez délky z katalogu (Babička 53 min → 0:00) → délka z přehrávače.
+            durationMs = bookDurationMs.takeIf { d -> d > 0 } ?: c.duration.takeIf { d -> d > 0 } ?: it.durationMs,
             speed = c.playbackParameters.speed,
             currentChapterTitle = currentChapter?.title,
             currentChapterIndex = currentChapter?.index,

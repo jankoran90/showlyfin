@@ -42,6 +42,7 @@ internal fun PlayerBookCredits(
         authors = splitPeople(forum?.author ?: state.author),
         readers = splitPeople(forum?.interpret ?: state.narrator),
         onOpenPerson = onOpenPerson,
+        readersLabel = if (forum == null && state.book?.drama == true) "hrají " else "čte ",
     )
     val tag = when {
         sourceInChip -> playerSeriesTag(state).orEmpty()
@@ -66,7 +67,7 @@ internal fun PlayerBookCredits(
  * člověka (autor / čtenář); bez [onOpenPerson] (dětský profil) jen text.
  */
 @Composable
-private fun AuthorReaderLine(authors: List<String>, readers: List<String>, onOpenPerson: ((String, String) -> Unit)?) {
+private fun AuthorReaderLine(authors: List<String>, readers: List<String>, onOpenPerson: ((String, String) -> Unit)?, readersLabel: String = "čte ") {
     if (authors.isEmpty() && readers.isEmpty()) return
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.onSurface))
     val text = buildAnnotatedString {
@@ -82,7 +83,7 @@ private fun AuthorReaderLine(authors: List<String>, readers: List<String>, onOpe
         people(CreditRole.AUTHOR, authors)
         if (readers.isNotEmpty()) {
             if (authors.isNotEmpty()) append(" · ")
-            append("čte ")
+            append(readersLabel)
             people(CreditRole.READS, readers)
         }
     }

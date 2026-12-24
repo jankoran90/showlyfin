@@ -87,7 +87,7 @@ fun MiniPlayer(
             first?.book?.credits ?: first?.podcastTitle?.takeIf { it.isNotBlank() && !it.equals(first.title, ignoreCase = true) },
             if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}",
         ).joinToString(" · ")
-        else -> state.currentChapterTitle ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode || state.book != null }
+        else -> state.currentChapterTitle ?: state.book?.credits ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode }
     }
     val startOrToggle = {
         when {

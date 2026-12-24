@@ -245,7 +245,7 @@ class YoutubeChannelViewModel @Inject constructor(
             ),
             // N96: díl audioknihy z YouTube nese knihu (autor, čtenář) pro přehrávač i Pokračovat.
             book = _state.value.album?.takeIf { loadedFor?.startsWith("ytkniha:") == true }
-                ?.let { EpisodeBook.of(it.title ?: channel, it.author, it.narrator, loadedFor) },
+                ?.let { EpisodeBook.of(it.title ?: channel, it.author, it.narrator, loadedFor, it.drama == true) },
         )
     }
 
