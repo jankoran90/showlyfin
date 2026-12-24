@@ -14,6 +14,7 @@ import com.github.jankoran90.showlyfin.feature.listen.books.autor
 import com.github.jankoran90.showlyfin.feature.listen.books.isCompleteYtBook
 import com.github.jankoran90.showlyfin.feature.listen.books.druh
 import com.github.jankoran90.showlyfin.feature.listen.books.titleMatches
+import com.github.jankoran90.showlyfin.feature.listen.books.titleWithoutTrailingNumber
 import com.github.jankoran90.showlyfin.feature.listen.search.SavedWorksStore
 import com.github.jankoran90.showlyfin.feature.listen.search.SpokenBrowseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -209,15 +210,23 @@ class AutorViewModel @Inject constructor(
     /** Nahrávky → knihy (stejný název = jedna kniha), k nim bibliografie; obal nahrávky má přednost před obalem z Databáze knih. */
     private fun group(recs: List<Rec>, info: AutorInfo?): List<AutorKniha> {
         val groups = mutableListOf<MutableList<Rec>>()
+        val dk = info?.books.orEmpty()
+        // N100 (user 24. 12., Steinbeck): „Pláň Tortilla 01“, „* * Byla kdysi válka 2“ z YouTube = kus knihy
+        // z bibliografie (název bez čísla na konci je kniha autora, s číslem ne) → neukazovat; YouTube kniha
+        // má být celá (user 18. 12.). Jen zobrazení; bez bibliografie zůstává, jak byla.
+        fun ytPart(r: Rec): Boolean {
+            if (r.seed.work?.ref?.startsWith("ytkniha:") != true || dk.any { titleMatches(it.title, r.title) }) return false
+            val base = titleWithoutTrailingNumber(r.title) ?: return false
+            return dk.any { titleMatches(it.title, base) }
+        }
         // Tester F4: totéž dílo uložené i v katalogu se počítalo dvakrát (🎭 2 u autora, 1 v detailu).
-        recs.sortedBy { it.rank }.distinctBy { it.seed.bookId ?: it.seed.work?.ref ?: it.seed.forum?.id ?: "${it.title}#${it.rank}" }.forEach { r ->
+        recs.filterNot(::ytPart).sortedBy { it.rank }.distinctBy { it.seed.bookId ?: it.seed.work?.ref ?: it.seed.forum?.id ?: "${it.title}#${it.rank}" }.forEach { r ->
             val id = r.seed.knihaId
             groups.firstOrNull { g ->
                 val gid = g.firstNotNullOfOrNull { it.seed.knihaId }
                 if (id != null && gid != null) id == gid else titleMatches(g.first().title, r.title)
             }?.add(r) ?: groups.add(mutableListOf(r))
         }
-        val dk = info?.books.orEmpty()
         val usedDk = mutableSetOf<Int>()
         val available = groups.map { g ->
             val best = g.first()

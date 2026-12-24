@@ -119,6 +119,12 @@ fun titleMatches(a: String, b: String): Boolean {
 
 fun titleExact(a: String, b: String): Boolean = words(a) == words(b)
 
+private val TRAILING_PART = Regex("\\s+0?\\d{1,2}\\.?\\s*$")
+
+/** N100: „Pláň Tortilla 01“, „Byla kdysi válka 2“ → název bez čísla na konci; bez čísla null. */
+fun titleWithoutTrailingNumber(t: String): String? =
+    TRAILING_PART.find(t)?.let { t.substring(0, it.range.first).trim() }?.takeIf { words(it).isNotEmpty() }
+
 private val SERIES_PART = Regex("^.*?#\\s*\\d+\\s*[-–:]\\s*(.+)$")
 
 /**

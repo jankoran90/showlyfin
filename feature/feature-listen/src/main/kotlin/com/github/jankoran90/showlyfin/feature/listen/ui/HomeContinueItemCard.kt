@@ -162,9 +162,11 @@ internal fun HomeContinueItemCard(
                     if (onOpenKniha == null) null
                     else homeYtBookOf(item, EpisodeBookStore.get(ctx, item.episode.resumeKey ?: "yt:${item.episode.id}"))
                 }
+                // N99 (revize): obal z posledního přehrání se projeví hned (karta sleduje EpisodeBookStore.version).
+                val cover = ytBook?.cover ?: item.episode.imageUrl
                 // Revize 23. 12. (P3): „ťuk = přehrát“ z Nastavení platí i pro audioknihu z YouTube.
                 val onClick = if (ytBook != null && onOpenKniha != null && layout.episodeTapOpensShow) {
-                    { onOpenKniha(ytBook.seed(item.episode.imageUrl)) }
+                    { onOpenKniha(ytBook.seed(cover)) }
                 } else if (opensShow && unfollowedVideo) {
                     { videoCard = true }
                 } else if (opensShow) {
@@ -191,7 +193,7 @@ internal fun HomeContinueItemCard(
                         title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
                         subtitle = bookLabel?.chapterLine ?: ytBook?.credits ?: item.sourceTitle,
                         description = homeDescription(item.episode.description),
-                        imageUrl = item.episode.imageUrl,
+                        imageUrl = cover,
                         wideImage = item.sourceType == "youtube" || item.sourceType == "ctv",
                         progress = if (loadedInQueue && playerState.isPlaying && playerState.durationMs > 0) playerState.positionMs.toFloat() / playerState.durationMs else item.progress,
                         posMs = if (loadedInQueue && playerState.isPlaying && playerState.durationMs > 0) playerState.positionMs else item.posMs,
@@ -217,7 +219,7 @@ internal fun HomeContinueItemCard(
                         onPlayPause = onPlayPause,
                         // Revize 23. 12. (P2): „Otevřít“ vždy otevře, nikdy nepouští (ťuk může být nastavený na přehrát).
                         onOpen = when {
-                            ytBook != null && onOpenKniha != null -> ({ onOpenKniha(ytBook.seed(item.episode.imageUrl)) })
+                            ytBook != null && onOpenKniha != null -> ({ onOpenKniha(ytBook.seed(cover)) })
                             item.sourceRef.isNotBlank() -> ({
                                 onOpenSourceEpisode(item.sourceType, item.sourceRef, item.sourceTitle, item.episode.resumeKey ?: item.episode.id)
                             })
@@ -231,7 +233,7 @@ internal fun HomeContinueItemCard(
                         model = SlovoMediaModel(
                             title = bookLabel?.bookTitle ?: ytBook?.title ?: item.episode.title,
                             subtitle = bookLabel?.chapterLine ?: ytBook?.credits ?: item.sourceTitle,
-                            coverUrl = item.episode.imageUrl,
+                            coverUrl = cover,
                             progress = if (live) posMs.toFloat() / durMs else item.progress,
                             meta = remainingLabel(posMs, durMs),
                             playing = loadedInQueue,

@@ -10,14 +10,14 @@ import com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBook
  * videa s tlačítkem Kanál. Teď název knihy a ťuk = detail knihy (verze si detail najde sám podle názvu a autora).
  * Jen zobrazení a navigace — nic se nezapisuje, chybný odhad = jen jiný titulek.
  */
-internal data class HomeYtBook(val title: String, val author: String?, val credits: String? = author) {
+internal data class HomeYtBook(val title: String, val author: String?, val credits: String? = author, val cover: String? = null) {
     fun seed(cover: String?) = KnihaSeed(title, author, cover = cover)
 }
 
 /** [stored] = kniha dílu zapsaná při přehrání (N96: „Autor · čte X“ podle alba knihy, ne odhad z názvu videa). */
 internal fun homeYtBookOf(item: HomeViewModel.ContinueItem.Episode, stored: EpisodeBook? = null): HomeYtBook? {
     if (item.sourceType != "youtube") return null
-    stored?.let { return HomeYtBook(it.title, it.author, it.credits) }
+    stored?.let { return HomeYtBook(it.title, it.author, it.credits, it.cover) }
     val raw = item.episode.title
     val isWork = item.sourceRef.startsWith("ytkniha:")
     if (!isWork && !AUDIOBOOK_MARK.containsMatchIn(raw)) return null

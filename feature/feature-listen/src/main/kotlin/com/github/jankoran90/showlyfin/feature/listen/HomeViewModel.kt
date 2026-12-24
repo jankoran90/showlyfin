@@ -244,7 +244,9 @@ class HomeViewModel @Inject constructor(
                 itemId = item.sourceRef.ifBlank { null } ?: ep.sourceKey?.substringAfter(':') ?: ep.subtitle ?: "",
                 episodeId = key,
                 title = ep.title,
-                coverUrl = ep.imageUrl,
+                // N99 (revize): obal z posledního přehrání, i když se načtený seznam Pokračovat ještě neobnovil.
+                coverUrl = com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBookStore.get(connection.context, key)?.cover
+                    ?: ep.imageUrl,
                 description = ep.description,
                 podcastTitle = item.sourceTitle,
                 // Stream URL YouTube/ČT nese session klíč — ze snímku Domů ([HomeSnapshotStore]) může být
