@@ -1,6 +1,6 @@
 package com.github.jankoran90.showlyfin.feature.listen.search
 
-import com.github.jankoran90.showlyfin.feature.listen.books.titleMatches
+import com.github.jankoran90.showlyfin.feature.listen.books.titleExact
 import com.github.jankoran90.showlyfin.feature.listen.books.authorMatches
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -116,7 +116,7 @@ object SearchVisits {
     /** Tester 2.0.37 (P3: Babička 2× se stejným obalem): jiná verze téže knihy (jiný ref) nahradí starší řádek. */
     private fun sameBook(a: SearchVisit, b: SearchVisit): Boolean {
         val books = setOf(SearchVisit.KNIHA, SearchVisit.DILO)
-        if (a.kind !in books || b.kind !in books || !titleMatches(a.title, b.title)) return false
+        if (a.kind !in books || b.kind !in books || !titleExact(a.title, b.title)) return false  // revize: celý název, ne zkrácený
         val (x, y) = a.autor() to b.autor()
         return if (x == null && y == null) a.image != null && a.image == b.image else authorMatches(x, y)
     }
