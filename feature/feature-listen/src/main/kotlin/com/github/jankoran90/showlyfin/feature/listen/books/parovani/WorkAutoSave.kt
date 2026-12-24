@@ -43,6 +43,8 @@ class WorkAutoSave @Inject constructor(
     private var lastTickAt = 0L
     private var wasPlaying = false
     @Volatile private var pendingRef: String? = null
+    /** N98 (revize 2.0.35 P1): profil, kterému patří [pendingMs] — po přepnutí profilu se mezisoučet uzavře pod ním. */
+    private var pendingUuid: String? = null
     private var pendingMs = 0L
     private val running = mutableSetOf<String>()
     private val mirrorJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
@@ -55,6 +57,8 @@ class WorkAutoSave @Inject constructor(
         val now = SystemClock.elapsedRealtime()
         val delta = if (lastTickAt == 0L) 0L else (now - lastTickAt).coerceIn(0L, MAX_GAP_MS)
         lastTickAt = now
+        val uuid = profiles.activeProfile.value?.profileUuid
+        if (uuid != pendingUuid) { flush(); pendingUuid = uuid }
         val ref = workOf(episode)
         if (ref != pendingRef) { flush(); pendingRef?.let { mirror(it, now = true) } }
         val paused = ref != null && ref == pendingRef && wasPlaying && !playing
@@ -67,9 +71,12 @@ class WorkAutoSave @Inject constructor(
     private fun flush() {
         val ref = pendingRef ?: return
         if (pendingMs <= 0L) return
-        val total = prefs.getLong(k(LISTENED, ref), 0L) + pendingMs
+        val owner = pendingUuid
+        val total = prefs.getLong(k(LISTENED, ref, owner), 0L) + pendingMs
         pendingMs = 0L
-        prefs.edit().putLong(k(LISTENED, ref), total).apply()
+        prefs.edit().putLong(k(LISTENED, ref, owner), total).apply()
+        // Poslech předchozího profilu (přepnuto mezi tiky) nesmí spustit uložení do knihovny aktivního profilu.
+        if (owner != profiles.activeProfile.value?.profileUuid) return
         val minutes = WorkAutoSavePrefs.minutes(context)
         if (minutes <= 0 || total < minutes * 60_000L) return
         if (prefs.getString(k(STATE, ref), null) == SAVED || ref in running) return
