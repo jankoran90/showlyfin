@@ -36,9 +36,14 @@ fun AudiobookPlayerConnection.playDirect(
     // N96: díl audioknihy z YouTube → název knihy, autor a čtenář (i spuštěný z Pokračovat nebo staré fronty).
     val withBook = episode?.withBook(context)
     val book = withBook?.book
-    playDirectItem(url, book?.title?.takeUnless { title.startsWith(it) } ?: title, book?.author ?: author, coverUrl,
+    // Revize: kniha bez známého autora nebere náhradou kanál (ten autorem knihy není); název dílu s číslem dílu zůstane.
+    val shownTitle = if (book == null || title.startsWith(book.title, ignoreCase = true) || PART_MARK.containsMatchIn(title)) title else book.title
+    playDirectItem(url, shownTitle, if (book != null) book.author else author, coverUrl,
         durationSec, mediaId, startMs, withBook, play)
 }
+
+/** „1/3“, „díl 2“, „část 4“ — název dílu nese číslo dílu, název knihy by ho schoval. */
+private val PART_MARK = Regex("\\b\\d+\\s*/\\s*\\d+\\b|\\b(díl|část|kapitola)\\s*\\d+", RegexOption.IGNORE_CASE)
 
 private fun AudiobookPlayerConnection.playDirectItem(
     url: String,

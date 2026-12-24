@@ -47,6 +47,11 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                 bookId = if (o.isNull("bookId")) null else o.optString("bookId").takeIf { it.isNotBlank() },
                 bookChapter = o.optInt("bookChapter", 0),
                 bookChapters = o.optInt("bookChapters", 0),
+                // N96 (revize): kniha dílu přežije restart appky (mini přehrávač ve frontě „Autor · čte X“).
+                book = o.optJSONObject("book")?.let { b ->
+                    fun str(k: String) = if (b.isNull(k)) null else b.optString(k)
+                    EpisodeBook.of(str("title"), str("author"), str("narrator"), str("ref"))
+                },
             )
         }, currentId = null)
     }.getOrElse { emptyList() }
@@ -81,6 +86,7 @@ internal fun AudiobookPlayerConnection.queueOrRefresh(episode: QueuedEpisode) {
         bookId = episode.bookId ?: old.bookId,
         bookChapter = if (episode.bookChapter > 0) episode.bookChapter else old.bookChapter,
         bookChapters = if (episode.bookChapter > 0) episode.bookChapters else old.bookChapters,
+        book = episode.book ?: old.book,
     )
     if (merged != old) setQueue(q.toMutableList().also { it[idx] = merged })
 }
@@ -104,6 +110,10 @@ internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: Lis
                 .put("bookId", q.bookId ?: JSONObject.NULL)
                 .put("bookChapter", q.bookChapter)
                 .put("bookChapters", q.bookChapters)
+                .put("book", q.book?.let {
+                    JSONObject().put("title", it.title).put("author", it.author ?: JSONObject.NULL)
+                        .put("narrator", it.narrator ?: JSONObject.NULL).put("ref", it.ref ?: JSONObject.NULL)
+                } ?: JSONObject.NULL)
                 .put(
                     "direct",
                     q.direct?.let {

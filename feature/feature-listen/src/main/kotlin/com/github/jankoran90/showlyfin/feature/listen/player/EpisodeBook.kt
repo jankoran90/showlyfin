@@ -44,6 +44,9 @@ object EpisodeBookStore {
     private const val MAX = 400
     private val gson = Gson()
     @Volatile private var cache: LinkedHashMap<String, EpisodeBook>? = null
+    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Mění se po každém zápisu — karta Pokračovat se podle něj přepočítá (revize: jinak zůstal odhad z názvu). */
+    val version: kotlinx.coroutines.flow.StateFlow<Int> = _version
 
     private fun load(context: Context): LinkedHashMap<String, EpisodeBook> = cache ?: synchronized(this) {
         cache ?: runCatching {
@@ -70,6 +73,7 @@ object EpisodeBookStore {
             gson.toJson(map)
         }
         runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply() }
+        _version.value++
     }
 }
 

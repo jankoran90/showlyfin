@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -156,7 +157,8 @@ internal fun HomeContinueItemCard(
                     )
                 }
                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                val ytBook = remember(item) {
+                val bookVersion by EpisodeBookStore.version.collectAsState()
+                val ytBook = remember(item, bookVersion) {
                     if (onOpenKniha == null) null
                     else homeYtBookOf(item, EpisodeBookStore.get(ctx, item.episode.resumeKey ?: "yt:${item.episode.id}"))
                 }
