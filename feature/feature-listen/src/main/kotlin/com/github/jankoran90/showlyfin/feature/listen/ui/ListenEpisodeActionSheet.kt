@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -92,7 +93,8 @@ fun ListenEpisodeActionSheet(
                 if (a.confirmMessage != null) pendingConfirm = a else { a.onClick(); onDismiss() }
             }
         }
-        Box(Modifier.height(12.dp))
+        // N101 (tester 2.0.35): poslední akce seděla na liště gest — odsadit o systémovou lištu (spotřebovanou = 0).
+        Box(Modifier.navigationBarsPadding().height(12.dp))
     }
 
     pendingConfirm?.let { a ->

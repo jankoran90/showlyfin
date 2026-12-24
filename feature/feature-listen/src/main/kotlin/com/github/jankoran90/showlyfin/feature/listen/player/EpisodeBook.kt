@@ -63,6 +63,25 @@ object EpisodeBookStore {
             .also { cache = it }
     }
 
+    @Volatile private var warming = false
+
+    /**
+     * N101 (revize 2.0.35): první čtení mapy (JSON ze SharedPreferences) mimo hlavní vlákno — po načtení se zvedne
+     * [version] a karty Pokračovat se přepočítají. Volá Domů při startu; další volání nic nedělají.
+     */
+    fun warm(context: Context) {
+        if (cache != null || warming) return
+        warming = true
+        val app = context.applicationContext
+        Thread({ load(app); _version.value++ }, "episode-book-warm").start()
+    }
+
+    /** Pro UI: bez čtení z disku na hlavním vlákně — mapa ještě není v paměti → null a načte se na pozadí ([warm]). */
+    fun peek(context: Context, episodeKey: String?): EpisodeBook? {
+        if (cache == null) { warm(context); return null }
+        return get(context, episodeKey)
+    }
+
     fun get(context: Context, episodeKey: String?): EpisodeBook? =
         episodeKey?.takeIf { it.isNotBlank() }?.let { k -> synchronized(this) { load(context)[k] } }
 

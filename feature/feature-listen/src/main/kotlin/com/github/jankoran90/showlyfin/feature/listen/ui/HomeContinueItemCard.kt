@@ -160,7 +160,7 @@ internal fun HomeContinueItemCard(
                 val bookVersion by EpisodeBookStore.version.collectAsState()
                 val ytBook = remember(item, bookVersion) {
                     if (onOpenKniha == null) null
-                    else homeYtBookOf(item, EpisodeBookStore.get(ctx, item.episode.resumeKey ?: "yt:${item.episode.id}"))
+                    else homeYtBookOf(item, EpisodeBookStore.peek(ctx, item.episode.resumeKey ?: "yt:${item.episode.id}"))
                 }
                 // N99 (revize): obal z posledního přehrání se projeví hned (karta sleduje EpisodeBookStore.version).
                 val cover = ytBook?.cover ?: item.episode.imageUrl

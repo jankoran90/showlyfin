@@ -87,7 +87,10 @@ fun MiniPlayer(
             first?.book?.credits ?: first?.podcastTitle?.takeIf { it.isNotBlank() && !it.equals(first.title, ignoreCase = true) },
             if (onOpenQueue != null) "Fronta" else "Fronta · ${queue.size}",
         ).joinToString(" · ")
-        else -> state.currentChapterTitle ?: state.book?.credits ?: bookCredits(state.author, state.narrator).takeIf { !state.isPodcastEpisode }
+        // N101 (tester 2.0.35): hraný díl podcastu ukáže název pořadu (shodný s názvem dílu se neopakuje).
+        else -> state.currentChapterTitle ?: state.book?.credits ?: if (state.isPodcastEpisode) {
+            state.showTitle?.takeIf { it.isNotBlank() && !it.equals(state.title, ignoreCase = true) }
+        } else bookCredits(state.author, state.narrator)
     }
     val startOrToggle = {
         when {

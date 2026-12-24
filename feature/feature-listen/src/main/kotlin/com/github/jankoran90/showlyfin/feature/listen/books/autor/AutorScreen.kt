@@ -99,7 +99,12 @@ fun AutorScreen(
     }
     val info = st.info
     // Katalog #25 OP6: počet „k poslechu“ = stejné číslo jako Hledat (server k_poslechu), jinak spočítané z karet.
-    val availableCount = remember(books, st.info) { st.info?.playableCount ?: books.count { it.available } }
+    // N101 (tester 2.0.35, Čapek 26 vs 24): po načtení karet = počet z karet, ať hlavička sedí se seznamem pod filtrem
+    // (stránka slučuje verze a schová kusy YouTube knih, server je počítá zvlášť). Serverové číslo jen během načítání.
+    val availableCount = remember(books, st.info, st.loading) {
+        val local = books.count { it.available }
+        if (!st.loading && books.isNotEmpty()) local else st.info?.playableCount ?: local
+    }
     // AU1: nedostupná kniha → rovnou hledání na fóru s Uložit do knihovny (ne až v kartě knihy).
     var hledat by remember { mutableStateOf<AutorKniha?>(null) }
     hledat?.let { k -> AutorHledatSheet(k, onDismiss = { hledat = null }, onOpenBook = onOpenBook, onPlayForum = onPlayForum) }

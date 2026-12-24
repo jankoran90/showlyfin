@@ -404,6 +404,7 @@ class HomeViewModel @Inject constructor(
     }
 
     init {
+        com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBookStore.warm(connection.context) // N101: mimo hlavní vlákno
         viewModelScope.launch {
             refreshRequests.debounce(300).collect { doRefresh() }
         }

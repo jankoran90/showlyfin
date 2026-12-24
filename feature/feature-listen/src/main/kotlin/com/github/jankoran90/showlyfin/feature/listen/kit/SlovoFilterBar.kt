@@ -31,6 +31,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -145,7 +154,7 @@ fun SlovoFilterBar(
             // Počet jede s čipy (tester F4: stál vlevo a čipy pod ním mizely jako útržek „1 r“).
             val scroll = remember(scrollKey) { ScrollState(0) }
             Row(
-                Modifier.weight(1f).padding(end = Spacing.s).clipToBounds().horizontalScroll(scroll),
+                Modifier.weight(1f).padding(end = Spacing.s).clipToBounds().fadeEnd(scroll).horizontalScroll(scroll),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -305,3 +314,24 @@ private fun MemoryRow(state: FilterBarState, chips: List<FilterChipSpec>, sorts:
         }
     }
 }
+
+/**
+ * N101 (tester 2.0.35, 1080 px): poslední čip uříznutý ostrou hranou vypadal jako chyba — dokud jde lišta posunout
+ * dál, pravý okraj se rozplyne (je vidět, že čipy pokračují). Na konci posunu bez přechodu.
+ */
+private fun Modifier.fadeEnd(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val w = FADE_END.toPx().coerceAtMost(size.width)
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+                topLeft = Offset(size.width - w, 0f),
+                size = Size(w, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+private val FADE_END = 32.dp

@@ -10,6 +10,8 @@ data class PlayerState(
     val narrator: String? = null,
     /** N96: hraje díl audioknihy z YouTube — přehrávač ji ukáže jako knihu („Autor · čte X“, Verze). */
     val book: EpisodeBook? = null,
+    /** N101 (tester 2.0.35): název pořadu hraného dílu — mini přehrávač ho ukáže pod názvem dílu. */
+    val showTitle: String? = null,
     val seriesName: String? = null,
     val seriesSequence: String? = null,
     /** Hraje stažená kopie v telefonu (lokální relace bez serveru). */

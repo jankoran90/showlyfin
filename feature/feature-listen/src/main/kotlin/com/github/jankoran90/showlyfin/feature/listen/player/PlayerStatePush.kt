@@ -165,6 +165,6 @@ private fun AudiobookPlayerConnection.dropForeignItem(c: MediaController): Boole
     _chapters.value = emptyList()
     bookTitle = ""
     bookAuthor = null
-    _state.update { it.copy(currentItemId = null, currentEpisodeId = null, isPodcastEpisode = false, sleepAtEnd = false, book = null, narrator = null) }
+    _state.update { it.copy(currentItemId = null, currentEpisodeId = null, isPodcastEpisode = false, sleepAtEnd = false, book = null, narrator = null, showTitle = null) }
     return true
 }

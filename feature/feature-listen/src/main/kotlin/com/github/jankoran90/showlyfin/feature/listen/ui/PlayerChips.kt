@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Bedtime
@@ -120,7 +121,7 @@ internal fun ChaptersChip(state: PlayerState, chapters: List<Chapter>, viewModel
     }
 }
 
-/** Čip Verze: „Verze · Moje knihovna“ → karta knihy s jinými nahrávkami (pozice se nepřenáší). */
+/** Čip Verze: „Verze · Moje knihovna ›“ → karta knihy s jinými nahrávkami (pozice se nepřenáší). */
 @Composable
 internal fun VersionsChip(source: String, onClick: () -> Unit) {
     FilterChip(
@@ -128,6 +129,8 @@ internal fun VersionsChip(source: String, onClick: () -> Unit) {
         onClick = onClick,
         label = { Text(if (source.isBlank()) "Verze" else "Verze · $source") },
         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.LibraryBooks, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
+        // N101 (tester 2.0.35): čip vede na kartu knihy — šipka to řekne (ostatní čipy otevírají nabídku na místě).
+        trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(Spacing.l)) },
     )
 }
 

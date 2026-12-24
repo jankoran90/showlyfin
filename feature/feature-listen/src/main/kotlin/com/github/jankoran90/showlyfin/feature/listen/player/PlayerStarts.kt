@@ -74,7 +74,7 @@ private fun AudiobookPlayerConnection.playDirectItem(
     bookAuthor = author
     _state.update {
         it.copy(
-            isActive = true, title = title, author = author, coverUrl = coverUrl, guest = episode?.guest,
+            isActive = true, title = title, author = author, coverUrl = coverUrl, guest = episode?.guest, showTitle = episode?.podcastTitle,
             narrator = episode?.book?.narrator, book = episode?.book, seriesName = null, seriesSequence = null, isOfflineCopy = false,
             durationMs = (durationSec * 1000).toLong(),
             isPodcastEpisode = true, currentItemId = episode?.itemId, currentEpisodeId = episode?.episodeId,
