@@ -286,7 +286,7 @@ class AudiobookPlayerService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
             Timber.i("[AUTO] onGetLibraryRoot (verze 1.32.0 root sekce)")
-            val root = browsableNode(ROOT_ID, "Showlyfin")
+            val root = browsableNode(ROOT_ID, applicationInfo.loadLabel(packageManager).toString())
             return Futures.immediateFuture(LibraryResult.ofItem(root, params))
         }
 

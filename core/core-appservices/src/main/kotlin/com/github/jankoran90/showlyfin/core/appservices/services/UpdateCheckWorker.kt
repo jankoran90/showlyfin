@@ -37,9 +37,7 @@ class UpdateCheckWorker(
         // Kiosek (dětský telefon): aktualizaci instaluje Dětský launcher, systémový instalátor by tu neprošel.
         if (KioskMode.isActive(ctx)) {
             // Notifikace nabídnutá ještě před zamčením by vedla na zablokovaný instalátor.
-            runCatching {
-                (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
-            }
+            cancelNotification(ctx)
             return Result.success()
         }
         val checker = UpdateChecker()
@@ -48,6 +46,7 @@ class UpdateCheckWorker(
         if (manifest == null) return Result.retry()
         if (!checker.isUpdateAvailable(manifest)) {
             UpdatePreferences.clearAvailable(ctx)
+            cancelNotification(ctx)
             return Result.success()
         }
         UpdatePreferences.storeAvailable(ctx, manifest)
@@ -81,10 +80,13 @@ class UpdateCheckWorker(
     private fun notifyUpdate(tag: String) {
         val ctx = applicationContext
         val notificationManager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Název appky z manifestu (Slovo / Filmy) — dřív natvrdo „Showlyfin“ z doby před rozdělením.
+        val appName = runCatching { ctx.applicationInfo.loadLabel(ctx.packageManager).toString() }
+            .getOrDefault("Nová verze")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW)
-                channel.description = "Notifikace o nových verzích Showlyfin"
+                channel.description = "Notifikace o nových verzích appky"
                 notificationManager.createNotificationChannel(channel)
             }
         }
@@ -98,7 +100,7 @@ class UpdateCheckWorker(
         )
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(AppServices.config.notificationIconRes)
-            .setContentTitle("Showlyfin $tag k dispozici")
+            .setContentTitle("$appName $tag k dispozici")
             .setContentText("Klepněte pro instalaci")
             .setAutoCancel(true)
             .setContentIntent(pi)
@@ -108,7 +110,16 @@ class UpdateCheckWorker(
     }
 
     companion object {
+        /** Oznámení o aktualizaci zmizí, jakmile už nic nečeká (verze se mezitím nainstalovala). */
+        fun cancelNotification(context: Context) {
+            runCatching {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+            }
+        }
+
         fun enqueue(context: Context) {
+            // Start appky: uložená nabídka není novější než nainstalovaná verze → staré oznámení pryč.
+            if (UpdatePreferences.read(context) == null) cancelNotification(context)
             // EVERGREEN — „jen na Wi-Fi" = UNMETERED, jinak libovolné připojení. UPDATE (ne KEEP), aby se
             // změna toggle „jen Wi-Fi" propsala do constraintu (MainActivity volá enqueue při startu;
             // setWifiOnly re-enqueue hned). 6 h = svižnější doručení než dřívějších 12 h.
