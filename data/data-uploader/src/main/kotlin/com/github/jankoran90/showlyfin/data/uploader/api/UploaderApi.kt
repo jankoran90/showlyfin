@@ -1139,9 +1139,10 @@ internal class UploaderApi(
     override suspend fun removeSource(baseUrl: String, sessionCookie: String, id: String): List<PodcastSource> =
         service.removeSource("${baseUrl.trimEnd('/')}/api/sources/${URLEncoder.encode(id, "UTF-8")}", cookieOf(sessionCookie)).sources
 
-    override suspend fun searchSources(baseUrl: String, sessionCookie: String, query: String, type: String, limit: Int): List<SourceSearchResult> {
+    override suspend fun searchSources(baseUrl: String, sessionCookie: String, query: String, type: String, limit: Int, author: Boolean): List<SourceSearchResult> {
         val q = URLEncoder.encode(query, "UTF-8")
-        return service.searchSources("${baseUrl.trimEnd('/')}/api/sources/search?q=$q&type=$type&limit=$limit", cookieOf(sessionCookie)).results
+        val a = if (author) "&autor=true" else ""
+        return service.searchSources("${baseUrl.trimEnd('/')}/api/sources/search?q=$q&type=$type&limit=$limit$a", cookieOf(sessionCookie)).results
     }
 
     override suspend fun getRssFeed(baseUrl: String, sessionCookie: String, feedUrl: String, limit: Int): RssFeed {

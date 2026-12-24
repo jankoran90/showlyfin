@@ -142,7 +142,9 @@ class AutorViewModel @Inject constructor(
                 },
                 // Tester ZD3 (P2): audioknihy z YouTube (Prameny Vltavy) chyběly → „zatím nikde k poslechu“.
                 launch {
-                    safe { sources.search(name, "books") }
+                    // N105: všechny uložené YouTube knihy autora (dřív jen 12 z hledání jména → Čapkovi chyběl Krakatit);
+                    // tentýž seznam počítá server pro „knih k poslechu“ v Hledat.
+                    safe { sources.search(name, "books", author = true) }
                         ?.let { r -> withContext(Dispatchers.Default) { r.filter { it.isCompleteYtBook() && autorSedi(name, it.autor()) } } }
                         ?.forEach { recs += Rec(it.title, KnihaDruh.AUDIO, it.thumbnail, KnihaSeed.of(it), 1) }
                     later()

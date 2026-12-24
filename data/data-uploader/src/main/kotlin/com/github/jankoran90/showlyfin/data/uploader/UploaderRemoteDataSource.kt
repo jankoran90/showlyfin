@@ -289,7 +289,8 @@ interface UploaderRemoteDataSource {
     suspend fun listSources(baseUrl: String, sessionCookie: String): List<PodcastSource>
     suspend fun addSource(baseUrl: String, sessionCookie: String, type: String, ref: String, title: String, thumbnail: String?, addedBy: String? = null): List<PodcastSource>
     suspend fun removeSource(baseUrl: String, sessionCookie: String, id: String): List<PodcastSource>
-    suspend fun searchSources(baseUrl: String, sessionCookie: String, query: String, type: String = "all", limit: Int = 8): List<SourceSearchResult>
+    /** [author] = N105: stránka autora ([query] = jméno) — server přidá všechny jeho uložené YouTube knihy. */
+    suspend fun searchSources(baseUrl: String, sessionCookie: String, query: String, type: String = "all", limit: Int = 8, author: Boolean = false): List<SourceSearchResult>
     /** RSS podcast feed → epizody (přímé audio enclosure URL — ExoPlayer hraje rovnou, nic se neukládá). */
     suspend fun getRssFeed(baseUrl: String, sessionCookie: String, feedUrl: String, limit: Int = 50): RssFeed
     /** AGORA (F5) — kandidáti VIDEO verze audio epizody na YouTube (q = název podcastu + název epizody). */
