@@ -17,6 +17,8 @@ data class EpisodeBook(
     val ref: String?,
     /** Dramatizace: [narrator] jsou herci („Hrají: …“), ne čtenář (tester 2.0.35: Mejzlík). */
     val drama: Boolean = false,
+    /** N99 (tester 2.0.35): obal, který ukazoval přehrávač — Pokračovat ho vezme místo obalu z pozdějšího dohledání. */
+    val cover: String? = null,
 ) {
     /** „Božena Němcová · čte Jiřina Bohdalová“ / „Karel Čapek · Hrají: …“; null = autor ani čtenář neznámí. */
     val credits: String?
@@ -25,12 +27,12 @@ data class EpisodeBook(
 
     companion object {
         /** Z alba audioknihy (`/api/yt/feed` u `ytkniha:`); bez autora i čtenáře nic (zůstane díl pořadu). */
-        fun of(title: String?, author: String?, narrator: String?, ref: String?, drama: Boolean = false): EpisodeBook? {
+        fun of(title: String?, author: String?, narrator: String?, ref: String?, drama: Boolean = false, cover: String? = null): EpisodeBook? {
             val t = title?.trim().orEmpty()
             val a = author?.trim()?.takeIf { it.isNotEmpty() }
             val n = narrator?.trim()?.takeIf { it.isNotEmpty() }
             if (t.isEmpty() || (a == null && n == null)) return null
-            return EpisodeBook(t, a, n, ref, drama && n != null)
+            return EpisodeBook(t, a, n, ref, drama && n != null, cover?.trim()?.takeIf { it.isNotEmpty() })
         }
     }
 }
@@ -79,9 +81,15 @@ object EpisodeBookStore {
     }
 }
 
-/** Díl s knihou: vlastní (zapíše se pro příště), jinak dohledaná podle klíče dílu. */
-internal fun QueuedEpisode.withBook(context: Context): QueuedEpisode {
+/**
+ * Díl s knihou: vlastní (zapíše se pro příště), jinak dohledaná podle klíče dílu. [shownCover] = obal v přehrávači;
+ * kniha si ho zapamatuje (N99), ať Pokračovat ukazuje obal hrané verze, ne co zrovna vrátí katalog.
+ */
+internal fun QueuedEpisode.withBook(context: Context, shownCover: String? = coverUrl): QueuedEpisode {
     if (direct == null) return this
-    book?.let { EpisodeBookStore.put(context, episodeId, it); return this }
-    return EpisodeBookStore.get(context, episodeId)?.let { copy(book = it) } ?: this
+    val cover = shownCover?.takeIf { it.isNotBlank() }
+    val own = book ?: EpisodeBookStore.get(context, episodeId) ?: return this
+    val b = if (cover != null && own.cover != cover) own.copy(cover = cover) else own
+    if (book != null || b !== own) EpisodeBookStore.put(context, episodeId, b)
+    return copy(book = b)
 }

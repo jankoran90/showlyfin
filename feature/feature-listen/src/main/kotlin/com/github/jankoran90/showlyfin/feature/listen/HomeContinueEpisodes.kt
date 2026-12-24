@@ -62,6 +62,8 @@ internal class HomeContinueEpisodes(
     private val profileRepository: ProfileRepository,
     private val seriesRules: com.github.jankoran90.showlyfin.feature.listen.player.SeriesRuleStore,
     private val prefs: android.content.SharedPreferences,
+    /** N99: obal, který ukazoval přehrávač u dílu YouTube knihy (podle klíče dílu), jinak null. */
+    private val playedCover: (String) -> String? = { null },
 ) {
     /**
      * Rozposlouchané direct epizody → dohledané přes feedy zdrojů (stejný join jako CRUISE Android Auto).
@@ -148,7 +150,10 @@ internal class HomeContinueEpisodes(
         // ADAPT (2026-09-04, user „ať nezáleží, jestli audio nebo video, vždy pokračování tam, kde se
         // přestalo dál"): vyhrává POKROČILEJŠÍ pozice mezi audio/video markem, ne poslední zápis.
         return keys.mapNotNull { key ->
-            val ep = byKey[key]?.first ?: resolvedExtra[key] ?: return@mapNotNull null
+            val found = byKey[key]?.first ?: resolvedExtra[key] ?: return@mapNotNull null
+            // N99 (tester 2.0.35): katalog vrací u knihy pokaždé jiný obal (jiná verze, socha, portrét) →
+            // karta, fronta i spuštění z Pokračovat berou obal, který ukazoval přehrávač při hraní.
+            val ep = playedCover(key)?.let { found.copy(imageUrl = it) } ?: found
             val sourceType = byKey[key]?.second?.type ?: "youtube"
             // 2026-12-18: díl z nesledovaného kanálu (Pod cylindrem) — ref = ID kanálu z `/yt_video_info`.
             val sourceRef = byKey[key]?.second?.ref ?: ep.sourceKey?.substringAfter(':') ?: ""

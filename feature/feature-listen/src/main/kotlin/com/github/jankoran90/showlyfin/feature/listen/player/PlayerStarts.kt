@@ -34,7 +34,7 @@ fun AudiobookPlayerConnection.playDirect(
     play: Boolean = true,
 ) {
     // N96: díl audioknihy z YouTube → název knihy, autor a čtenář (i spuštěný z Pokračovat nebo staré fronty).
-    val withBook = episode?.withBook(context)
+    val withBook = episode?.withBook(context, coverUrl)
     val book = withBook?.book
     // Revize: kniha bez známého autora nebere náhradou kanál (ten autorem knihy není); název dílu s číslem dílu zůstane.
     val shownTitle = if (book == null || title.startsWith(book.title, ignoreCase = true) || PART_MARK.containsMatchIn(title)) title else book.title

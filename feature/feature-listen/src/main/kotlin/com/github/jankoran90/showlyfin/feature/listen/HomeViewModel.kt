@@ -86,7 +86,9 @@ class HomeViewModel @Inject constructor(
     private val baseUrl get() = prefs.getString("uploader_base_url", "") ?: ""
     private val cookie get() = prefs.getString("uploader_session_cookie", "") ?: ""
     /** Rozposlouchané direct díly — před init blokem (ten spouští obnovu Domů). */
-    private val continueEpisodes = HomeContinueEpisodes(directResume, videoResume, sourcesRepo, profileRepository, seriesRules, prefs)
+    private val continueEpisodes = HomeContinueEpisodes(directResume, videoResume, sourcesRepo, profileRepository, seriesRules, prefs) { key ->
+        com.github.jankoran90.showlyfin.feature.listen.player.EpisodeBookStore.get(connection.context, key)?.cover
+    }
 
     sealed interface VideoLaunch {
         data class External(val url: String, val title: String, val posterUrl: String?) : VideoLaunch

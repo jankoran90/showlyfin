@@ -50,7 +50,7 @@ internal fun loadPersistedQueue(prefs: AbsPreferences, profileUuid: String, isDe
                 // N96 (revize): kniha dílu přežije restart appky (mini přehrávač ve frontě „Autor · čte X“).
                 book = o.optJSONObject("book")?.let { b ->
                     fun str(k: String) = if (b.isNull(k)) null else b.optString(k)
-                    EpisodeBook.of(str("title"), str("author"), str("narrator"), str("ref"), b.optBoolean("drama"))
+                    EpisodeBook.of(str("title"), str("author"), str("narrator"), str("ref"), b.optBoolean("drama"), str("cover"))
                 },
             )
         }, currentId = null)
@@ -113,6 +113,7 @@ internal fun persistQueue(prefs: AbsPreferences, profileUuid: String, queue: Lis
                 .put("book", q.book?.let {
                     JSONObject().put("title", it.title).put("author", it.author ?: JSONObject.NULL)
                         .put("narrator", it.narrator ?: JSONObject.NULL).put("ref", it.ref ?: JSONObject.NULL).put("drama", it.drama)
+                        .put("cover", it.cover ?: JSONObject.NULL)
                 } ?: JSONObject.NULL)
                 .put(
                     "direct",
